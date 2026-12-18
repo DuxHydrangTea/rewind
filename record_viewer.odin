@@ -6,7 +6,7 @@ import rl "vendor:raylib"
 RT_STRIDE :: 3600
 RT_MAX_SEEK :: RT_LIMIT/RT_STRIDE+1
 RT_MAX_MARKS :: RT_LIMIT
-RT_Mark :: struct { frame:int, death,beacon:bool }
+RT_Mark :: struct { frame:int, death,beacon,device:bool, e:Device_Event }
 RT_Snapshot :: struct {frame:int,g:Game}
 RT_Index :: struct {
 	snapshots:[dynamic]RT_Snapshot,
@@ -21,7 +21,7 @@ RT_View :: struct {
 
 rt_run :: proc(t:^RT_Tape, index:^RT_Index) -> bool {
 	if t==nil || !t.valid || t.n<=0 || t.n>RT_LIMIT || t.n>len(t.data) ||
-	   t.stage>=ROOM_COUNT || t.mode>=3 || t.active<=0 || t.active>t.n ||
+	   t.stage>=ROOM_COUNT || t.mode>=3 || t.wind_id>RT_WIND_COUNT || (t.wind_id>0 && (!t.practice || t.start!=0)) || t.active<=0 || t.active>t.n ||
 	   !(t.start>=0 && t.start<=86400*7) { return false }
 	g:Game
 	rt_start_room(t,&g)
@@ -34,10 +34,33 @@ rt_run :: proc(t:^RT_Tape, index:^RT_Index) -> bool {
 		s,c:=g.serial,g.level.checkpoint
 		if !rt_apply(t,&g,i) { return false }
 		if index!=nil && (s!=g.serial || c!=g.level.checkpoint) && len(index.marks)<RT_MAX_MARKS {
-			append(&index.marks,RT_Mark{i+1,s!=g.serial,c!=g.level.checkpoint})
+			append(&index.marks,RT_Mark{frame=i+1,death=s!=g.serial,beacon=c!=g.level.checkpoint})
 		}
 	}
-	return g.mode==.Review && g.ticks==t.active && rt_state_hash(&g)==t.verify && g.rec==nil
+	ok:=g.mode==.Review && g.ticks==t.active && rt_state_hash(&g)==t.verify && g.rec==nil
+	if ok && index!=nil && t.wind_id>0 { rt_insert_wind_marks(t,index,&g) }
+	return ok
+}
+
+// One bounded ring supplies both the debrief and replay. Translate actual
+// control ticks to packet frames (practice reset words consume no control tick).
+rt_insert_wind_marks :: proc(t:^RT_Tape,index:^RT_Index,g:^Game) {
+	w:RT_Wind_Proof
+	rt_wind_events(g,&w)
+	for e in w.events[:w.n] {
+		at,ok:=rt_active_frame(t,e.tick)
+		if !ok || len(index.marks)>=RT_MAX_MARKS { continue }
+		// The device ring is ordered by emission; insert after other markers
+		// at the same frame so exact seeking and within-frame labels are stable.
+		n:=len(index.marks)
+		append(&index.marks,RT_Mark{})
+		i:=n
+		for i>0 && index.marks[i-1].frame>at {
+			index.marks[i]=index.marks[i-1]
+			i-=1
+		}
+		index.marks[i]={frame=at,device=true,e=e}
+	}
 }
 
 rt_apply :: proc(t:^RT_Tape,g:^Game,i:int) -> bool {
@@ -106,13 +129,14 @@ rt_confirm_card :: proc(t:^RT_Tape, hint:string) {
 	block(168,131,944,439,alpha(INK,240))
 	center_text("REPLAY DETAILS",W/2,168,4,LIGHT)
 	rooms:=ROOMS
-	center_text(rooms[t.stage],W/2,247,3,TEAL)
+	center_text(rt_scope_name(int(t.wind_id)) if t.wind_id>0 else rooms[t.stage],W/2,247,3,TEAL)
 	buf:[120]u8
 	difficulty:=[3]string{"STANDARD","ASSIST","HARD"}
-	label:= "PRACTICE" if t.practice else "CAMPAIGN"
-	descr:=fmt.bprintf(buf[:],"ROOM %d / %s / %s / %.2f ACTIVE S",t.stage+1,label,difficulty[t.mode],f32(t.active)*STEP)
+	label:="STATION" if t.wind_id>0 else "PRACTICE" if t.practice else "CAMPAIGN"
+	room:=rt_station_scope(t) if t.wind_id>0 else int(t.stage)+1
+	descr:=fmt.bprintf(buf[:],"ROOM %d / %s / %s / %.2f ACTIVE S",room,label,difficulty[t.mode],f32(t.active)*STEP)
 	center_text(descr,W/2,292,1.9,LIGHT)
-	version_text:="MATCHED SIMULATION VERSION" if t.version==rec_sim_checksum() else "COMPATIBLE EARLIER REPLAY VERSION"
+	version_text:="MATCHED STATION LAYOUT / VERSION" if t.wind_id>0 else "MATCHED SIMULATION VERSION" if t.version==rec_sim_checksum() else "COMPATIBLE EARLIER REPLAY VERSION"
 	checksum:=fmt.bprintf(buf[:],"%s %016X",version_text,t.version)
 	center_text(checksum,W/2,350,1.8,GOLD)
 	center_text("CHECKSUM VERIFIED / VIEW ONLY / PROGRESS UNCHANGED",W/2,400,1.7,TEAL)
@@ -140,16 +164,37 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 	if v.slow { state="SLOW 1/4X" }
 	if v.paused { state="PAUSED / FIXED STEPS" }
 	label(state,36,60,1.4,GOLD)
-	if len(index.marks)>0 { center_text("RED / DEATH     TEAL / CHECKPOINT",W/2,64,1.4,LIGHT) }
+	if len(index.marks)>0 {
+		center_text("RED DEATH / TEAL BEACON / GOLD COLLAPSE / WHITE CARRY" if t.wind_id>0 else
+			"RED / DEATH     TEAL / CHECKPOINT",W/2,64,1.4,LIGHT)
+	}
 	track:=f32(W-48)
 	block(24,88,track,4,SLATE)
 	block(24,88,track*f32(v.frame)/f32(max(t.n,1)),4,TEAL)
-	last:=-1
+	last,last_device:=-1,-1
 	for m in index.marks {
 		x:=24+int(track*f32(m.frame)/f32(max(t.n,1)))
-		if x==last { continue }
-		last=x
-		block(f32(x)-1,83,3,14,HOT if m.death else TEAL)
+		if m.device {
+			if x==last_device { continue }
+			last_device=x
+			color:=GOLD if m.e.kind==.Collapse else LIGHT
+			block(f32(x)-1,77,3,9,color)
+		} else {
+			if x==last { continue }
+			last=x
+			block(f32(x)-1,83,3,14,HOT if m.death else TEAL)
+		}
+	}
+	if t.wind_id>0 {
+		shown:=0
+		for m in index.marks {
+			if m.frame!=v.frame || !m.device { continue }
+			if shown==2 { break }
+			y:=f32(131+shown*28)
+			block(340,y-5,600,23,alpha(INK,230))
+			center_text(rt_device_caption(m.e,buf[:]),W/2,y,1.55,GOLD if m.e.kind==.Collapse else LIGHT)
+			shown+=1
+		}
 	}
 	block(0,H-65,W,65,alpha(INK,230))
 	if v.frame==t.n {

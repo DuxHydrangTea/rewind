@@ -121,14 +121,14 @@ editor_verify_exchange :: proc(dir:string) {
 	assert(!editor_named_save(folder,"Test Existing",&saved,proof.tape[:proof.len],true))
 	assert(editor_named_save(folder,"Imported Explicitly",&saved,proof.tape[:proof.len],true))
 	assert(editor_draft==before && editor_catalog_list(folder).count==3)
-	fmt.println("PASS R2 #22-23: offline v3 export; validated preview leaves draft/disk alone; explicit import copy; no replacement")
+	fmt.println("PASS R2 #22-23: offline versioned export; validated preview leaves draft/disk alone; explicit import copy; no replacement")
 
 	// Direct decoder: strict data format, missing pair and fake proof all fail without mutating outputs.
 	prior:=saved
 	unknown:=fmt.aprintf("{\"script\":0,%s",string(data)[1:])
 	defer delete(unknown)
 	assert(!editor_deserialize(transmute([]byte)unknown,&saved,&proof,true) && saved==prior)
-	duplicate:=fmt.aprintf("{\"version\":3,%s",string(data)[1:])
+	duplicate:=fmt.aprintf("{\"version\":4,%s",string(data)[1:])
 	defer delete(duplicate)
 	assert(!editor_deserialize(transmute([]byte)duplicate,&saved,&proof,true))
 	invalid:=r
@@ -139,7 +139,7 @@ editor_verify_exchange :: proc(dir:string) {
 	wrong:=editor_serialize(&r,tape[:1])
 	defer delete(wrong)
 	assert(!editor_deserialize(wrong,&saved,&proof,true))
-	legacy,_:=strings.replace_all(string(data), "\"version\":3","\"version\":2")
+	legacy,_:=strings.replace_all(string(data), "\"version\":4","\"version\":2")
 	defer delete(legacy)
 	assert(editor_deserialize(transmute([]byte)legacy,&saved,&proof,true) && saved==r && proof.len==n)
 	huge:=make([]byte,ED_FILE_CAP+1)

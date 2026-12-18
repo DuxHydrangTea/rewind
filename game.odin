@@ -11,7 +11,7 @@ begin_practice :: proc(g:^Game, room:int) {
 }
 
 begin_checkpoint_drill :: proc(g,saved:^Game) -> bool {
-	if g.mode!=.Pause || g.practice || g.annex_id!=0 || g.remix_id!=0 || g.editor_room!=0 { return false }
+	if g.mode!=.Pause || g.practice || g.annex_id!=0 || g.remix_id!=0 || g.editor_room!=0 || g.wind_id!=0 { return false }
 	p:=safe_beacon(g)
 	if !past_clear(g,p) { return false }
 	saved^=g^
@@ -78,7 +78,7 @@ kill :: proc(g:^Game, kind: Death_Kind=.None) {
 }
 
 step :: proc(g: ^Game, cmd: Controls) {
-	if g.mode==.Pause || g.mode==.Practice_Menu || g.mode==.Annex_Menu || g.mode==.Review { return }
+	if g.mode==.Pause || g.mode==.Practice_Menu || g.mode==.Annex_Menu || g.mode==.Wind_Menu || g.mode==.Review { return }
 	if g.mode==.Menu { g.time+=STEP }
 	g.fade=max(0,g.fade-STEP)
 	g.beacon_notice=max(0,g.beacon_notice-STEP)
@@ -90,7 +90,7 @@ step :: proc(g: ^Game, cmd: Controls) {
 		if g.timer<=0 { finish_rewind(g) }
 	case .Play:
 		play_step(g,cmd)
-	case .Menu,.Pause,.Over,.Won,.Practice_Menu,.Annex_Menu,.Review:
+	case .Menu,.Pause,.Over,.Won,.Practice_Menu,.Annex_Menu,.Review,.Wind_Menu:
 	}
 	update_camera(g)
 }
@@ -105,9 +105,11 @@ play_step :: proc(g:^Game,cmd:Controls) {
 	g.time+=STEP
 	move_ferry(g)
 	deaths:=g.serial
+	device_step(g)
+	if device_imprint(g,cmd) { return }
 	if g.annex_id>0 { annex_tick(g,cmd) }
 	else if g.editor_room>0 { editor_mechanism_step(g,cmd) }
-	else if g.remix_id==0 { update_mechanisms(g,cmd) }
+	else if g.remix_id==0 && g.wind_id==0 { update_mechanisms(g,cmd) }
 	if g.mode!=.Play || g.serial!=deaths { return }
 	before,impact:=g.hero.ground,abs(g.hero.vy)
 	advance_player(g,return_command(g,cmd))

@@ -55,12 +55,13 @@ rc_build_csv :: proc(r:^Run_Recorder,bookmarks:^RB_File,out:^strings.Builder) {
 	strings.write_string(out,"room,profile,difficulty,segment,checkpoint_from,checkpoint_to,active_ticks,active_seconds,end_active_tick,echoes,rewinds,bookmark_labels\r\n")
 	sum:=0
 	buf:[200]byte
-	profile:="practice" if r.practice else "campaign"
+	profile:="ga-gio" if r.wind_id>0 else "practice" if r.practice else "campaign"
+	room:=100+r.wind_id if r.wind_id>0 else r.stage+1
 	a:=&r.notes.report
 	for i in 0..<a.splits_n {
 		end:=sum+int(a.splits[i])
 		row:=fmt.bprintf(buf[:],"%d,%s,%d,%d,%d,%d,%d,%.6f,%d,%d,%d,",
-			r.stage+1,profile,r.mode,i+1,a.checkpoints[i],a.destinations[i],
+			room,profile,r.mode,i+1,a.checkpoints[i],a.destinations[i],
 			a.splits[i],rn_seconds(a.splits[i]),end,a.echoes,a.rewinds)
 		strings.write_string(out,row)
 		names:strings.Builder
@@ -82,7 +83,7 @@ rc_build_csv :: proc(r:^Run_Recorder,bookmarks:^RB_File,out:^strings.Builder) {
 
 rc_export_csv :: proc(r:^Run_Recorder) -> string {
 	if !r.notes.finished || r.notes.report.splits_n==0 { return "NO SPLITS AVAILABLE" }
-	dir:=rs_profile_dir(r.practice)
+	dir:=rec_run_dir(r)
 	defer delete(dir)
 	if dir=="" { return "CSV EXPORT DISABLED" }
 	folder:=fmt.aprintf("%s/exports",dir)
@@ -96,7 +97,8 @@ rc_export_csv :: proc(r:^Run_Recorder) -> string {
 	rc_build_csv(r,&marks.file,&out)
 	bytes:=transmute([]u8)strings.to_string(out)
 	for n in 1..=99 {
-		path:=fmt.aprintf("%s/room-%d-splits-%02d.csv",folder,r.stage+1,n)
+		room:=100+r.wind_id if r.wind_id>0 else r.stage+1
+		path:=fmt.aprintf("%s/room-%d-splits-%02d.csv",folder,room,n)
 		defer delete(path)
 		f,e:=os.open(path,{.Write,.Create,.Excl},{.Read_User,.Write_User})
 		if e==.Exist { continue }

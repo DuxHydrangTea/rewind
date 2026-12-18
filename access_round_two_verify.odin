@@ -7,7 +7,7 @@ import "core:strings"
 
 verify_access_round_two :: proc() {
 	assert(ui_hub_hit({76,316})==0 && ui_hub_hit({296,340})==-1)
-	assert(ui_hub_hit({1090,367})==4 && ui_hub_step(0,-1)==4 && ui_hub_step(4,1)==0)
+	assert(ui_hub_hit({1090,367})==4 && ui_hub_step(0,-1)==5 && ui_hub_step(5,1)==0 && ui_hub_hit({1030,160})==5)
 	verify_access_r2_modal()
 	verify_access_r2_settings()
 	fmt.println("PASS Round 2 UI: five hub targets, literal restart cancel, paused camera isolation, settings v1/v2, volume mixers, compact HUD and independent flash policy")

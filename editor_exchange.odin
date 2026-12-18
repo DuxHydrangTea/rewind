@@ -136,6 +136,10 @@ editor_preview_draw :: proc(point:Vec) {
 		if brush==.Ferry || brush==.Ferry_Left {
 			rw_text(">" if brush==.Ferry else "<",i32(x+6),i32(y+1),13,INK)
 		}
+		if cell>=.Wind {
+			glyph:=editor_wind_arrow(editor_import_room.device_tune[i]) if cell==.Wind else "C" if cell==.Crumble else "B"
+			rw_text(glyph,i32(x+6),i32(y+1),13,INK)
+		}
 	}
 	for marker,j in ([5]int{editor_import_room.spawn,editor_import_room.exit,
 		editor_import_room.checkpoint,editor_import_room.switch_cell,editor_import_room.gate_cell}) {

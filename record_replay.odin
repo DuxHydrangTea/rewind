@@ -10,12 +10,13 @@ import rl "vendor:raylib"
 RT_HEAD :: 40
 RT_LIMIT :: 144_000
 RT_LAN1_HASH :: u64(0x173879cad38ddc62)
+RT_LAN2_HASH :: u64(0x498fce164051bb27)
 RT_MAGIC :: u32(0x31505752) // RWP1
 RT_ABI :: u8(1)
 RT_CUE_RESET :: u8(0x40)
 RT_Tape :: struct {
 	n, active: int,
-	stage, mode: u8,
+	stage, mode, wind_id: u8,
 	start:f32,
 	verify,version:u64,
 	valid, overflow, practice:bool,
@@ -85,12 +86,13 @@ rt_state_hash :: proc(g:^Game) -> u64 {
 		rt_u32(buf[:],8,u32(e.number))
 		h=hash.fnv64a(buf[:12],h)
 	}
-	return h
+	return rt_wind_finish_hash(g,h) if g.wind_id>0 else h
 }
 
 record_input :: proc(r:^Run_Recorder,g:^Game,c:Controls) {
 	if r==nil || g.mode!=.Play { return }
 	rn_input(r,g)
+	if r.wind_id>0 { rec_sample(&r.current,g.hero) }
 	t:=&r.tape
 	t.active+=1
 	if t.data==nil { t.data=make([]u8,RT_LIMIT) }
@@ -110,9 +112,9 @@ record_practice_reset :: proc(r:^Run_Recorder,g:^Game) {
 
 rt_begin :: proc(r:^Run_Recorder,g:^Game) {
 	t:=&r.tape
-	t.n,t.stage,t.mode,t.start=0,u8(g.stage),u8(g.difficulty),g.time
+	t.n,t.stage,t.mode,t.start,t.wind_id=0,u8(g.stage),u8(g.difficulty),g.time,u8(g.wind_id)
 	t.valid,t.overflow,t.practice,t.active=false,false,g.practice,0
-	t.version=rec_sim_checksum()
+	t.version=rt_station_hash(g.wind_id) if g.wind_id>0 else rec_sim_checksum()
 }
 
 rt_finish :: proc(r:^Run_Recorder,g:^Game) {
@@ -123,8 +125,9 @@ rt_finish :: proc(r:^Run_Recorder,g:^Game) {
 
 rt_header :: proc(t:^RT_Tape) -> [RT_HEAD]u8 {
 	h:[RT_HEAD]u8
-	rt_u32(h[:],0,RT_MAGIC)
-	h[4],h[5],h[6],h[7]=t.stage,t.mode,RT_ABI,u8(t.practice)
+	rt_u32(h[:],0,RT_WIND_MAGIC if t.wind_id>0 else RT_MAGIC)
+	h[4]=t.wind_id if t.wind_id>0 else t.stage
+	h[5],h[6],h[7]=t.mode,RT_ABI,u8(t.practice)
 	rt_u64(h[:],8,t.version if t.version!=0 else rec_sim_checksum())
 	rt_u32(h[:],16,transmute(u32)t.start)
 	rt_u32(h[:],20,u32(t.n))
@@ -136,7 +139,7 @@ rt_header :: proc(t:^RT_Tape) -> [RT_HEAD]u8 {
 rt_export :: proc(r:^Run_Recorder) -> string {
 	t:=&r.tape
 	if !t.valid { return "NO FINISHED REPLAY AVAILABLE" }
-	dir:=rs_profile_dir(t.practice)
+	dir:=rs_scope_dir(int(t.wind_id),t.practice)
 	defer delete(dir)
 	if dir=="" { return "REPLAY EXPORT DISABLED" }
 	savedir:=fmt.aprintf("%s/replays",dir)
@@ -144,7 +147,8 @@ rt_export :: proc(r:^Run_Recorder) -> string {
 	if e:=os.mkdir_all(savedir,{.Read_User,.Write_User,.Execute_User}); e!=nil && e!=.Exist { return "REPLAY DIRECTORY NOT WRITABLE" }
 	h:=rt_header(t)
 	for i in 1..=99 {
-		name:=fmt.tprintf("room-%d-%d-%016x-%02d.rewind",t.stage+1,t.mode,t.verify,i)
+		room:=rt_station_scope(t) if t.wind_id>0 else int(t.stage)+1
+		name:=fmt.tprintf("room-%d-%d-%016x-%02d.rewind",room,t.mode,t.verify,i)
 		path:=fmt.aprintf("%s/%s",savedir,name)
 		defer delete(path)
 		f,e:=os.open(path,{.Write,.Create,.Excl},{.Read_User,.Write_User})
@@ -178,11 +182,16 @@ rt_load :: proc(path:string,t:^RT_Tape) -> string {
 	if fi.type!=.Regular || !os.same_file(info,fi) || fi.size!=info.size { return "file changed while opening" }
 	h:[RT_HEAD]u8
 	_,err:=os.read_full(f,h[:])
-	if err!=nil || rt_get32(h[:],0)!=RT_MAGIC || h[6]!=RT_ABI || h[7]>1 { return "unknown replay format" }
-	if h[4]>=ROOM_COUNT || h[5]>=3 { return "unknown room or difficulty" }
+	magic:=rt_get32(h[:],0)
+	wind:=magic==RT_WIND_MAGIC
+	if err!=nil || (!wind && magic!=RT_MAGIC) || h[6]!=RT_ABI || h[7]>1 { return "unknown replay format" }
+	if h[5]>=3 || (!wind && h[4]>=ROOM_COUNT) || (wind && (h[4]==0 || h[4]>RT_WIND_COUNT || h[7]!=1)) {
+		return "unknown scope, room or difficulty"
+	}
 	n:=int(rt_get32(h[:],20))
 	start:=transmute(f32)rt_get32(h[:],16)
 	if n<=0 || n>RT_LIMIT || i64(n+RT_HEAD)!=fi.size || !(start>=0 && start<=86400*7) { return "invalid replay bounds" }
+	if wind && start!=0 { return "invalid station start time" }
 	if len(t.data)<n { delete(t.data); t.data=make([]u8,n) }
 	_,err=os.read_full(f,t.data[:n])
 	if err!=nil || hash.fnv64a(t.data[:n],hash.fnv64a(h[:32]))!=rt_get64(h[:],32) { return "replay integrity check failed" }
@@ -195,15 +204,21 @@ rt_load :: proc(path:string,t:^RT_Tape) -> string {
 	}
 	if t.active<=0 { return "no play frames in replay" }
 	t.version=rt_get64(h[:],8)
-	if t.version!=rec_sim_checksum() && t.version!=RT_LAN1_HASH { return "different room or simulation version" }
-	t.stage,t.mode,t.n,t.start,t.verify=h[4],h[5],n,start,rt_get64(h[:],24)
+	if wind {
+		if t.version!=rt_station_hash(int(h[4])) { return "different station layout or simulation version" }
+	} else if t.version!=rec_sim_checksum() && t.version!=RT_LAN1_HASH && t.version!=RT_LAN2_HASH {
+		return "different room or simulation version"
+	}
+	t.wind_id=h[4] if wind else 0
+	t.stage=0 if wind else h[4]
+	t.mode,t.n,t.start,t.verify=h[5],n,start,rt_get64(h[:],24)
 	t.valid=true
 	return ""
 }
 
 rt_start_room :: proc(t:^RT_Tape,g:^Game) {
 	g^=Game{time=t.start,difficulty=Difficulty(t.mode),practice=t.practice}
-	load_room(g,int(t.stage))
+	if t.wind_id>0 { launch_wind(g,int(t.wind_id)) } else { load_room(g,int(t.stage)) }
 	assert(g.rec==nil)
 }
 
@@ -223,7 +238,7 @@ record_review_input :: proc(r:^Run_Recorder) {
 	if !r.notes.show { return }
 	if rl.IsKeyPressed(.F9) { r.notes.export_label=rc_export_csv(r) }
 	if rl.IsKeyPressed(.F10) {
-		if r.stage==3 { rc_compare_open(r) }
+		if r.wind_id==0 && r.stage==3 { rc_compare_open(r) }
 		else { r.notes.export_label="ROUTE TIMELINES AVAILABLE IN ROOM 4" }
 	}
 	delta:=int(rl.IsKeyPressed(.DOWN))-int(rl.IsKeyPressed(.UP))
@@ -243,6 +258,7 @@ replay_file_entry :: proc(args:[]string, visual:bool) {
 	if err!="" { fmt.eprintln("Replay rejected:",err); os.exit(2) }
 	if visual { rt_view(t); return }
 	if !rt_replay_verify(t) { fmt.eprintln("Replay rejected: simulation does not reach its stated finish"); os.exit(2) }
-	fmt.println("Verified replay / room",t.stage+1,"/",t.n,"frames /",t.active,"active ticks / no profile changes")
+	if t.wind_id>0 { fmt.println("Verified Ga Gio replay / Station",rt_station_scope(t),"/",t.n,"frames /",t.active,"active ticks / no profile changes") }
+	else { fmt.println("Verified replay / room",t.stage+1,"/",t.n,"frames /",t.active,"active ticks / no profile changes") }
 	fmt.printf("REPLAY_DIGEST %016x\n",t.verify)
 }

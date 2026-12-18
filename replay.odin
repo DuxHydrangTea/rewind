@@ -9,6 +9,11 @@ verify :: proc() {
 	verify_edges()
 	verify_expansion()
 	verify_round_two_training()
+	verify_device_rules()
+	verify_devices_soak()
+	verify_wind_rooms()
+	verify_station_ui()
+	verify_wind_recorder()
 	verify_access_round_two()
 	fmt.println("PASS: campaigns in all modes, collisions, input grace, life cycle")
 }

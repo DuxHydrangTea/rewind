@@ -43,7 +43,7 @@ ui_key_legacy :: proc(key:rl.KeyboardKey) -> bool {
 	return false
 }
 
-ui_key_assignable :: proc(key:rl.KeyboardKey) -> bool { return key!=.F9 && key!=.F10 && ui_key_legacy(key) }
+ui_key_assignable :: proc(key:rl.KeyboardKey) -> bool { return key!=.F9 && key!=.F10 && key!=.F12 && ui_key_legacy(key) }
 
 ui_bind_key :: proc(s:^UI_Bindings, action:UI_Action, key:rl.KeyboardKey) -> bool {
 	if !ui_key_assignable(key) { return false }

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build and verify a packaged Linux executable without the working tree.
 set -euo pipefail
+ulimit -c 0
 root=$(git rev-parse --show-toplevel)
 tree=$(git rev-parse --verify "${1:-HEAD}^{tree}")
 test "$(uname -m)" = x86_64
@@ -37,13 +38,24 @@ tar -xzf "$archive" -C "$scratch/extracted"
 if [[ $version == rewind-lan-2 ]]; then
   bash "$scratch/extracted/scripts/verify_release_round_two.sh" "$root" "$tree" "$scratch/standalone/$version" "$scratch"
 fi
+if [[ $version == rewind-lan-3 ]]; then
+  bash "$scratch/extracted/scripts/verify_release_round_three.sh" "$root" "$scratch/standalone/$version" "$scratch"
+fi
 if [[ -n ${REWIND_QA_XVFB:-} ]]; then
   flags=(--check-drill)
-  if [[ $version == rewind-lan-2 ]]; then flags+=(--check-training); fi
+  if [[ $version == rewind-lan-[23] ]]; then flags+=(--check-training); fi
+  if [[ $version == rewind-lan-3 ]]; then flags+=(--check-station); fi
   python3 "$scratch/extracted/scripts/verify_frontend.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB" "${flags[@]}"
 fi
 out="$root/dist"
 mkdir -p "$out"
+# Keep already shipped versions intact; different bytes need a new version.
+if [[ -e "$out/$version" ]] || [[ -e "$out/$version-linux-x86_64.tar.gz" ]]; then
+  cmp "$scratch/standalone/$version" "$out/$version"
+  cmp "$archive" "$out/$version-linux-x86_64.tar.gz"
+  printf 'Verified artifacts already exist for %s.\n' "$version"
+  exit 0
+fi
 install -m 0755 "$scratch/standalone/$version" "$out/$version.next"
 install -m 0644 "$archive" "$out/$version-linux-x86_64.tar.gz.next"
 mv -f "$out/$version.next" "$out/$version"

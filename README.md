@@ -28,7 +28,8 @@ bằng mã; nếu thiết bị không sẵn sàng, game vẫn chạy. Không c�
 | E | Bật công tắc; trên phà đặc biệt ở màn 3, để bóng có thể đi cùng phà |
 | Tab | Danh sách màn tập; F3 hoặc chọn ô vàng để vào ba bài kỹ năng luôn mở |
 | F8 / F9 / F10 (khi tập) | Tốc độ ½× / đánh dấu chỗ đứng an toàn / quay lại đúng điểm và pha đã đánh dấu |
-| C (khi đang tập) | Về checkpoint ngay và giữ các bóng đã đặt |
+| C (khi đang tập) | Về checkpoint ngay và giữ các bóng đã đặt trong luyện tập thường |
+| F12 | Mở bộ chọn bảy phòng Ga Gió từ hub hoặc khi đang ở Ga Gió |
 | M / K (menu) | Chọn Standard, Assist, Hard / tự bỏ qua hiệu ứng |
 | G | Bật/tắt bóng kỷ lục cá nhân, không va chạm |
 | P | Tạm dừng hoặc tiếp tục; khi tạm dừng, giữ trái/phải để xem quanh màn |
@@ -328,3 +329,27 @@ Linux x86-64 của lần 2; giữ nguyên gói lần 1. Việc dựng bản phá
 digest của cùng một replay trên hai cây nguồn sạch; tạo hồ sơ giả bằng đúng
 mã lần 1, mở hồ sơ/replay cũ bằng bản mới và so toàn bộ byte, không dùng hồ sơ
 thật. Xem [CHANGELOG.md](CHANGELOG.md) cho bảng đủ 30 thay đổi.
+
+## Lần 3: Ga Gió
+
+Ở hub chọn **Ga Gió / Wind Station**, hoặc bấm **F12**. Bảy phòng chơi theo
+thứ tự bất kỳ, không cần vượt chiến dịch. Đọc mũi tên gió trước khi nhảy,
+canh vết nứt trên bục, tìm **hình thoi** nếu muốn băng chuyền chở bóng.
+Trên băng có hình thoi, bấm **E** (hoặc nút tương tác đã gán) để để bóng rắn
+tại chỗ và tự tua; bóng di chuyển khi trở lại điều khiển. Hãy đứng tránh
+đường băng hoặc nhảy lên bóng. **H** hiện gợi ý riêng theo phòng.
+
+Thời gian thiết bị không trôi trong đoạn hiệu ứng tua; tới lúc chơi tiếp, bục
+vẫn sập nếu đã sập, bóng giữ đúng trạng thái hiện tại. **R** xác nhận khởi
+động lại màn để đặt lại thiết bị. Trong **F2 Workshop**, **W** chọn gió,
+**C** chọn bục, **G** chọn băng; dùng phím mũi tên và **[ / ]** để chọn
+cấu hình. Lưu/import/export vẫn là JSON cục bộ; bản 4 hiểu cả phòng cũ.
+
+Sau khi qua cổng, **F6** xuất replay; nút trái/phải trong trình xem nhảy
+qua các sự kiện thật như bục sập và bóng bắt đầu được băng chở. Dữ liệu Ga Gió
+nằm riêng theo phòng 101–107 trong thư mục con `ga-gio` của hồ sơ cục bộ.
+Không có lượt Ga Gió nào đổi thành tích hay mở khóa chiến dịch.
+
+`dist/rewind-lan-3` và `dist/rewind-lan-3-linux-x86_64.tar.gz` là gói Linux
+x86-64 lần 3. Bản phát hành chạy đủ bảy phòng mới và 15 lượt cũ; mô phỏng
+lại replay phòng 1/4 từ đúng mã lần 1/2. Các gói lần trước được giữ nguyên.

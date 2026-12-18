@@ -110,6 +110,7 @@ UI_GENERIC_HINTS_VI :: [3]string{
 }
 
 ui_hint_vi :: proc(g:^Game,depth:int) -> string {
+	if g.wind_id>0 { return station_hint_tier(g.wind_id,depth,true) }
 	i:=clamp(depth-1,0,2)
 	if g.annex_id>0 && g.annex_id<=len(UI_ANNEX_HINTS_VI) {
 		h:=UI_ANNEX_HINTS_VI
@@ -129,6 +130,7 @@ ui_cause_vi :: proc(kind:Death_Kind) -> string {
 	case .Laser:return "TIA LASER"
 	case .Void:return "RƠI XUỐNG"
 	case .Ferry:return "BÓNG TRÊN PHÀ"
+	case .Belt:return "BÓNG TRÊN BĂNG CHUYỀN"
 	case .Annex:return "BẪY PHÒNG PHỤ"
 	case .None:return "ĐỂ LẠI BÓNG"
 	}

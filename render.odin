@@ -152,6 +152,7 @@ world :: proc(g:^Game,t:^Training=nil) {
 	rl.BeginMode2D({target={ui_room_scroll(g),0},zoom=1})
 	defer rl.EndMode2D()
 	for t,i in g.level.tiles[:g.level.count] {
+		if !device_tile_live(g,i) { continue }
 		if g.editor_room>0 && t.box.height==0 && t.spikes>0 {
 			spike_belt(t.box.x,t.box.y,t.spikes)
 			continue
@@ -178,12 +179,13 @@ world :: proc(g:^Game,t:^Training=nil) {
 	if t!=nil { training_draw_marks(g,t) }
 	if g.editor_room>0 { editor_mechanism_draw(g) }
 	if g.annex_id>0 { annex_draw(g) }
-	else if g.remix_id==0 && g.editor_room==0 {
+	else if g.remix_id==0 && g.editor_room==0 && g.wind_id==0 {
 		draw_mechanisms(g)
 		if t==nil || t.kind==.None || t.kind==.Echo { draw_clue(g) }
 		draw_etchings(g)
 	}
 	draw_trap_bounds(g)
+	if g.devices.layout.wind_count>0 || g.devices.layout.crumble_count>0 || g.devices.layout.belt_count>0 { draw_station_devices(g) }
 	if g.rec!=nil && g.ghost_enabled { draw_best_ghost(g.rec,g) }
 	if g.mode==.Rewinding { draw_past(g) }
 	if g.fade>0 { draw_echo(g.fading,g.time,g.fade/0.48) }

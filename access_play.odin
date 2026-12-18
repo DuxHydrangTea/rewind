@@ -3,17 +3,20 @@ package main
 import "core:fmt"
 import rl "vendor:raylib"
 
-UI_Hub_Action :: enum {None,Campaign,Practice,Workshop,Annex,Weekly}
-UI_HUB_COUNT :: 5
-UI_HUB_TITLES :: [5]string{"CAMPAIGN","PRACTICE","WORKSHOP","ANNEX","WEEKLY"}
-UI_HUB_TITLES_VI :: [5]string{"CHIẾN DỊCH","LUYỆN TẬP","XƯỞNG MÀN CHƠI","PHÒNG PHỤ","HẰNG TUẦN"}
-UI_HUB_TAGS :: [5]string{"FIVE STORY ROOMS","NO LIFE LIMIT","BUILD A ROOM","THREE EXPERIMENTS","ROTATING TIMER"}
-UI_HUB_TAGS_VI :: [5]string{"NĂM MÀN CHÍNH","KHÔNG GIỚI HẠN MẠNG","TẠO MÀN CHƠI","BA PHÒNG THỬ","TÍNH GIỜ RIÊNG"}
-UI_HUB_HINTS :: [5]string{"Five rooms. Every fall leaves an echo.","Revisit an unlocked room. No life limit.","Build and test your own rooms.","Try three experimental puzzle rooms.","One rotating challenge with its own time."}
-UI_HUB_HINTS_VI :: [5]string{"Năm màn. Mỗi cú ngã để lại một bóng.","Chơi lại màn đã mở. Không giới hạn mạng.","Tạo và thử màn chơi của chính bạn.","Thử ba phòng có cơ chế riêng.","Thử thách luân phiên, tính giờ riêng."}
+UI_Hub_Action :: enum {None,Campaign,Practice,Workshop,Annex,Weekly,Wind}
+UI_HUB_COUNT :: 6
+UI_HUB_TITLES :: [UI_HUB_COUNT]string{"CAMPAIGN","PRACTICE","WORKSHOP","ANNEX","WEEKLY","WIND STATION"}
+UI_HUB_TITLES_VI :: [UI_HUB_COUNT]string{"CHIẾN DỊCH","LUYỆN TẬP","XƯỞNG MÀN CHƠI","PHÒNG PHỤ","HẰNG TUẦN","GA GIÓ"}
+UI_HUB_TAGS :: [UI_HUB_COUNT]string{"FIVE STORY ROOMS","NO LIFE LIMIT","BUILD A ROOM","THREE EXPERIMENTS","ROTATING TIMER","SEVEN NEW ROOMS"}
+UI_HUB_TAGS_VI :: [UI_HUB_COUNT]string{"NĂM MÀN CHÍNH","KHÔNG GIỚI HẠN MẠNG","TẠO MÀN CHƠI","BA PHÒNG THỬ","TÍNH GIỜ RIÊNG","BẢY PHÒNG MỚI"}
+UI_HUB_HINTS :: [UI_HUB_COUNT]string{"Five rooms. Every fall leaves an echo.","Revisit an unlocked room. No life limit.","Build and test your own rooms.","Try three experimental puzzle rooms.","One rotating challenge with its own time.","Chapter two: learn gusts, crumbling ledges and echo belts."}
+UI_HUB_HINTS_VI :: [UI_HUB_COUNT]string{"Năm màn. Mỗi cú ngã để lại một bóng.","Chơi lại màn đã mở. Không giới hạn mạng.","Tạo và thử màn chơi của chính bạn.","Thử ba phòng có cơ chế riêng.","Thử thách luân phiên, tính giờ riêng.","Chương hai: gió, bậc tự sụp và băng chuyền chở bóng."}
 ui_hub_selection:int
 
-ui_hub_card_rect :: proc(i:int) -> Rect { return {76+f32(i)*228,316,216,148} }
+ui_hub_card_rect :: proc(i:int) -> Rect {
+	if i==UI_HUB_COUNT-1 { return {755,105,449,149} }
+	return {76+f32(i)*228,316,216,148}
+}
 
 ui_hub_hit :: proc(p:Vec) -> int {
 	for i in 0..<UI_HUB_COUNT {
@@ -80,10 +83,15 @@ ui_hub_card :: proc(i:int) {
 	tags,tv:=UI_HUB_TAGS,UI_HUB_TAGS_VI
 	ui_label(tags[i],tv[i],r.x+17,r.y+80,1.07,alpha(LIGHT,190))
 	b:[22]u8
-	shortcuts:=[?]string{"","","F2","F4","F7"}
+	shortcuts:=[?]string{"","","F2","F4","F7","F12"}
 	key:=shortcuts[i]
 	if i==0 { key=ui_input_label(.Confirm,b[:]) }
 	if i==1 { key=ui_input_label(.Practice,b[:]) }
+	if i==UI_HUB_COUNT-1 {
+		station_arrow({r.x+333,r.y+44},{1,0},64,c)
+		station_arrow({r.x+343,r.y+57},{1,0},44,c)
+		ui_label("CHAPTER TWO","CHƯƠNG HAI",r.x+152,r.y+117,1.45,c)
+	}
 	rw_key(key,r.x+17,r.y+104,91,c)
 }
 
@@ -232,7 +240,7 @@ ui_compact_value :: proc(g:^Game,buf:[]u8) -> string {
 
 ui_compact_status :: proc(g:^Game) {
 	rw_card({22,16,445,38},TEAL,246)
-	ix:=g.annex_id if g.annex_id>0 else g.stage+1
+	ix:=g.wind_id if g.wind_id>0 else (g.annex_id if g.annex_id>0 else g.stage+1)
 	ui_label("ROOM","MÀN",36,29,1.36,TEAL)
 	number(ix,89,28,1.6,TEAL)
 	buf:[86]u8

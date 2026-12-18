@@ -53,16 +53,17 @@ rn_outcome_ok :: proc(a:^Rec_Outcome) -> bool {
 }
 
 rn_journal :: proc(r:^Run_Recorder) -> ^Rec_Journal {
+	if r.wind_id>0 { return &r.wind_notes }
 	return &r.notes.practice_levels[r.stage][r.mode] if r.practice else &r.notes.levels[r.stage][r.mode]
 }
 
 rn_save :: proc(r:^Run_Recorder) {
 	if !r.persist { return }
-	dir:=rs_profile_dir(r.practice)
+	dir:=rec_run_dir(r)
 	defer delete(dir)
 	if dir=="" { return }
 	if e:=os.mkdir_all(dir); e!=nil && e!=.Exist { return }
-	slot:=r.stage*3+r.mode
+	slot:=rec_run_slot(r)
 	path:=fmt.aprintf("%s/notes-v2-%d.bin",dir,slot)
 	defer delete(path)
 	j:=rn_journal(r)
@@ -146,12 +147,12 @@ rn_finish :: proc(r:^Run_Recorder,g:^Game) {
 	n.report.ticks,n.report.echoes,n.report.rewinds=n.active,u32(g.serial),u32(g.rewinds)
 	n.report.high=u8(g.route_high)
 	rn_split(n,MAX_TILES)
-	if r.stage==3 { n.alternative=j.low if g.route_high else j.high }
+	if r.wind_id==0 && r.stage==3 { n.alternative=j.low if g.route_high else j.high }
 	if n.alternative.ticks==0 { n.alternative=n.previous }
 	if n.active==0 { return }
 	j.last=n.report
 	if j.best.ticks==0 || n.active<j.best.ticks { j.best=n.report }
-	if r.stage==3 {
+	if r.wind_id==0 && r.stage==3 {
 		target:=&j.high if g.route_high else &j.low
 		if target.ticks==0 || n.active<target.ticks { target^=n.report }
 	}
@@ -278,13 +279,16 @@ rn_heat_draw :: proc(r:^Run_Recorder) {
 draw_run_notes :: proc(r:^Run_Recorder) {
 	block(0,0,W,H,INK)
 	title:="RUN NOTES"
-	if r.practice { title="PRACTICE NOTES / SEPARATE PROFILE" }
+	if r.wind_id>0 { title=rt_scope_name(r.wind_id) }
+	else if r.practice { title="PRACTICE NOTES / SEPARATE PROFILE" }
 	center_text(title,W/2,27,4,LIGHT)
 	hint:="F5 / HIGHLIGHT       ENTER / NEXT       F6 / EXPORT OFFLINE REPLAY"
 	center_text(hint,W/2,72,1.55,TEAL)
-	center_text("UP DOWN SELECT SPLIT    F8 INSPECT    F9 CSV    F10 ROUTE TIMELINES",W/2,98,1.55,GOLD)
+	keys:="UP DOWN SELECT SPLIT    F8 INSPECT    F9 CSV    F10 ROUTE TIMELINES"
+	if r.wind_id>0 { keys="UP DOWN SELECT SPLIT    F8 INSPECT    F9 CSV" }
+	center_text(keys,W/2,98,1.55,GOLD)
 	rn_splits_draw(&r.notes)
-	rn_compare_draw(r)
+	if r.wind_id>0 { rn_wind_panel(r) } else { rn_compare_draw(r) }
 	rn_heat_draw(r)
 	if r.notes.export_label!="" { center_text(r.notes.export_label,W/2,680,1.6,GOLD) }
 }

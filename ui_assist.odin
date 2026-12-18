@@ -27,6 +27,7 @@ ui_register_room_hints :: proc(annex_id:int, hints:[3]string) {
 }
 
 ui_hint_text :: proc(g:^Game, depth:int) -> string {
+	if g.wind_id>0 { return station_hint_tier(g.wind_id,depth,false) }
 	if depth<1 { return "" }
 	i:=clamp(depth-1,0,2)
 	if g.annex_id>0 && g.annex_id<len(ui_alt_hints) && ui_alt_hints[g.annex_id][i]!="" {
@@ -42,11 +43,11 @@ ui_hint_text :: proc(g:^Game, depth:int) -> string {
 	return hints[g.stage][i]
 }
 
-ui_hint_depth,ui_hint_room,ui_hint_annex,ui_hint_remix: int
+ui_hint_depth,ui_hint_room,ui_hint_annex,ui_hint_remix,ui_hint_wind: int
 ui_hint_time: f32
 ui_hint_tick :: proc(g:^Game, pressed:bool, dt:f32) {
-	if g.stage!=ui_hint_room || g.annex_id!=ui_hint_annex || g.remix_id!=ui_hint_remix {
-		ui_hint_room,ui_hint_annex,ui_hint_remix=g.stage,g.annex_id,g.remix_id
+	if g.stage!=ui_hint_room || g.annex_id!=ui_hint_annex || g.remix_id!=ui_hint_remix || g.wind_id!=ui_hint_wind {
+		ui_hint_room,ui_hint_annex,ui_hint_remix,ui_hint_wind=g.stage,g.annex_id,g.remix_id,g.wind_id
 		ui_hint_depth,ui_hint_time=0,0
 	}
 	if pressed && g.mode==.Play {
@@ -65,9 +66,11 @@ ui_jump_trace :: proc(g:^Game, axis:f32) -> UI_Arc {
 	out:UI_Arc
 	for i in 0..<124 {
 		sim.time+=STEP
+		sim.ticks+=1
 		move_ferry(&sim)
+		device_step(&sim)
 		if sim.annex_id>0 { annex_tick(&sim,{}) }
-		else if sim.editor_room==0 && sim.remix_id==0 { update_mechanisms(&sim,{}) }
+		else if sim.editor_room==0 && sim.remix_id==0 && sim.wind_id==0 { update_mechanisms(&sim,{}) }
 		advance_player(&sim,return_command(&sim,{axis=axis,jump=i==0,held=true}))
 		if sim.annex_id>0 { annex_post(&sim) }
 		out.unsafe=hazard_kind(&sim,sim.hero.body)!=.None
@@ -148,6 +151,7 @@ ui_cause_text :: proc(kind:Death_Kind) -> string {
 	case .Laser: return "LASER"
 	case .Void: return "FALL"
 	case .Ferry: return "FERRY ECHO"
+	case .Belt: return "CONVEYOR ECHO"
 	case .Annex: return "CHAMBER TRAP"
 	}
 	return "ECHO LEFT"
@@ -178,7 +182,7 @@ ui_cause_draw :: proc(g:^Game) {
 	case .Thorns: rl.DrawTriangle({x-9,y+8},{x+9,y+8},{x,y-9},HOT)
 	case .Laser: line(x-10,y,x+10,y,3,HOT); line(x-9,y+5,x+9,y+5,1,LIGHT)
 	case .Void: line(x-7,y,x,y+7,2,HOT); line(x,y+7,x+7,y,2,HOT); line(x,y-8,x,y+7,2,HOT)
-	case .Ferry: block(x-10,y-8,20,5,GOLD); line(x-10,y+5,x+10,y+5,2,TEAL)
+	case .Ferry,.Belt: block(x-10,y-8,20,5,GOLD); line(x-10,y+5,x+10,y+5,2,TEAL)
 	case .Annex: rw_brackets({x-8,y-8,16,16},HOT)
 	case .None: rl.DrawRing({x,y},5,8,0,360,16,HOT)
 	}
@@ -200,8 +204,13 @@ ui_assist_hud :: proc(g:^Game) {
 	} else {
 		buf:[20]u8
 		key:=ui_input_label(.Hint,buf[:])
-		ui_copy(key,key,997,77,17,GOLD)
-		ui_copy("Optional hint","Gợi ý tùy chọn",1103,77,17,LIGHT)
+		if g.wind_id>0 {
+			ui_copy(key,key,694,84,16,GOLD)
+			ui_copy("Room hint","Gợi ý phòng",764,84,16,LIGHT)
+		} else {
+			ui_copy(key,key,997,77,17,GOLD)
+			ui_copy("Optional hint","Gợi ý tùy chọn",1103,77,17,LIGHT)
+		}
 	}
 	if g.difficulty==.Assist && s.jump_guide {
 		ui_copy("Held jump preview","Đường nhảy khi giữ nút",49,129 if ui_large_hud() else 111,16,TEAL)

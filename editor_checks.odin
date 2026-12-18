@@ -6,18 +6,20 @@ ED_SIZE :: ED_COLS*ED_ROWS
 ED_WORLD_CELL :: 64
 ED_FERRY_TRAVEL :: 2*ED_WORLD_CELL
 ED_PROOF_CAP :: 120*90
-ED_VERSION :: 3
+ED_VERSION :: 4
 ED_GEOMETRY_VERSION :: 1
 ED_PROOF_VERSION :: 1
 
-Editor_Cell :: enum u8 { Empty, Solid, Thorns, Ferry, Ferry_Left }
-Editor_Brush :: enum u8 { Erase, Solid, Thorns, Ferry, Spawn, Exit, Checkpoint, Switch, Gate, Ferry_Left }
+Editor_Cell :: enum u8 { Empty, Solid, Thorns, Ferry, Ferry_Left, Wind, Crumble, Belt }
+Editor_Brush :: enum u8 { Erase, Solid, Thorns, Ferry, Spawn, Exit, Checkpoint, Switch, Gate, Ferry_Left, Wind, Crumble, Belt }
 Editor_Room :: struct {
 	cells: [ED_SIZE]Editor_Cell,
+	device_tune: [ED_SIZE]u8,
 	spawn, exit, checkpoint, switch_cell, gate_cell: int,
 }
 Editor_Check :: struct {
 	level: Level,
+	devices: Device_Layout,
 	marked:[ED_SIZE]bool,
 	problem, caution: string,
 }
@@ -38,13 +40,14 @@ editor_y :: proc(i:int) -> f32 { return f32(i/ED_COLS*ED_WORLD_CELL) }
 editor_actor_box :: proc(i:int) -> Rect {
 	return {editor_x(i)-PW*0.5,editor_y(i)+ED_WORLD_CELL-PH,PW,PH}
 }
-editor_place :: proc(r:^Editor_Room, brush:Editor_Brush, i:int) {
+editor_place :: proc(r:^Editor_Room, brush:Editor_Brush, i:int, tune:u8=0) {
 	if !editor_cell_valid(i) { return }
 	if r.spawn==i { r.spawn=-1 }
 	if r.exit==i { r.exit=-1 }
 	if r.checkpoint==i { r.checkpoint=-1 }
 	if r.switch_cell==i { r.switch_cell=-1 }
 	if r.gate_cell==i { r.gate_cell=-1 }
+	r.device_tune[i]=0
 	#partial switch brush {
 	case .Spawn: r.cells[i]=.Empty; r.spawn=i
 	case .Exit: r.cells[i]=.Empty; r.exit=i
@@ -52,12 +55,15 @@ editor_place :: proc(r:^Editor_Room, brush:Editor_Brush, i:int) {
 	case .Switch: r.cells[i]=.Empty; r.switch_cell=i
 	case .Gate: r.cells[i]=.Empty; r.gate_cell=i
 	case .Ferry_Left: r.cells[i]=.Ferry_Left
+	case .Wind: r.cells[i]=.Wind; r.device_tune[i]=tune&7
+	case .Crumble: r.cells[i]=.Crumble; r.device_tune[i]=min(tune,2)
+	case .Belt: r.cells[i]=.Belt; r.device_tune[i]=tune&1
 	case: r.cells[i]=Editor_Cell(brush)
 	}
 }
-editor_brush_line :: proc(r:^Editor_Room, brush:Editor_Brush, a,b:int) {
+editor_brush_line :: proc(r:^Editor_Room, brush:Editor_Brush, a,b:int, tune:u8=0) {
 	if !editor_cell_valid(a) || !editor_cell_valid(b) { return }
-	if brush>=.Spawn && brush<=.Gate { editor_place(r,brush,b); return }
+	if brush>=.Spawn && brush<=.Gate { editor_place(r,brush,b,tune); return }
 	x,y:=a%ED_COLS,a/ED_COLS
 	x1,y1:=b%ED_COLS,b/ED_COLS
 	dx,dy:=abs(x1-x),-abs(y1-y)
@@ -65,7 +71,7 @@ editor_brush_line :: proc(r:^Editor_Room, brush:Editor_Brush, a,b:int) {
 	sy:=1 if y1>y else -1
 	err:=dx+dy
 	for {
-		editor_place(r,brush,y*ED_COLS+x)
+		editor_place(r,brush,y*ED_COLS+x,tune)
 		if x==x1 && y==y1 { return }
 		twice:=2*err
 		if twice>=dy { err+=dy; x+=sx }
@@ -127,7 +133,11 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 		for prev in markers[:j] {
 			if prev==marker { report.problem="Keep the markers on separate cells."; editor_mark(&report,marker); return }
 		}
-		if r.cells[marker]!=.Empty { report.problem="A marker overlaps geometry."; editor_mark(&report,marker); return }
+		if r.cells[marker]!=.Empty {
+			report.problem="A marker overlaps terrain or a device."
+			editor_mark(&report,marker)
+			return
+		}
 	}
 	if has_gate {
 		if r.gate_cell<ED_COLS || editor_y(r.gate_cell)+ED_WORLD_CELL>=H-12 {
@@ -143,7 +153,9 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 		if marker<0 { continue }
 		below:=marker+ED_COLS
 		if !editor_cell_valid(below) || r.cells[below]!=.Solid {
-			report.problem="Spawn needs a solid cell beneath it." if j==0 else "Checkpoint needs a solid cell below."
+			dynamic_floor:=editor_cell_valid(below) && (r.cells[below]==.Crumble || r.cells[below]==.Belt || r.cells[below]==.Ferry || r.cells[below]==.Ferry_Left)
+			if dynamic_floor { report.problem="A restart must stand on permanent ground, not a device." }
+			else { report.problem="Spawn needs a solid cell beneath it." if j==0 else "Checkpoint needs a solid cell below." }
 			editor_mark(&report,marker,below)
 			return
 		}
@@ -152,19 +164,26 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 	for y in 0..<ED_ROWS {
 		for x:=0; x<ED_COLS; {
 			i:=y*ED_COLS+x
-			v:=r.cells[i]
+			v,tune:=r.cells[i],r.device_tune[i]
+			if v>.Belt || !editor_device_tune_valid(v,int(tune)) {
+				report.problem="A device has an invalid setting."
+				editor_mark(&report,i)
+				return
+			}
 			if v==.Empty { x+=1; continue }
-			if v>.Ferry_Left || l.count>=MAX_TILES {
+			if v!=.Wind && l.count>=MAX_TILES {
 				report.problem="Too many blocks: join horizontal cells."
 				editor_mark(&report,i)
 				return
 			}
 			n:=1
 			if v!=.Ferry && v!=.Ferry_Left {
-				for x+n<ED_COLS && r.cells[i+n]==v &&
+				for x+n<ED_COLS && r.cells[i+n]==v && r.device_tune[i+n]==tune &&
 					i+n!=r.spawn+ED_COLS && (r.checkpoint<0 || i+n!=r.checkpoint+ED_COLS) { n+=1 }
 			}
 			b:=Rect{f32(x*ED_WORLD_CELL),f32(y*ED_WORLD_CELL),f32(n*ED_WORLD_CELL),ED_WORLD_CELL}
+			if !editor_add_gale_device(&report,v,i,b,tune) { return }
+			if v==.Wind { x+=n; continue } // Aero zone is not collision geometry.
 			t:=Tile{box=b,base=b.x}
 			#partial switch v {
 			case .Thorns:
@@ -196,6 +215,12 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 	}
 	assert(spawn_tile>=0)
 	l.tiles[0],l.tiles[spawn_tile]=l.tiles[spawn_tile],l.tiles[0]
+	editor_remap_device_tiles(&report.devices,spawn_tile)
+	if !device_check(l,&report.devices) {
+		report.problem="Device geometry is invalid."
+		for v,i in r.cells { if v>=.Wind { editor_mark(&report,i) } }
+		return
+	}
 	l.portal={editor_x(r.exit),editor_y(r.exit)+ED_WORLD_CELL-38}
 	if !editor_marker_clear(l,r.spawn,true) || (r.checkpoint>=0 && !editor_marker_clear(l,r.checkpoint,true)) {
 		report.problem="A spawn or checkpoint is in a hazard."
@@ -253,7 +278,7 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 		report.caution="Spawn and exit are very close."
 		editor_mark(&report,r.spawn,r.exit)
 	}
-	if r.exit+ED_COLS>=ED_SIZE || r.cells[r.exit+ED_COLS]!=.Solid {
+	if r.exit+ED_COLS>=ED_SIZE || (r.cells[r.exit+ED_COLS]!=.Solid && r.cells[r.exit+ED_COLS]!=.Belt && r.cells[r.exit+ED_COLS]!=.Crumble) {
 		report.caution="Exit has no solid landing right beneath it."
 		editor_mark(&report,r.exit,r.exit+ED_COLS)
 	}
@@ -265,6 +290,7 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 		report.caution="Switch may be unreachable while its gate is shut."
 		editor_mark(&report,r.switch_cell,r.gate_cell)
 	}
+	editor_warning_gale_markers(r,&report)
 	return
 }
 
@@ -313,6 +339,7 @@ editor_room_load :: proc(g:^Game,r:^Editor_Room) -> bool {
 	result:=editor_check(r)
 	if result.problem!="" { return false }
 	g.level=result.level
+	g.devices={layout=result.devices}
 	g.time=0 // Same ferry phase and first history sample in play and replay.
 	spawn(g)
 	return true
@@ -327,7 +354,16 @@ editor_checksum :: proc(r:^Editor_Room) -> u64 {
 			h=(h~((v>>u64(8*shift)) & 255))*0x100000001b3
 		}
 	}
-	for cell in r.cells { h=(h~u64(cell))*0x100000001b3 }
+	gale:=false
+	for cell in r.cells {
+		h=(h~u64(cell))*0x100000001b3
+		gale=gale || cell>=.Wind
+	}
+	// V1-V3 receipts keep exactly their old geometry hash if no device exists.
+	if gale {
+		h=(h~u64(0x47))*0x100000001b3
+		for tune in r.device_tune { h=(h~u64(tune))*0x100000001b3 }
+	}
 	if r.switch_cell!=-1 || r.gate_cell!=-1 {
 		// Retain existing v1 hashes only when neither new marker is present.
 		for n in ([2]int{r.switch_cell,r.gate_cell}) {

@@ -8,7 +8,7 @@ import "core:strings"
 ED_FILE_CAP :: 65536
 Editor_Document :: struct {
 	version: int,
-	cells: []int,
+	cells, devices: []int,
 	spawn, exit, checkpoint, switch_cell, gate_cell: int,
 	proof_version: int,
 	checksum_high, checksum_low: u32,
@@ -36,14 +36,14 @@ editor_json_depth :: proc(bytes:[]byte) -> bool {
 
 editor_serialize :: proc(r:^Editor_Room,tape:[]u8) -> []byte {
 	if len(tape)>ED_PROOF_CAP { return nil }
-	cells:[ED_SIZE]int
+	cells,devices:[ED_SIZE]int
 	recording:=make([]int,len(tape))
 	defer delete(recording)
-	for v,i in r.cells { cells[i]=int(v) }
+	for v,i in r.cells { cells[i],devices[i]=int(v),int(r.device_tune[i]) }
 	for v,i in tape { recording[i]=int(v) }
 	checksum:=editor_checksum(r)
 	d:=Editor_Document{
-		version=ED_VERSION,cells=cells[:],spawn=r.spawn,exit=r.exit,checkpoint=r.checkpoint,switch_cell=r.switch_cell,gate_cell=r.gate_cell,
+		version=ED_VERSION,cells=cells[:],devices=devices[:],spawn=r.spawn,exit=r.exit,checkpoint=r.checkpoint,switch_cell=r.switch_cell,gate_cell=r.gate_cell,
 		proof_version=ED_PROOF_VERSION,checksum_high=u32(checksum>>32),checksum_low=u32(checksum),
 		inputs=recording,
 	}
@@ -61,7 +61,7 @@ editor_json_schema :: proc(bytes:[]byte) -> bool {
 	if !object { return false }
 	for key,v in obj {
 		switch key {
-		case "cells","inputs":
+		case "cells","devices","inputs":
 			if key=="inputs" {
 				if _,empty:=v.(json.Null); empty { continue }
 			}
@@ -80,6 +80,7 @@ editor_json_schema :: proc(bytes:[]byte) -> bool {
 	for key in ([5]string{"version","cells","spawn","exit","checkpoint"}) {
 		if key not_in obj { return false }
 	}
+	if obj["version"].(json.Integer)>=4 && "devices" not_in obj { return false }
 	if obj["version"].(json.Integer)>1 {
 		if "switch_cell" not_in obj || "gate_cell" not_in obj { return false }
 	} else {
@@ -96,17 +97,28 @@ editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=f
 	d:=Editor_Document{spawn=-1,exit=-1,checkpoint=-1,switch_cell=-1,gate_cell=-1}
 	err:=json.unmarshal(bytes,&d,.JSON if strict else json.DEFAULT_SPECIFICATION)
 	defer delete(d.cells)
+	defer delete(d.devices)
 	defer delete(d.inputs)
 	if err!=nil || d.version<1 || d.version>ED_VERSION || len(d.cells)!=ED_SIZE || len(d.inputs)>ED_PROOF_CAP { return false }
 	if d.version==1 { d.switch_cell,d.gate_cell=-1,-1 }
+	if d.version>=4 && len(d.devices)!=ED_SIZE { return false }
+	if d.version<4 {
+		if len(d.devices)!=0 && len(d.devices)!=ED_SIZE { return false }
+		for v in d.devices { if v!=0 { return false } }
+	}
 	for n in ([5]int{d.spawn,d.exit,d.checkpoint,d.switch_cell,d.gate_cell}) {
 		if n < -1 || n>=ED_SIZE { return false }
 	}
 	room:=Editor_Room{spawn=d.spawn,exit=d.exit,checkpoint=d.checkpoint,switch_cell=d.switch_cell,gate_cell=d.gate_cell}
 	for v,i in d.cells {
-		max_cell:=Editor_Cell.Ferry_Left if d.version>=3 else .Ferry
+		max_cell:=Editor_Cell.Belt if d.version>=4 else .Ferry_Left if d.version>=3 else .Ferry
 		if v<0 || v>int(max_cell) { return false }
 		room.cells[i]=Editor_Cell(v)
+		if d.version>=4 {
+			tune:=d.devices[i]
+			if !editor_device_tune_valid(room.cells[i],tune) { return false }
+			room.device_tune[i]=u8(tune)
+		}
 	}
 	if strict && editor_check(&room).problem!="" { return false }
 	proof:Editor_Proof

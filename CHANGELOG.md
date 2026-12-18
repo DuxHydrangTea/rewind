@@ -1,3 +1,42 @@
+# Rewind – Lần 3: Ga Gió
+
+Ga Gió là chương tùy chọn có bảy phòng, mở ngay từ hub. Bóng vẫn là vật thể
+rắn tại chỗ chết, nhân vật vẫn lập tức lùi theo đường cũ, và hồ sơ chiến dịch
+không đổi.
+
+| Mục | Thay đổi |
+|---:|---|
+| 1 | Vùng gió có hướng trái, phải, lên hoặc xuống. |
+| 2 | Gió nhẹ/mạnh tác động khác nhau lên người đang trên không, không đổi tốc độ đi đất. |
+| 3 | Bục sập đếm theo tick từ khi đặt chân; hết thời gian thì mất va chạm. |
+| 4 | Băng chuyền đẩy người; chỉ băng có ký hiệu hàng hóa mới chở bóng. |
+| 5 | Tua không hoàn nguyên bục, pha hay vị trí bóng; chơi lại phòng đặt lại thiết bị. |
+| 6 | Phòng Đọc hướng gió: vượt khe với luồng ngang nhẹ. |
+| 7 | Phòng Luồng gió nâng: dùng luồng mạnh vượt gờ ngoài tầm nhảy thường. |
+| 8 | Phòng Bục sắp gãy: sang bờ trước khi hết thời gian. |
+| 9 | Phòng Bậc thềm từ bóng: bóng trong hố thay bậc đã sập. |
+| 10 | Phòng Băng chuyền đầu: học băng chỉ đẩy người. |
+| 11 | Phòng Chuyển bóng: để bóng trên băng chở hàng rồi dùng bóng leo lên. |
+| 12 | Phòng Thử thách Ga Gió: ghép gió, bục, băng và checkpoint; có đường hồi phục khi bục gãy. |
+| 13 | Thẻ Ga Gió trong hub, F12 và bộ chọn 7 phòng có gợi ý Anh/Việt. |
+| 14 | Mũi tên chỉ hướng; một nét là gió nhẹ, ba nét là gió mạnh. |
+| 15 | Vết nứt và vạch đếm nhìn được; bục đã sập hiện mép gãy, không vẽ mặt đỡ giả. |
+| 16 | Mặt nạ tròn chỉ đẩy người; hình thoi chở bóng và hiện nút tương tác đang gán. |
+| 17 | Nhận ra thiết bị bằng hình kể cả ảnh thang xám, có tương phản và chữ lớn. |
+| 18 | HUD trạng thái gió/băng/nứt/sập vẫn đọc được khi tắt âm thanh và chớp. |
+| 19 | Workshop có cọ vẽ vùng gió. |
+| 20 | Workshop có cọ bục sập và các mốc thời gian thử được. |
+| 21 | Workshop có cọ băng chuyền thường và loại chở bóng. |
+| 22 | Báo đúng ô checkpoint/điểm bắt đầu sai trên thiết bị; cảnh báo gió gần mốc. |
+| 23 | Chọn sẵn hướng/lực gió, nhịp sập và hướng băng trong Workshop. |
+| 24 | Phòng JSON v4 lưu thiết bị, vẫn đọc định dạng cũ và nhập/xuất ngoại tuyến. |
+| 25 | Chứng minh lượt chơi theo input thật, xác minh lại khi thay cấu hình thiết bị. |
+| 26 | Replay Ga Gió đánh dấu lúc bục sập và lúc bóng được chở lần đầu. |
+| 27 | Tape Ga Gió có mã phòng, phiên bản và kiểm mô phỏng đến đích; F6 để xuất. |
+| 28 | Kỷ lục, ghi chú và replay Ga Gió lưu riêng với ID 101–107. |
+| 29 | Hai lượt kiểm tải dài 31.920 tick, 301 lần chết, 12 bóng tối đa và cùng dấu trạng thái cuối. |
+| 30 | 15 lượt chiến dịch cũ qua cả ba mức; replay phòng 1 và 4 từ hai bản cũ khớp dấu trạng thái cuối. |
+
 # Rewind – Lần 2
 
 Giữ nguyên cơ chế chết tạo bóng và tự tua; không yêu cầu làm lại chiến dịch.
@@ -7,12 +46,12 @@ Gói Linux lần 1 vẫn nằm riêng trong `dist`.
 |---:|---|
 | 1 | Hub có năm lối rõ ràng: chiến dịch, tập, Workshop, Annex và hằng tuần. |
 | 2 | Gợi ý điều khiển ngắn theo nút đang gán và thiết bị đang dùng. |
-| 3 | HUD gọn vẫn hiển thị mạng, bóng và cảnh báo cần thiết. |
-| 4 | Chơi lại cần xác nhận, mặc định hủy và không sửa lượt đang dở. |
-| 5 | Dừng game và xem quanh phòng, không dịch camera của lượt chơi thật. |
-| 6 | Âm lượng tổng, menu và game điều chỉnh riêng. |
+| 3 | Chơi lại cần xác nhận, mặc định hủy và không sửa lượt đang dở. |
+| 4 | HUD gọn vẫn hiển thị mạng, bóng và cảnh báo cần thiết. |
+| 5 | Âm lượng tổng, menu và game điều chỉnh riêng. |
+| 6 | Xem trước chữ lớn và tương phản ngay trong cài đặt. |
 | 7 | Tắt hiệu ứng nháy, giữ đường tua và hình bẫy cần thiết. |
-| 8 | Xem trước chữ lớn và tương phản ngay trong cài đặt. |
+| 8 | Dừng game và xem quanh phòng, không dịch camera của lượt chơi thật. |
 | 9 | F8 luyện chậm ½×, không đổi vật lý 120 Hz hay thời lượng chiếu tua. |
 | 10 | F9 lưu đúng tư thế đứng an toàn, kể cả đứng trên phà hoặc bóng. |
 | 11 | F10 phục hồi pha, thiết bị, bóng và đường chạy lấy tại dấu; chỉ trong RAM. |

@@ -115,7 +115,75 @@ def exercise_keys(env, key, artifacts):
     tap(0xFF51)  # left to Campaign
 
 
-def run_input(game, env, scratch, artifacts, check_drill, check_training):
+def station_keys(env, key, artifacts):
+    def tap(code):
+        key(code, 1)
+        T.sleep(0.07)
+        key(code, 0)
+        T.sleep(0.14)
+
+    def frame():
+        return ImageGrab.grab(xdisplay=env["DISPLAY"])
+
+    def echo_center(im):
+        for y in range(511, 516):
+            run = 0
+            for x in range(300, 645):
+                r, g, b = im.getpixel((x, y))[:3]
+                run = run + 1 if r <= 132 and g >= 140 and b >= 130 else 0
+                if run == 24:
+                    return x - 10
+        return None
+
+    tap(0xFF51)  # left of first Hub card is the newly visible Ga Gió card
+    tap(0xFF0D)
+    pane = frame()
+    card = pane.crop((69, 245, 337, 373))
+    pixels = card.get_flattened_data() if hasattr(card, "get_flattened_data") else card.getdata()
+    assert sum(p[:3] == GOLD for p in pixels) > 120
+    if artifacts is not None:
+        pane.save(artifacts / "station-chapter.png")
+    tap(0xFF54)  # lower row: room 5
+    tap(0xFF53)  # room 6: marked carrying belt
+    tap(0xFF0D)
+    key(ord("d"), 1)
+    try:
+        for _ in range(43):
+            x, *_ = sample(frame())
+            if x is not None and 345 <= x <= 408:
+                break
+            T.sleep(0.038)
+        else:
+            raise AssertionError("Normal Station controls did not reach the marked conveyor.")
+    finally:
+        key(ord("d"), 0)
+    T.sleep(0.06)
+    x, *_ = sample(frame())
+    assert x is not None
+    key(ord("e"), 1)
+    T.sleep(0.075)
+    key(ord("e"), 0)
+    T.sleep(0.11)
+    death = frame()
+    if artifacts is not None:
+        death.save(artifacts / "station-rewind.png")
+    first = echo_center(death)
+    assert first is not None and abs(first - x) < 23, (first, x)
+    _, _, showing, hearts, _, _ = sample(death)
+    assert showing and hearts == 0
+    T.sleep(1.03)
+    later = frame()
+    moved = echo_center(later)
+    assert moved is not None and moved - first >= 28, (first, moved)
+    if artifacts is not None:
+        later.save(artifacts / "station-carry-echo.png")
+    print(f"PASS: hub Ga Gió → room 6 → mapped E → visible rewind; belt transports solid echo x={first} to {moved}.")
+    tap(0xFFC9)  # F12 reopen the seven-room selector
+    tap(0xFF08)  # Back to Hub with Ga Gió focused
+    tap(0xFF53)  # wrap to Campaign for the old default test
+
+
+def run_input(game, env, scratch, artifacts, check_drill, check_training, check_station):
     d, x, key = connect(env["DISPLAY"])
     with (scratch / "game.log").open("w") as log:
         child = S.Popen([str(game)], cwd=scratch, env=env, stdout=log, stderr=S.STDOUT)
@@ -135,6 +203,8 @@ def run_input(game, env, scratch, artifacts, check_drill, check_training):
             x.XFlush(d)
             if check_training:
                 exercise_keys(env, key, artifacts)
+            if check_station:
+                station_keys(env, key, artifacts)
             key(0xFF0D, 1)
             T.sleep(0.08)
             key(0xFF0D, 0)
@@ -214,6 +284,7 @@ def main():
     parser.add_argument("--xvfb", default="Xvfb")
     parser.add_argument("--check-drill", action="store_true")
     parser.add_argument("--check-training", action="store_true")
+    parser.add_argument("--check-station", action="store_true")
     parser.add_argument("--artifacts", type=Path, help="Optional destination for our own game frames")
     args = parser.parse_args()
     game = args.game.resolve(strict=True)
@@ -249,7 +320,7 @@ def main():
                 if not n.isdecimal():
                     raise RuntimeError("Xvfb did not return a valid display number.")
                 env["DISPLAY"] = f":{n}"
-                run_input(game, env, scratch, args.artifacts, args.check_drill, args.check_training)
+                run_input(game, env, scratch, args.artifacts, args.check_drill, args.check_training, args.check_station)
             finally:
                 os.close(read_fd)
                 xvfb.send_signal(signal.SIGTERM)

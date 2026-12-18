@@ -72,11 +72,16 @@ advance_player :: proc(g: ^Game, cmd: Controls) {
 		p.ground = GROUND_AIR
 	}
 	if !cmd.held && p.vy < -255 { p.vy = -255 }
-	p.vy = min(p.vy+GRAVITY*STEP,FALL_LIMIT)
+	wind:=Vec{}
+	if g.devices.layout.wind_count>0 && p.ground==GROUND_AIR { wind=device_wind(g,p.body) }
+	p.vy = min(p.vy+(GRAVITY+wind.y)*STEP,FALL_LIMIT)
 	p.squash *= 0.91
 	if cmd.axis != 0 { p.face = cmd.axis }
 	if p.ground != GROUND_AIR { p.stride += abs(cmd.axis)*STEP*16 }
 	dx := cmd.axis*SPEED*STEP
+	if g.devices.layout.wind_count>0 || g.devices.layout.belt_count>0 {
+		dx+=(wind.x+device_belt_speed(g,p^))*STEP
+	}
 	p.body.x = clamp(p.body.x+dx,0,g.level.width-PW)
 	for tile,i in g.level.tiles[:g.level.count] { if tile_active(g,i) { solve_x(p,tile.box,dx) } }
 	for echo,i in g.bodies[:g.count] {

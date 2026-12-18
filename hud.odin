@@ -26,15 +26,17 @@ hud :: proc(g:^Game, demo:bool,t:^Training=nil) {
 	rl.DrawRectangleGradientV(0,0,W,125,alpha(INK,217),alpha(INK,0))
 	rewind_icon(42,46,11,TEAL)
 	label("0",80,39,2,TEAL)
-	number(g.annex_id if g.annex_id>0 else g.stage+1,92,39,2,TEAL)
+	number(g.wind_id if g.wind_id>0 else (g.annex_id if g.annex_id>0 else g.stage+1),92,39,2,TEAL)
 	total:="/ 03" if g.annex_id>0 else "/ 05"
 	if g.editor_room>0 || g.remix_id>0 { total="/ 01" }
+	if g.wind_id>0 { total="/ 07" }
 	label(total,118,39,2,alpha(LIGHT,150))
 	block(185,40,2,12,SLATE)
 	if g.remix_id>0 {
 		label("WEEKLY / ",208,39,2,TEAL)
 		label(weekly_name(g),316,39,2,LIGHT)
-	} else if g.annex_id>0 { label(annex_title(g.annex_id),208,39,2,LIGHT) }
+	} else if g.wind_id>0 { label(wind_title(g.wind_id),208,39,2,LIGHT) }
+	else if g.annex_id>0 { label(annex_title(g.annex_id),208,39,2,LIGHT) }
 	else if g.editor_room>0 { label("WORKSHOP TEST",208,39,2,LIGHT) }
 	else if t!=nil && t.kind!=.None {
 		en,vi:=TRAIN_NAMES_EN,TRAIN_NAMES_VI
@@ -66,7 +68,7 @@ hud :: proc(g:^Game, demo:bool,t:^Training=nil) {
 	}
 	if demo {
 		center_text("REPLAY / ENTER TO PLAY",W/2,39,2,TEAL)
-	} else if g.mode==.Play && g.stage==0 && g.remix_id==0 && g.annex_id==0 && g.editor_room==0 {
+	} else if g.mode==.Play && g.stage==0 && g.remix_id==0 && g.annex_id==0 && g.editor_room==0 && g.wind_id==0 {
 		if g.count==0 { prompt("THORNS LEAVE A SOLID ECHO. THEN TIME REWINDS.") }
 	} else if g.stage==2 && g.level.checkpoint==0 {
 		prompt("RIDE THE FERRY. JUMP NEAR THE FAR EDGE.")
@@ -106,6 +108,7 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil) {
 		if !demo {
 			draw_mode_hud(g)
 			ui_assist_hud(g)
+			if g.wind_id>0 { draw_station_hud(g) }
 			if t!=nil { training_draw_hud(g,t) }
 			ui_context_controls(g)
 			if g.mode==.Play && g.rec!=nil { draw_record_clock(g.rec) }
@@ -117,12 +120,14 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil) {
 			training_draw_link()
 		}
 	case .Annex_Menu: annex_picker(g,selected)
+	case .Wind_Menu: draw_station_picker(g,selected)
 	case .Review: if g.rec!=nil { draw_highlight(g.rec) }
 	case .Pause: ui_pause_draw(g)
 	case .Over: overlay("GAME OVER","ENTER / BACK TO THE FIRST ROOM",HOT)
 	case .Won:
 		if t!=nil && t.kind!=.None { overlay("EXERCISE CLEAR","ENTER / AGAIN     BACKSPACE / EXERCISES",TEAL) }
 		else if g.checkpoint_drill { overlay("DRILL COMPLETE","ENTER / AGAIN     BACKSPACE / RETURN TO CAMPAIGN",TEAL) }
+		else if g.wind_id>0 { overlay("STATION CLEAR","ENTER / AGAIN     F12 / STATION ROOMS",TEAL) }
 		else if g.remix_id>0 { overlay("WEEKLY CLEAR","ENTER / AGAIN     F8 / NEXT VARIANT",TEAL) }
 		else if g.annex_id>0 { overlay("ANNEX CLEAR","ENTER / AGAIN     F4 / CHOOSE ROOM",TEAL) }
 		else if g.editor_room>0 { overlay("WORKSHOP CLEAR","F2 / BACK TO WORKSHOP",TEAL) }

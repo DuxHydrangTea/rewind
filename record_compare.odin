@@ -50,7 +50,7 @@ rc_lane_storage :: proc(stage,mode,route:int,practice:bool) -> (string,string) {
 
 rc_archive_route :: proc(r:^Run_Recorder,g:^Game) {
 	t:=&r.tape
-	if !r.persist || !t.valid || g.stage!=3 { return }
+	if !r.persist || !t.valid || g.wind_id!=0 || g.stage!=3 { return }
 	dir,path:=rc_lane_storage(g.stage,int(g.difficulty),int(g.route_high),g.practice)
 	defer delete(dir); defer delete(path)
 	if dir=="" { return }

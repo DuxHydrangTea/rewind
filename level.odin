@@ -122,7 +122,7 @@ traps_and_flags :: proc(g: ^Game) {
 advance_room :: proc(g:^Game) {
 	if !g.finished_run { return }
 	g.finished_run=false
-	if g.practice || g.stage+1>=ROOM_COUNT { g.mode=.Won; return }
+	if g.practice || g.wind_id>0 || g.stage+1>=ROOM_COUNT { g.mode=.Won; return }
 	g.unlocked=max(g.unlocked,g.stage+1)
 	load_room(g,g.stage+1)
 }

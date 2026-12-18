@@ -37,6 +37,7 @@ past_clear :: proc(g:^Game,p:Player) -> bool {
 	if b.x<0 || b.x+b.width>g.level.width || b.y+b.height>=H-12-SPIKE_H ||
 	   projected.y+projected.height>=H-12-SPIKE_H { return false }
 	for t,i in g.level.tiles[:g.level.count] {
+		if p.ground==i && !device_tile_live(g,i) { return false }
 		if !tile_active(g,i) { continue }
 		if overlap(b,t.box) || overlap(b,spike_rect(t)) || overlap(projected,spike_rect(t)) { return false }
 	}
@@ -48,7 +49,7 @@ past_clear :: proc(g:^Game,p:Player) -> bool {
 	}
 	if p.ground>=ECHO_BASE && p.ground<ECHO_BASE+g.count {
 		e:=g.bodies[p.ground-ECHO_BASE]
-		if e.ferry>=0 && !(b.x<e.box.x+e.box.width && e.box.x<b.x+b.width && abs(b.y+b.height-e.box.y)<0.55) {
+		if e.ferry!=-1 && !(b.x<e.box.x+e.box.width && e.box.x<b.x+b.width && abs(b.y+b.height-e.box.y)<0.55) {
 			return false
 		}
 	}
@@ -119,7 +120,9 @@ landing_hint :: proc(g:^Game,p:Player) -> (Rect,bool) {
 	tmp.hero,tmp.rec,tmp.mode=p,nil,.Play
 	for _ in 0..<100 {
 		tmp.time+=STEP
+		tmp.ticks+=1
 		move_ferry(&tmp)
+		device_step(&tmp)
 		if tmp.annex_id>0 { annex_tick(&tmp,{}) }
 		advance_player(&tmp,{})
 		if hazard_kind(&tmp,tmp.hero.body)!=.None { return {},false }

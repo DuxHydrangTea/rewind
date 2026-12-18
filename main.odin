@@ -55,6 +55,22 @@ menu_controls :: proc(g,drill:^Game, demo:^bool, r:^Run_Recorder, selection:^int
 		else if buttons.pause && g.mode==.Play { g.mode=.Pause }
 		return
 	}
+	if g.mode==.Wind_Menu {
+		if station_back_requested(buttons) || rl.IsKeyPressed(.F12) { g.mode=.Menu; return }
+		selection^=station_picker_move(selection^,buttons)
+		if room:=station_picker_click(); room>0 || enter {
+			g.rec=r
+			launch_wind(g,room if room>0 else selection^)
+			demo^=false
+		}
+		return
+	}
+	if rl.IsKeyPressed(.F12) && (g.mode==.Menu || g.mode==.Over || g.mode==.Won ||
+	   g.mode==.Pause || (g.wind_id>0 && g.mode==.Play)) {
+		selection^=max(1,g.wind_id)
+		g.mode=.Wind_Menu
+		return
+	}
 	if g.mode==.Annex_Menu {
 		if buttons.back || rl.IsKeyPressed(.F4) { g.mode=.Menu; return }
 		delta:=int(buttons.right || buttons.down)-int(buttons.left || buttons.up)
@@ -102,13 +118,14 @@ menu_controls :: proc(g,drill:^Game, demo:^bool, r:^Run_Recorder, selection:^int
 		if rl.IsKeyPressed(.K) { g.skip_fx=!g.skip_fx }
 		if buttons.practice { selection^=0; g.mode=.Practice_Menu; return }
 		if enter {
-			if g.remix_id>0 { load_weekly(g,g.remix_id) }
+			if g.wind_id>0 { g.rec=r; launch_wind(g,g.wind_id) }
+			else if g.remix_id>0 { load_weekly(g,g.remix_id) }
 			else if g.annex_id>0 { launch_annex(g,g.annex_id) }
 			else if g.practice { begin_practice(g,g.stage) }
 			else { restart(g) }
 		}
 	}
-	if g.mode==.Play && g.practice && rl.IsKeyPressed(.C) {
+	if g.mode==.Play && g.practice && g.wind_id==0 && rl.IsKeyPressed(.C) {
 		p:=safe_beacon(g)
 		if past_clear(g,p) {
 			record_practice_reset(g.rec,g)
@@ -127,6 +144,7 @@ restart_current :: proc(g,drill:^Game,t:^Training,demo:bool,r:^Run_Recorder) {
 	if g.editor_room>0 { launch_editor_game(g); return }
 	if g.checkpoint_drill { reset_checkpoint_drill(g,drill); training_clean(t); return }
 	if t.kind!=.None { training_start(g,t,t.kind); return }
+	if g.wind_id>0 { launch_wind(g,g.wind_id); return }
 	if g.annex_id>0 { launch_annex(g,g.annex_id); return }
 	if g.remix_id>0 { load_weekly(g,g.remix_id); return }
 	if g.practice { g.rec=r; begin_practice(g,g.stage); training_clean(t); return }
@@ -151,6 +169,7 @@ dispatch_hub :: proc(g:^Game,t:^Training,demo:^bool,r:^Run_Recorder,selection:^i
 	case .Workshop: editor_enter(g)
 	case .Annex: g.mode=.Annex_Menu; selection^=1
 	case .Weekly: load_weekly(g,weekly_now())
+	case .Wind: g.mode=.Wind_Menu; selection^=max(1,g.wind_id)
 	}
 }
 
@@ -162,7 +181,7 @@ resolve_overlay :: proc(g:^Game,dt:f32,action:bool) {
 		if g.rec!=nil { record_review_input(g.rec) }
 		if g.rec!=nil { highlight_update(g.rec,dt,action,g.skip_fx) }
 		if g.rec==nil || !g.rec.showcase { advance_room(g) }
-	case .Menu,.Play,.Over,.Won,.Pause,.Practice_Menu,.Annex_Menu:
+	case .Menu,.Play,.Over,.Won,.Pause,.Practice_Menu,.Annex_Menu,.Wind_Menu:
 	}
 }
 
@@ -230,7 +249,7 @@ run :: proc(autoplay:bool) {
 		   (training_regular(&g) && (g.stage!=old_stage || g.ticks<old_ticks || buttons.reset)) {
 			training_clean(&training)
 		}
-		if g.mode==.Play && g.practice && rl.IsKeyPressed(.C) { training.attempt_open=false }
+		if g.mode==.Play && g.practice && g.wind_id==0 && rl.IsKeyPressed(.C) { training.attempt_open=false }
 		ui_pause_input(&g,cmd,dt)
 		resolve_overlay(&g,dt,buttons.skip)
 		sound_transition(old_mode,&g,buttons.skip || g.skip_fx)
@@ -270,6 +289,7 @@ smoke :: proc(snap:bool) {
 	if snap { rl.TakeScreenshot("rewind-menu.png") }
 	restart(&g)
 	verify_rewind_framebuffer()
+	verify_station_visuals()
 	start:=rl.GetTime()
 	touched:[ROOM_COUNT]bool
 	shown_echo, shown_death:=false,false
