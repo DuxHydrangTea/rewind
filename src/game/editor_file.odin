@@ -72,6 +72,7 @@ editor_serialize :: proc(r:^Editor_Room,tape:[]u8,metadata:^Editor_Metadata=nil,
 		}
 		d.version,d.cable_rails,d.cable_links=ED_VERSION,rails[:],links[:]
 	}
+	if r.mix { d.version,d.mix=ED_VERSION,true }
 	output,err:=json.marshal(d)
 	if err!=nil || len(output)>ED_FILE_CAP { delete(output); return nil }
 	return output
@@ -101,6 +102,8 @@ editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=f
 	if err!=nil { return false }
 	if source_version!=nil { source_version^=d.version }
 	if d.version<1 || d.version>ED_VERSION || len(d.cells)!=ED_SIZE || len(d.inputs)>ED_PROOF_CAP { return false }
+	mixed,present:=d.mix.(bool)
+	if present && (!mixed || d.version!=ED_VERSION) { return false }
 	if d.version==1 { d.switch_cell,d.gate_cell=-1,-1 }
 	if d.version>=4 && len(d.devices)!=ED_SIZE { return false }
 	if d.version<4 {
@@ -110,7 +113,7 @@ editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=f
 	for n in ([5]int{d.spawn,d.exit,d.checkpoint,d.switch_cell,d.gate_cell}) {
 		if n < -1 || n>=ED_SIZE { return false }
 	}
-	room:=Editor_Room{spawn=d.spawn,exit=d.exit,checkpoint=d.checkpoint,switch_cell=d.switch_cell,gate_cell=d.gate_cell}
+	room:=Editor_Room{spawn=d.spawn,exit=d.exit,checkpoint=d.checkpoint,switch_cell=d.switch_cell,gate_cell=d.gate_cell,mix=mixed}
 	for v,i in d.cells {
 		max_cell:=Editor_Cell.Belt if d.version>=4 else .Ferry_Left if d.version>=3 else .Ferry
 		if v<0 || v>int(max_cell) { return false }

@@ -97,6 +97,7 @@ editor_portable_identity :: proc(r:^Editor_Room,m:^Editor_Metadata,p:^Editor_Pro
 			sha2.update(&c,pair[:])
 		}
 	}
+	if r.mix { editor_digest_text(&c,"Workshop mixed E arbitration/v1") }
 	sha2.final(&c,out.layout[:])
 
 	sha2.init_256(&c)

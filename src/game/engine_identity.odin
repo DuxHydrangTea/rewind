@@ -20,10 +20,26 @@ REORG_IDENTITY :: [Replay_Identity][2]u64{
 	.Pack      = {0xddbdbe5b1d358120,      0xddbdbe5b1d358120},
 }
 
+// LAN14 adds an isolated, explicit arbitration path. Retain the
+// prior wire IDs only for this byte-exact ordinary-path source set;
+// composed room proofs use their own engine identity and full event digest.
+COMPOSE_IDENTITY :: [Replay_Identity][2]u64{
+	.Campaign   = {0xaacdfaa5fbe66f8f, 0x5a225038711e05c6},
+	.Wind       = {0xc54fd06b23c33afc, 0xc33884ece003e370},
+	.Tide       = {0x8dc7b7c1d219f0fd, 0xe51130cd91dc7fb2},
+	.Rhythm     = {0x9879473bafbb6a36, 0x48c9370dc2995937},
+	.Cable      = {0x02c6aaa0d56dc728, 0x11c16cfb4758dab5},
+	.Challenge  = {0xc42232eb4f0fec3e, 0x273ae9148ab0eb13},
+	.Pack       = {0x76f89e9765651596, 0xddbdbe5b1d358120},
+}
+
+
 replay_identity :: proc(scope:Replay_Identity) -> u64 {
 	raw:=raw_replay_identity(scope)
 	allow:=REORG_IDENTITY
-	return allow[scope][1] if raw==allow[scope][0] else raw
+	if raw==allow[scope][0] { return allow[scope][1] }
+	compose:=COMPOSE_IDENTITY
+	return compose[scope][1] if raw==compose[scope][0] else raw
 }
 
 raw_replay_identity :: proc(scope:Replay_Identity) -> u64 {
@@ -40,7 +56,8 @@ raw_replay_identity :: proc(scope:Replay_Identity) -> u64 {
 		h=engine_source_fingerprint(#load("../geometry/hitbox.odin"),h)
 		h=engine_source_fingerprint(#load("../timing/fixed.odin"),h)
 		h=engine_source_fingerprint(#load("chapter_catalog.odin"),h)
-		return engine_source_fingerprint(#load("../chapters/catalog.odin"),h)
+		h=engine_source_fingerprint(#load("../chapters/catalog.odin"),h)
+		return engine_source_fingerprint(#load("mixed.odin"),h)
 	case .Pack:
 		h:=engine_source_fingerprint(#load("pack.odin"),replay_identity(.Challenge))
 		h=engine_source_fingerprint(#load("water.odin"),h)
@@ -78,7 +95,7 @@ raw_replay_identity :: proc(scope:Replay_Identity) -> u64 {
 }
 
 verify_source_fingerprints :: proc() {
-	identities:=REORG_IDENTITY
+	identities:=COMPOSE_IDENTITY
 	for id in Replay_Identity {
 		raw,certified:=raw_replay_identity(id),replay_identity(id)
 		assert(raw==identities[id][0] && certified==identities[id][1])

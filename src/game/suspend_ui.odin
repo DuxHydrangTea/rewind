@@ -102,7 +102,7 @@ suspend_ui_input :: proc(g:^Game,buttons:UI_Buttons,v:Suspend_UI_View) -> Suspen
 	discard_click:=status==.Ready && clicked && rl.CheckCollisionPointRec(p,SUSPEND_DISCARD_LINK)
 	open:=rl.IsKeyPressed(.F10) || buttons.pause || (clicked && !discard_click && rl.CheckCollisionPointRec(p,SUSPEND_HUB_BOX))
 	delta:=int(buttons.right || buttons.down)-int(buttons.left || buttons.up)
-	discard:=rl.IsKeyPressed(.F9) || discard_click
+	discard:=(rl.IsKeyPressed(.F9) && !lien_khu_shortcut()) || discard_click
 	return suspend_ui_step(&suspend_ui_control,status,open,buttons.confirm,buttons.back,delta,click,v.confirm_fresh,discard,g.difficulty)
 }
 

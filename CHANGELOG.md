@@ -1,3 +1,41 @@
+# Rewind – Lần 14: Liên Khu
+
+Bảy phòng tùy chọn ghép cơ chế Ga Gió, Trạm Thủy Triều, Đài Nhịp và Ga Cáp.
+Cùng một mô phỏng Workshop cho phòng mẫu, phòng tự soạn và replay đã xác minh.
+
+| Mục | Thay đổi |
+|---:|---|
+| 1 | Chùm Liên Khu có mã bố cục và tiến độ riêng, không dùng chung với Xưởng Thử Máy. |
+| 2 | Dùng phòng Workshop V8 thật; cùng va chạm, nút và mô phỏng 120 Hz khi chơi/import/phát lại. |
+| 3 | Trước mỗi bước chốt đích E, rồi cập nhật phà, nhịp, nước, băng tải/bục sụp, cáp và người theo thứ tự cố định. |
+| 4 | Chỉ phòng bật `mix:true` có E chọn đúng một đích trong tầm; gần tâm hơn thắng, hòa theo loại rồi chỉ số. |
+| 5 | Rời cáp trong nước giữ nguyên hộp người, giới hạn vận tốc và nhận dòng nước từ bước tiếp theo. |
+| 6 | Không cấp tiến độ Chiến dịch; cái chết bình thường vẫn mất một mạng, để lại bóng rắn và tự lùi đường cũ. |
+| 7 | Wind to Wire: gió nâng lên vị trí thật có thể bám cáp. |
+| 8 | Stream Landing: rời cáp rồi dùng dòng nước tới bờ. |
+| 9 | Belt at the Beat: đặt bóng trên băng tải, đứng lên bóng để qua cửa theo pha. |
+| 10 | Flooded Brake: đi cáp tới van, dùng nước tới bàn hãm. |
+| 11 | Timed Release: chọn đúng pha để bục đang hiện đỡ cú rời cáp. |
+| 12 | Two Shores: cả đường cáp khô và đường bơi đều tới cổng. |
+| 13 | The Relief Route: sai nhánh vẫn tới được bến cứu hộ, đổi nhánh và đi cáp thứ hai. |
+| 14 | Nét viền theo tư thế người chơi; không đổi điểm chạm hoặc hộp va chạm. |
+| 15 | Phông cảnh ghép theo thiết bị của từng phòng, không che tín hiệu cơ chế. |
+| 16 | Chỉ dẫn E dùng chính đích mô phỏng đã chọn, không hiện nhiều lệnh cạnh tranh. |
+| 17 | Thẻ Liên Khu mở bằng chuột hoặc Ctrl+F9, bìa cho biết phòng sẵn sàng/khóa/đã qua. |
+| 18 | Mẫu Nước + Cáp trong Workshop với van và tuyến cáp thật. |
+| 19 | Mẫu Gió + Cửa Nhịp có lối đi đã thử ở cả pha mở và đóng. |
+| 20 | Chỉ rõ vùng kích hoạt E có thể giao nhau, không tự sửa bố cục. |
+| 21 | Cảnh báo điểm vào/điểm lưu theo các trạng thái nước và pha có thể có. |
+| 22 | V8 chỉ thêm `mix:true` khi bật; lưu riêng phòng/chùm, không ghi đè khi chép. |
+| 23 | Sửa cơ chế chỉ làm cũ chứng nhận của phòng tương ứng; chơi thật lại để cấp mới. |
+| 24 | Replay giữ thứ tự thiết bị thật cùng bước và phân biệt ID theo họ thiết bị. |
+| 25 | Tìm tới sự kiện van, cáp, bàn hãm và quyết định E trong replay. |
+| 26 | Replay phối hợp ràng buộc đúng mã engine/mix, thứ tự phòng và bố cục; xem không ghi tiến độ. |
+| 27 | So lại quyết định/mặt nạ ứng viên và sự kiện khi mô phỏng; từ chối thay thứ tự hoặc kết quả tự khai. |
+| 28 | Kiểm tra từ hai phía, hòa chính xác, dấu mốc thiết bị đúng và chế độ V8 cũ. |
+| 29 | Đối chiếu 24 replay cũ và chùm Test Benches từng byte; cả 15 lượt Chiến dịch còn nguyên. |
+| 30 | Chạy bản giải nén độc lập: chùm Liên Khu, proof thật và hồi quy hai lần chết tự tua bằng phím thật. |
+
 # Rewind – Lần 13: Tổ chức lại mã nguồn
 
 Điểm chạy vẫn là `odin run .` hoặc `./ghost_ledger`. Đây là bản tách kiến

@@ -161,7 +161,7 @@ cable_art_link :: proc(g:^Game,r:Cable_Link,plate:bool) {
 draw_cable_devices :: proc(g:^Game) {
 	layout:=&g.cable.layout
 	vw:=render_view_at(ui_room_scroll(g))
-	near:=cable_attach_index(g) if g.mode==.Play && !cable_rider(g) else -1
+	near:=cable_attach_index(g) if g.mode==.Play && !g.mixed.enabled && !cable_rider(g) else -1
 	trip:=g.cable.trip
 	for rail,i in layout.rails[:layout.rail_count] {
 		locked:=trip.active && trip.rail==i

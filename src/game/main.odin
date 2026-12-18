@@ -26,6 +26,9 @@ Run_App :: proc() {
 	if arg=="--verify-cable" { verify_cable_suite(); return }
 	if arg=="--verify-rhythm" { verify_rhythm_suite(); return }
 	if arg=="--verify-packs" { verify_pack_suite(); return }
+	if arg=="--verify-lien-khu" { verify_lien_khu_suite(); return }
+	if arg=="--fixture-lien-khu" { pack_command(os.args,true,true); return }
+	if arg=="--fixture-lien-khu-replay" { lien_khu_replay_fixture_entry(os.args); return }
 	if arg=="--audit-profile-item" { profile_audit_entry(os.args); return }
 	if arg=="--workshop-transfer" { editor_transfer_entry(os.args); return }
 	if arg=="--verify-legacy-profile" { verify_legacy_profile(); return }
@@ -322,6 +325,8 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 	g:Game
 	pack_session:=new(Pack_Session)
 	defer free(pack_session)
+	district_session:=new(Pack_Session)
+	defer free(district_session)
 	training:Training
 	training_init(&training)
 	defer training_close(&training)
@@ -411,7 +416,7 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 			continue
 		}
 		if !journey_view.open && !ui_restart_modal.open &&
-		   (pack_hub(&g,pack_session,&selection) || pack_mode_input(&g,r,&selection,buttons)) {
+		   (pack_hub(&g,pack_session,district_session,&selection) || pack_mode_input(&g,r,&selection,buttons)) {
 			demo=false
 			pending,pending_action,accum=false,false,0
 			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
@@ -517,6 +522,7 @@ smoke :: proc(snap:bool) {
 	restart(&g)
 	verify_ui_font()
 	verify_readability_pixels()
+	verify_lien_khu_pixels()
 	verify_rewind_framebuffer()
 	verify_station_visuals()
 	verify_perf_pixels()

@@ -38,7 +38,7 @@ pk_run_room :: proc(l:^Pack_Layout,index:int) -> string {
 	defer delete(base)
 	room:=pk_child(base,fmt.tprintf("room-%d-%016x",index+1,editor_checksum(&l.rooms[index].board)))
 	defer delete(room)
-	return pk_child(room,fmt.tprintf("engine-%016x",pk_engine()))
+	return pk_child(room,fmt.tprintf("engine-%016x",pk_engine_for(l,index)))
 }
 
 pk_result :: proc(t:^RT_Tape,g:^Game,prior:bool) -> PK_Result {
@@ -54,7 +54,7 @@ pk_record_reset :: proc(r:^Run_Recorder,g:^Game) {
 	if r.pack_context==nil { r.pack_context=new(PK_Tape_Context) }
 	p:=r.pack_context
 	p.layout,p.index=&s.layout,s.index
-	r.tape.pack,r.tape.version=p,pk_engine()
+	r.tape.pack,r.tape.version=p,pk_engine_for(&s.layout,s.index)
 }
 
 pk_record_finish :: proc(r:^Run_Recorder,g:^Game) {

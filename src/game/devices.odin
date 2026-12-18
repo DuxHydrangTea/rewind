@@ -111,6 +111,7 @@ device_record :: proc(g:^Game,kind:Device_Event_Kind,index,value:int) {
 	d:=&g.devices
 	d.events[d.event_seq%DEVICE_EVENTS]={kind,index,value,g.ticks}
 	d.event_seq+=1
+	pk_mixed_emit(g,.Wind,int(kind),index,value)
 }
 device_event :: proc(g:^Game,seq:int) -> (Device_Event,bool) {
 	d:=&g.devices

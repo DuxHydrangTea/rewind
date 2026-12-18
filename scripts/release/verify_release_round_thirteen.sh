@@ -5,9 +5,17 @@ ulimit -c 0
 root=$1 tree=$2 newer=$3 scratch=$4
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 legacy=1695a87ea004bfc21755667f5528d9e0751c9ba8
-old="$scratch/lan12-layout-old"
-writer="$scratch/lan13-layout-writer"
-for pair in "12:$legacy" "13:$tree"; do
+legacy_round=12
+current_version=$("$newer" --version | awk '$1=="Rewind" {print $2}')
+[[ $current_version =~ ^rewind-lan-[1-9][0-9]*$ ]]
+current_round=${current_version#rewind-lan-}
+if (( current_round >= 14 )); then
+  legacy=549f157ef33e58f9ae824bb8eea1ca20936e1624
+  legacy_round=13
+fi
+old="$scratch/lan${legacy_round}-layout-old"
+writer="$scratch/lan${current_round}-layout-writer"
+for pair in "$legacy_round:$legacy" "$current_round:$tree"; do
   n=${pair%%:*}; source_tree=${pair#*:}
   path="$scratch/r13-archive-$n"
   mkdir "$path"
@@ -17,7 +25,7 @@ for pair in "12:$legacy" "13:$tree"; do
     test "$(cat VERSION)" = "rewind-lan-$n"
     PYTHONDONTWRITEBYTECODE=1 python3 "$here/add_archive_fixtures.py" "$path" campaign station pack
     odin check . -vet -warnings-as-errors
-    if (( n == 12 )); then out=$old; else out=$writer; fi
+    if (( n == legacy_round )); then out=$old; else out=$writer; fi
     odin build . -o:none -thread-count:1 -out:"$out"
     chmod 0755 "$out"
   )

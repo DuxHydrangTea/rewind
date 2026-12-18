@@ -187,8 +187,8 @@ editor_enter :: proc(g:^Game) {
 		editor_job_read(.Legacy,path,{})
 	}
 }
-editor_start_copy :: proc(with_template:bool) {
-	editor_draft=editor_template() if with_template else editor_default()
+editor_start_copy :: proc(kind:Editor_Template) {
+	editor_draft=editor_mixed_template(kind)
 	editor_meta=editor_default_metadata()
 	editor_undo,editor_redo={},{}
 	editor_current_name,editor_certificate={},{}
@@ -197,7 +197,12 @@ editor_start_copy :: proc(with_template:bool) {
 	editor_dirty=true
 	editor_selected={}
 	editor_validate_draft()
-	editor_status="Template copied. E opens the gate; ride the ferry, then jump." if with_template else "New starter. Ctrl+S to name it."
+	switch kind {
+	case .Ferry: editor_status=ui_words("Ferry copy: E opens gate; ride and jump.","Mẫu phà: E mở cổng, đi phà rồi nhảy.")
+	case .Basin_Cable: editor_status=ui_words("Basin + Cable copy: E opens valve; E boards at cable start.","Mẫu Nước + Cáp: E mở van; E móc cáp ở đầu tuyến.")
+	case .Wind_Shutter: editor_status=ui_words("Wind + Shutter copy: use the open half of the cycle.","Mẫu Gió + Cửa Nhịp: qua cửa lúc cửa mở.")
+	case .Blank: editor_status=ui_words("New starter. Ctrl+S to name it.","Bản mới. Ctrl+S để đặt tên.")
+	}
 }
 editor_mouse_position :: proc() -> Vec {
 	p,ok:=ui_pointer()
@@ -288,11 +293,26 @@ editor_menu :: proc(g:^Game) -> bool {
 		editor_status="Drag a region; Ctrl+C then Ctrl+V at the destination." if editor_select_mode else "Paint mode restored."
 		return true
 	}
+	if ctrl && rl.IsKeyPressed(.M) {
+		before:=editor_draft
+		editor_draft.mix=!editor_draft.mix
+		editor_commit(before)
+		editor_status=ui_words("Mixed E arbitration enabled.","Đã bật E phối hợp.") if editor_draft.mix else
+			ui_words("Original E behavior restored.","Đã phục hồi cách dùng E cũ.")
+		return true
+	}
 	if button==7 || rl.IsKeyPressed(.B) || rl.IsKeyPressed(.N) {
-		template:=button==7 || !rl.IsKeyPressed(.N)
-		prompt:="Unsaved draft. Click Template or press B again to replace." if template else "Unsaved draft. Press N again to replace."
+		b:=button==7 || rl.IsKeyPressed(.B)
+		kind:=.Blank if !b else .Basin_Cable if ctrl else .Wind_Shutter if shift else Editor_Template.Ferry
+		prompt:string
+		switch kind {
+		case .Blank: prompt=ui_words("Unsaved draft. Press N again to replace.","Chưa lưu. Nhấn N lần nữa để thay.")
+		case .Ferry: prompt=ui_words("Unsaved draft. Repeat B or Template to replace.","Chưa lưu. Lặp lại B hoặc Mẫu để thay.")
+		case .Basin_Cable: prompt=ui_words("Unsaved draft. Repeat Ctrl+B for Basin + Cable.","Chưa lưu. Lặp lại Ctrl+B để mở mẫu Nước + Cáp.")
+		case .Wind_Shutter: prompt=ui_words("Unsaved draft. Repeat Shift+B for Wind + Shutter.","Chưa lưu. Lặp lại Shift+B để mở mẫu Gió + Cửa Nhịp.")
+		}
 		if editor_dirty && editor_status!=prompt { editor_status=prompt }
-		else { editor_start_copy(template) }
+		else { editor_start_copy(kind) }
 		return true
 	}
 	if button==5 || rl.IsKeyPressed(.T) {
@@ -569,8 +589,20 @@ editor_draw :: proc(g:^Game) {
 	if editor_validation.problem!="" { status,vi,color=editor_validation.problem,"Bố cục chưa hợp lệ. Xem các ô được đánh dấu.",HOT }
 	else if editor_validation_pending { status,vi,color="Release to run the full layout check.","Thả chuột để chạy kiểm tra toàn bộ bố cục.",GOLD }
 	else if editor_validation.caution!="" { status,vi,color=editor_validation.caution,"Xem các điểm đang được đánh dấu trước khi thử.",GOLD }
+	if editor_validation.problem=="" && !editor_validation_pending {
+		if editor_validation.mixed_action_warning && editor_validation.mixed_restart_warning {
+			status,vi,color="E ranges overlap; restart can be flooded, pushed, or blocked in another phase.","Vùng E giao nhau; điểm hồi có thể ngập, bị đẩy hoặc kẹt ở nhịp khác.",GOLD
+		} else if editor_validation.mixed_action_warning {
+			status,vi,color="E ranges overlap. One eligible target wins; move the marked devices apart if needed.","Vùng E giao nhau. Chỉ một thiết bị sẽ nhận E; có thể tách các ô được đánh dấu.",GOLD
+		} else if editor_validation.mixed_restart_warning {
+			status,vi,color="Restart may flood, drift, or be blocked in another phase. Playtest each state.","Điểm hồi có thể ngập, bị đẩy hoặc kẹt ở nhịp khác. Hãy thử từng trạng thái.",GOLD
+		}
+	}
 	ui_copy_fit(status,vi,24,645,21,color,957)
 	rw_text(editor_status,24,679,17,LIGHT)
+	ui_copy_fit("Ctrl+B Basin+CABLE / Shift+B Wind+SHUTTER","Ctrl+B Nước+Cáp / Shift+B Gió+Cửa Nhịp",25,83,15,TEAL,523)
+	if editor_draft.mix { ui_copy("Mixed E on / Ctrl+M","E phối hợp bật / Ctrl+M",1023,57,14,TEAL) }
+	else { ui_copy("Mixed E off / Ctrl+M","E phối hợp tắt / Ctrl+M",1023,57,14,LIGHT) }
 	ui_copy_fit("Ctrl+F7 Save draft / F8 Open","Ctrl+F7 Lưu nháp / F8 Mở",1004,658,14,TEAL,250)
 	ui_copy_fit("Ctrl+J Notes / Ctrl+P Packs","Ctrl+J Ghi chú / Ctrl+P Gói",1004,680,14,TEAL,250)
 	if editor_dialog!=.Closed { editor_dialog_draw(point) }
@@ -593,5 +625,5 @@ editor_mechanism_draw :: proc(g:^Game) {
 		for i in 0..<5 { block(b.x+f32(i)*12,b.y,4,b.height,HOT) }
 	}
 	rl.DrawRectangleLinesEx(b,2,alpha(tint,140))
-	indicator(g.level.editor_switch,"E / OPEN GATE",on)
+	indicator(g.level.editor_switch,"" if g.mixed.enabled else "E / OPEN GATE",on)
 }

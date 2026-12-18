@@ -109,6 +109,7 @@ cable_mark :: proc(g:^Game,k:Cable_Event_Kind,i,v:int) {
 	c.events[c.event_seq%CABLE_EVENTS]=e
 	c.event_seq+=1
 	c.event_digest=cable_words(c.event_digest,u32(e.tick),u32(k),u32(i),u32(v))
+	pk_mixed_emit(g,.Cable,int(k),i,v)
 }
 cable_event :: proc(g:^Game,seq:int) -> (Cable_Event,bool) {
 	c:=&g.cable
@@ -204,17 +205,19 @@ cable_detach :: proc(g:^Game,k:Cable_Event_Kind,leap:bool=false) {
 		if g.pack!=nil { g.pack_jumps+=1 }
 	}
 	p.ground,p.grace,p.buffer=GROUND_AIR,0,0
+	mixed_wet_release(g)
 	cable_mark(g,k,j.rail,int(j.alternate))
 }
 
-cable_step :: proc(g:^Game,cmd:Controls) -> (consumed,moved:bool) {
+cable_step :: proc(g:^Game,cmd:Controls,target:Mixed_Target={}) -> (consumed,moved:bool) {
 	c:=&g.cable
 	c.remount=max(0,c.remount-1)
 	cable_refresh(g)
 	if cable_rider(g) {
-		if cmd.jump || cmd.action {
+		if cmd.jump || cmd.action || target.kind==.Cable_Release {
+			if target.kind==.Cable_Release { mixed_applied(g,target) }
 			cable_detach(g,.Release,cmd.jump)
-			return cmd.action,true
+			return cmd.action || target.kind==.Cable_Release,true
 		}
 		j:=&c.trip
 		r:=c.layout.rails[j.rail]
@@ -231,6 +234,27 @@ cable_step :: proc(g:^Game,cmd:Controls) -> (consumed,moved:bool) {
 		j.progress+=1
 		if j.progress==r.ticks { cable_detach(g,.Finish) }
 		return false,true
+	}
+	if g.mixed.enabled {
+		#partial switch target.kind {
+		case .Cable_Switch:
+			l:=c.layout.switches[target.index]
+			mixed_applied(g,target)
+			c.manual[l.group]=!c.manual[l.group]
+			cable_mark(g,.Switch,target.index,l.group)
+			return true,false
+		case .Cable_Attach:
+			if _,ok,_:=cable_sweep(g,g.hero.body,cable_box(c.layout.rails[target.index].start)); ok {
+				mixed_applied(g,target)
+				cable_mount(g,target.index)
+				return true,true
+			}
+		case .Cable_Selector:
+			mixed_applied(g,target)
+			kill(g,.Cable)
+			return true,true
+		}
+		return false,false
 	}
 	if !cmd.action { return false,false }
 	p:=g.hero.body

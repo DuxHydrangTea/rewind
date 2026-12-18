@@ -48,6 +48,7 @@ cần thư viện đồ họa.
 | Thời gian tua, đường tua, vị trí hồi sinh | [rewind.odin](../src/game/rewind.odin), [timing](../src/timing/), [rewind_ui.odin](../src/game/rewind_ui.odin) | Nhìn nhân vật đi ngược đường cũ; kiểm cả bóng mới và phà đã di chuyển. |
 | Bố cục 5 màn Chiến dịch | [level.odin](../src/game/level.odin); tên và mục tiêu ở [catalog.odin](../src/chapters/catalog.odin) | Cổng đến được bằng điều khiển thật, không phá cột mốc hay độ khó. |
 | Một phòng tùy chọn | Các tệp `*_rooms.odin` trong [game](../src/game/) và bài đi mẫu `*_walkthrough.odin` cùng chủ đề; ví dụ [Ga Cáp](../src/game/cable_rooms.odin) | Chạy verifier cho phòng đó, thử cả đường phụ và đường sai. |
+| Cơ chế chồng nhau hoặc chọn đích E | [mixed.odin](../src/game/mixed.odin) chốt đích theo tầm thật; [game.odin](../src/game/game.odin) đưa đích vào đúng bước thiết bị. | So preview với thiết bị thật nhận E, thử đứng hai phía và xem lại replay phối hợp. |
 | Chữ Việt, độ tương phản, biểu tượng | [typeface.odin](../src/ui/typeface.odin), [vietnamese.odin](../src/ui/vietnamese.odin), [icons.odin](../src/ui/icons.odin); gắn vào màn ở [ui_type.odin](../src/game/ui_type.odin), [hud.odin](../src/game/hud.odin) | Với khổ mặc định và cửa sổ nhỏ, không mất dấu, không đè chữ. |
 | Ô/tên/ghi chú/thành phần Workshop, định dạng JSON | [Workshop](../src/workshop/) (ví dụ [wire.odin](../src/workshop/wire.odin)); ngữ cảnh, thử phòng, đọc ghi ở [editor.odin](../src/game/editor.odin) và [editor_file.odin](../src/game/editor_file.odin) | Kiểm tệp hợp lệ, tệp lỗi và proof chơi qua phòng. |
 | Mã lệnh, đọc và so replay | [replay](../src/replay/), [record_replay.odin](../src/game/record_replay.odin), [record_viewer.odin](../src/game/record_viewer.odin) | So dấu vân tay kết thúc và mở replay từ bản phát hành cũ. |
@@ -66,7 +67,7 @@ odin test src/profile -vet -warnings-as-errors
 odin test src/workshop -vet -warnings-as-errors
 odin test src/replay -vet -warnings-as-errors
 odin check src/ui -no-entry-point -vet -warnings-as-errors
-REWIND_SAVE_DIR='' odin run . -- --verify
+REWIND_SAVE_DIR='' odin run . -o:none -thread-count:1 -- --verify
 ```
 
 Để thử chính phần Ga Cáp, đổi `--verify` thành `--verify-cable`. Các

@@ -39,7 +39,8 @@ hud :: proc(g:^Game, demo:bool,t:^Training=nil) {
 	label(total,118,39,2,alpha(LIGHT,150))
 	block(185,40,2,12,SLATE)
 	if g.pack!=nil && g.pack.index>=0 {
-		pack_name_draw(pack_room_name(&g.pack.layout.rooms[g.pack.index]),208,38,700,2.0,LIGHT)
+		if g.pack.district { pack_room_name_draw(g.pack,g.pack.index,208,38,2.0,700,LIGHT) }
+		else { pack_name_draw(pack_room_name(&g.pack.layout.rooms[g.pack.index]),208,38,700,2.0,LIGHT) }
 	} else if g.remix_id>0 {
 		label("WEEKLY / ",208,39,2,TEAL)
 		label(weekly_name(g),316,39,2,LIGHT)
@@ -131,10 +132,11 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 		if !demo {
 			draw_mode_hud(g)
 			ui_assist_hud(g)
-			if g.wind_id>0 { draw_station_hud(g) }
+			if g.wind_id>0 && !g.mixed.enabled { draw_station_hud(g) }
 			if g.water.layout.basin_count>0 { draw_water_hud(g) }
 			if g.pack!=nil { draw_pack_hud(g) }
-			if g.rhythm.layout.group_count>0 { draw_rhythm_hud(g) }; if g.cable_id>0 { draw_cable_hud(g) }
+			if g.rhythm.layout.group_count>0 { draw_rhythm_hud(g) }; if g.cable_id>0 && !g.mixed.enabled { draw_cable_hud(g) }
+			if g.mixed.enabled { draw_lien_khu_focus(g) }
 			if t!=nil { training_draw_hud(g,t) }
 			ui_context_controls(g)
 			if g.challenge.id!=0 { challenge_ui_meter(g) }

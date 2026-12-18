@@ -48,6 +48,35 @@ gần bóng xanh số 1, nhảy lên đó rồi nhảy thêm một lần sang g�
 vòng vàng. Bấm V nếu muốn xem mẫu. Cờ chuyển từ trắng sang xanh khi đã lưu
 checkpoint; biểu tượng mũ vàng góc phải là mạng còn lại.
 
+## Liên Khu (bảy phòng phối hợp)
+
+Ở hub, bấm **Ctrl+F9** hoặc chọn thẻ **Liên Khu**. **Enter** chơi phòng,
+**Tab** luyện phòng đã mở mà không ghi tiến độ. Tiến độ Liên Khu tách khỏi
+Chiến dịch và Xưởng Thử Máy. Ghi được hình bóng đứng trên băng tải mới có
+bậc để qua cửa nhịp ở phòng 3; ở phòng cuối, chọn nhầm nhánh vẫn còn bến cứu hộ.
+
+Trong phòng có `mix:true`, một lần **E** chỉ dùng thiết bị thật đang được
+chỉ dẫn. Nếu hai thiết bị cùng trong tầm, ưu tiên tâm gần hơn; hòa chính xác
+chọn theo loại cố định, sau đó đến thứ tự thiết bị trong phòng. Lúc đang bám
+cáp, E dùng để rời cáp. Rời cáp trong nước giữ nguyên vị trí ở bước rời;
+dòng nước bắt đầu tác động ở bước vật lý tiếp theo. Mặc định các phòng
+Workshop cũ không bật luật này.
+
+Trong Workshop, **Ctrl+B** mở mẫu Nước + Cáp, **Shift+B** mở mẫu Gió + Cửa
+Nhịp. **Ctrl+M** bật/tắt luật phối hợp ở phòng đang chỉnh; thay luật cần
+chơi lại để kiểm chứng. V8 cũ vẫn mở bằng bản mới. Bản cũ có thể không đọc
+phòng V8 mới có trường `mix`.
+
+```sh
+./ghost_ledger --verify-lien-khu
+./ghost_ledger --fixture-lien-khu lien-khu.rpk
+./ghost_ledger --pack lien-khu.rpk
+./ghost_ledger --verify-pack-replay /duong/dan/phong.rewind lien-khu.rpk
+```
+
+Kiểm và xem replay không thêm tiến độ. Bản chơi và gói Linux:
+`dist/rewind-lan-14`, `dist/rewind-lan-14-linux-x86_64.tar.gz`.
+
 ## Đài Nhịp (bảy phòng tùy chọn)
 
 Mở thẻ **Đài Nhịp** hoặc bấm **Ctrl+F7** ở hub. Nhìn thanh pha và biểu
@@ -162,7 +191,7 @@ odin build . -o:none -thread-count:1 -out:ghost_ledger
 
 ```sh
 odin check . -vet -warnings-as-errors
-odin run . -- --verify
+odin run . -o:none -thread-count:1 -- --verify
 ./ghost_ledger --demo
 ./ghost_ledger --smoke
 ```
@@ -332,7 +361,7 @@ tự động. Để mở tệp đã chọn:
 Tệp replay không phải video và không chạy mã trong tệp. Trình phát xác minh
 giới hạn dữ liệu, phiên bản mô phỏng và trạng thái kết thúc. Replays khác phiên
 bản bị từ chối thay vì mô phỏng sai. Set `REWIND_SAVE_DIR=""` khi thử mà
-không muốn ghi profile. `odin run . -- --verify` chạy kiểm thử Annex, Weekly,
+không muốn ghi profile. `odin run . -o:none -thread-count:1 -- --verify` chạy kiểm thử Annex, Weekly,
 Workshop, nhật ký/replay và toàn bộ chiến dịch; `--smoke` kiểm cửa sổ ẩn.
 
 

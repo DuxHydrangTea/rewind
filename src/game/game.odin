@@ -109,6 +109,8 @@ play_step :: proc(g:^Game,input:Controls) {
 	cmd:=input
 	if g.rec!=nil { record_input(g.rec,g,cmd) }
 	if g.editor_room>0 { editor_on_step(g,cmd) }
+	target:Mixed_Target
+	if g.mixed.enabled && cmd.action { target=mixed_pick(g); cmd.action=false }
 	g.last_axis=cmd.axis
 	g.camera_look+=(cmd.axis*100-g.camera_look)*STEP*5
 	add_past(g)
@@ -117,21 +119,27 @@ play_step :: proc(g:^Game,input:Controls) {
 	move_ferry(g)
 	deaths:=g.serial
 	if g.rhythm.layout.group_count>0 {
-		if rhythm_step(g,cmd) { cmd.action=false }
+		if rhythm_step(g,cmd,target) { cmd.action=false }
 		if g.mode!=.Play || g.serial!=deaths { return }
 	}
-	if g.water.layout.basin_count>0 { water_step(g,cmd); if g.mode!=.Play || g.serial!=deaths { return } }
+	if g.water.layout.basin_count>0 { water_step(g,cmd,target); if g.mode!=.Play || g.serial!=deaths { return } }
 	if g.devices.layout.crumble_count>0 || g.devices.layout.belt_count>0 { device_step(g) }
+	if target.kind==.Belt_Echo && device_belt_rider(g,g.hero)==-target.index-BELT_RIDER_OFFSET {
+		mixed_applied(g,target); kill(g,.Belt); return
+	}
 	if cmd.action && g.devices.layout.belt_count>0 && device_imprint(g,cmd) { return }
 	cable_moved:=false
 	if cable_station(g) {
-		used,moved:=cable_step(g,cmd)
+		used,moved:=cable_step(g,cmd,target)
 		if used { cmd.action=false }
 		cable_moved=moved
 		if g.mode!=.Play || g.serial!=deaths { return }
 	}
 	if g.annex_id>0 { annex_tick(g,cmd) }
-	else if custom_physics(g) { editor_mechanism_step(g,cmd) }
+	else if custom_physics(g) {
+		if target.kind==.Workshop_Switch { mixed_applied(g,target); g.mechanisms.shortcut=true }
+		else { editor_mechanism_step(g,cmd) }
+	}
 	else if g.remix_id==0 && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 { update_mechanisms(g,cmd) }
 	if g.mode!=.Play || g.serial!=deaths { return }
 	before,impact:=g.hero.ground,abs(g.hero.vy)

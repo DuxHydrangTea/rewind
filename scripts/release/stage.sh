@@ -110,6 +110,9 @@ fi
 if (( round >= 13 )); then
   bash "$scratch/extracted/scripts/release/verify_release_round_thirteen.sh" "$root" "$tree" "$scratch/standalone/$version" "$scratch"
 fi
+if (( round >= 14 )); then
+  bash "$scratch/extracted/scripts/release/verify_release_round_fourteen.sh" "$scratch/standalone/$version" "$scratch"
+fi
 if [[ -n ${REWIND_QA_XVFB:-} ]]; then
   flags=(--check-drill)
   if (( round >= 2 )); then flags+=(--check-training); fi
@@ -142,6 +145,9 @@ if [[ -n ${REWIND_QA_XVFB:-} ]]; then
   if [[ $version == rewind-lan-13 ]]; then
     PYTHONDONTWRITEBYTECODE=1 python3 "$scratch/extracted/scripts/qa/verify_migration_round_twelve.py" --manager "$scratch/extracted/scripts/rewind_profiles.py" --old10 "$scratch/migration-old-10" --old11 "$scratch/migration-old-11" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB"
     PYTHONDONTWRITEBYTECODE=1 python3 "$scratch/extracted/scripts/qa/verify_readability_round_thirteen.py" --game "$scratch/standalone/$version" --before "$scratch/lan12-layout-old" --xvfb "$REWIND_QA_XVFB"
+  fi
+  if [[ $version == rewind-lan-14 ]]; then
+    PYTHONDONTWRITEBYTECODE=1 python3 "$scratch/extracted/scripts/qa/verify_lien_khu_frontend.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB"
   fi
   if [[ $version == rewind-lan-5 && ${REWIND_QA_STRESS:-0} == 1 ]]; then
     python3 "$scratch/extracted/scripts/qa/verify_perf_round_five.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB" --expect-cooperative

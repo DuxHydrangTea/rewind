@@ -177,7 +177,7 @@ draw_rhythm_world :: proc(g:^Game) {
 		rhythm_clock_face(p,11,c)
 		if s.flipped[b.group] { line(p.x,p.y,p.x-7,p.y+3,2,c) }
 		else { line(p.x,p.y,p.x+7,p.y-3,2,c) }
-		if g.mode==.Play && rhythm_switch_near(g,g.hero.body)==i {
+		if g.mode==.Play && !g.mixed.enabled && rhythm_switch_near(g,g.hero.body)==i {
 			b:[84]u8
 			caption:=ui_interact_caption(ui_words("Flip phase","Đổi pha"),b[:])
 			rw_card({p.x-75,p.y-51,150,27},c,247)

@@ -102,7 +102,7 @@ station_belt_badge :: proc(p:Vec,carry:bool,c:rl.Color,scale:f32=1) {
 	}
 }
 
-station_belt_draw :: proc(r:Rect,b:Device_Belt) {
+station_belt_draw :: proc(r:Rect,b:Device_Belt,show_action:=true) {
 	if r.width<=0 || r.height<=0 { return }
 	c:=LIGHT if ui_high_contrast() else STATION_METAL
 	y:=r.y+min(13,r.height*0.47)
@@ -116,8 +116,8 @@ station_belt_draw :: proc(r:Rect,b:Device_Belt) {
 	caption_size:=f32(1.36) if !ui_large_hud() else 1.70
 	if r.width>=186 {
 		key_en,key_vi:[44]u8
-		txt:=ui_interact_caption("PLACE ECHO",key_en[:]) if b.carry else "HERO ONLY"
-		vi:=ui_interact_caption("ĐỂ LẠI BÓNG",key_vi[:]) if b.carry else "CHỈ NGƯỜI"
+		txt:=(ui_interact_caption("PLACE ECHO",key_en[:]) if show_action else "ECHO CARGO") if b.carry else "HERO ONLY"
+		vi:=(ui_interact_caption("ĐỂ LẠI BÓNG",key_vi[:]) if show_action else "CHỞ BÓNG") if b.carry else "CHỈ NGƯỜI"
 		space:=min(f32(219),r.width-12)
 		rw_card({r.x+6,y+12,space,34},c,240)
 		station_belt_badge({r.x+25,y+29},b.carry,c,0.72)
@@ -188,7 +188,7 @@ draw_station_devices :: proc(g:^Game) {
 	layout:=&g.devices.layout
 	for w in layout.winds[:layout.wind_count] { station_wind_draw(w) }
 	for b in layout.belts[:layout.belt_count] {
-		if b.tile>=0 && b.tile<g.level.count { station_belt_draw(g.level.tiles[b.tile].box,b) }
+		if b.tile>=0 && b.tile<g.level.count { station_belt_draw(g.level.tiles[b.tile].box,b,show_action=!g.mixed.enabled) }
 	}
 	for c,i in layout.crumbles[:layout.crumble_count] {
 		if c.tile<0 || c.tile>=g.level.count { continue }

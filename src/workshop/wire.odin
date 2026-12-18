@@ -19,6 +19,7 @@ Wire_Room :: struct {
 	rhythm_parts:[]int `json:"rhythm_parts,omitempty"`,
 	cable_rails:[]int `json:"cable_rails,omitempty"`,
 	cable_links:[]int `json:"cable_links,omitempty"`,
+	mix:union{bool} `json:"mix,omitempty"`,
 }
 
 // The cap applies before parsing. Bound recursion too, including unknown keys.
@@ -80,6 +81,9 @@ Validate_Wire :: proc(bytes:[]byte) -> bool {
 				n,integer:=item.(json.Integer)
 				if !integer || n<0 || n>CABLE_MAX { return false }
 			}
+		case "mix":
+			enabled,ok:=v.(json.Boolean)
+			if !ok || !enabled { return false }
 		case "author_notes":
 			notes,ok:=v.(json.String)
 			if !ok || len(notes)>NOTE_CAP { return false }
@@ -95,6 +99,7 @@ Validate_Wire :: proc(bytes:[]byte) -> bool {
 		if key not_in obj { return false }
 	}
 	if obj["version"].(json.Integer)>=4 && "devices" not_in obj { return false }
+	if "mix" in obj && obj["version"].(json.Integer)!=ROOM_VERSION { return false }
 	has_basins:="water_basins" in obj
 	has_valves:="water_valves" in obj
 	if has_basins!=has_valves || (has_basins && obj["version"].(json.Integer)<TIDE_VERSION) { return false }
@@ -172,6 +177,7 @@ Layout_Checksum :: proc(r:^Room) -> u64 {
 			h=(h~u64(r.cable_echo[i]))*0x100000001b3
 		}
 	}
+	if r.mix { h=(h~u64(0xED))*0x100000001b3 }
 	return h
 }
 

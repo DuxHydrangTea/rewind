@@ -87,6 +87,7 @@ rhythm_record :: proc(g:^Game,kind:Rhythm_Event_Kind,index,value:int) {
 	r:=&g.rhythm
 	r.events[r.event_seq%RHYTHM_EVENTS]={kind,index,value,g.ticks}
 	r.event_seq+=1
+	pk_mixed_emit(g,.Rhythm,int(kind),index,value)
 }
 
 rhythm_due :: proc(g:^Game,b:Rhythm_Block) -> bool {
@@ -174,7 +175,7 @@ rhythm_brake_near :: proc(g:^Game,b:Rect) -> int {
 
 // A key fires at most one rhythm interaction. Callers can withhold this
 // action from other optional mechanisms while still advancing their clocks.
-rhythm_step :: proc(g:^Game,cmd:Controls) -> bool {
+rhythm_step :: proc(g:^Game,cmd:Controls,target:Mixed_Target={}) -> bool {
 	r:=&g.rhythm
 	braked:[MAX_RHYTHM_GROUPS]bool
 	for brake in r.layout.brakes[:r.layout.brake_count] {
@@ -190,7 +191,16 @@ rhythm_step :: proc(g:^Game,cmd:Controls) -> bool {
 	}
 	switch_id:=-1
 	imprint:=false
-	if cmd.action {
+	if target.kind==.Rhythm_Switch {
+		switch_id=target.index
+		group:=r.layout.switches[switch_id].group
+		mixed_applied(g,target)
+		r.flipped[group]=!r.flipped[group]
+		rhythm_record(g,.Switch,switch_id,group)
+	} else if target.kind==.Rhythm_Brake {
+		mixed_applied(g,target)
+		imprint=true
+	} else if cmd.action {
 		switch_id=rhythm_switch_near(g,g.hero.body)
 		if switch_id>=0 {
 			group:=r.layout.switches[switch_id].group

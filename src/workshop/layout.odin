@@ -26,6 +26,7 @@ Room :: struct {
 	brakes:[BEAT_BRAKES]Beat_Part,
 	cable_rails:[CABLE_RAILS]Cable_Rail,
 	cable_switch,cable_echo:[CABLE_GROUPS]u8,
+	mix: bool,
 }
 Input_Proof :: struct {
 	checksum,goal_checksum: u64,

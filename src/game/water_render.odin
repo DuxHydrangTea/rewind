@@ -133,7 +133,7 @@ water_draw_valve :: proc(g:^Game,i:int) {
 	rl.DrawCircleV(p,3,c)
 	block(p.x-3,p.y+17,6,10,c)
 	water_draw_level_tick(p.x+23,p.y-4,53,11,g.water.depth[v.basin]/b.height,g.water.target[v.basin]/b.height,c)
-	if near && g.mode!=.Rewinding {
+	if near && g.mode!=.Rewinding && !g.mixed.enabled {
 		nearby:[80]u8
 		raises:=g.water.layout.basins[v.basin].depth>g.water.target[v.basin] if active else v.depth>g.water.target[v.basin]
 		verb:=ui_words("Raise water","Dâng nước") if raises else ui_words("Lower water","Hạ nước")

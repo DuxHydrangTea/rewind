@@ -214,7 +214,8 @@ rpa_pack_replay :: proc(src:[]byte,hint:string) -> RPA_Status {
 			}
 		}
 	}
-	if h[4]!=PK_REPLAY_ABI || !pk_version_ok(rt_get64(h,56)) { return .UNSUPPORTED_VERSION }
+	version:=rt_get64(h,56)
+	if h[4]!=PK_REPLAY_ABI || (!pk_version_ok(version) && version!=pk_mixed_engine()) { return .UNSUPPORTED_VERSION }
 	return .STRUCTURE_ONLY
 }
 

@@ -162,7 +162,10 @@ world :: proc(g:^Game,t:^Training=nil) {
 	if g.water_id>0 { draw_water_backdrop(g) }
 	if g.rhythm_id>0 { draw_rhythm_backdrop(g) }
 	if g.cable_id>0 && g.mode!=.Cable_Menu { draw_cable_backdrop(g) }
-	if g.pack!=nil && g.mode!=.Pack_Menu { draw_pack_room_backdrop(g) }
+	if g.pack!=nil && g.mode!=.Pack_Menu {
+		if g.pack.district { draw_lien_khu_backdrop(g) }
+		else { draw_pack_room_backdrop(g) }
+	}
 	has_crumble:=g.devices.layout.crumble_count>0
 	rest_index:=beacon_rest_index(g)
 	for t,i in g.level.tiles[:g.level.count] {
@@ -235,8 +238,14 @@ world :: proc(g:^Game,t:^Training=nil) {
 		j:Cable_Trip
 		if cable_station(g) { j=cable_rewind_trip(g) }
 		if j.active && j.rail>=0 && j.rail<g.cable.layout.rail_count {
-			draw_cable_rider_pose(p,g.cable.layout.rails[j.rail],j,true)
-		} else { actor(p,g.time-duration*rewind_progress(g),abs(p.stride-prev.stride)>0.001,true) }
+			rail:=g.cable.layout.rails[j.rail]
+			if g.mixed.enabled { draw_lien_khu_contour(lien_khu_grip_contour(p,rail,j,0)) }
+			draw_cable_rider_pose(p,rail,j,true)
+		} else {
+			moving:=abs(p.stride-prev.stride)>0.001
+			if g.mixed.enabled { draw_lien_khu_contour(lien_khu_hero_contour(p,moving,0,false)) }
+			actor(p,g.time-duration*rewind_progress(g),moving,true)
+		}
 		x:=g.hero.body.x+PW/2
 		if x<g.scroll+35 || x>g.scroll+W-35 {
 			mark:=clamp(x,g.scroll+62,g.scroll+W-62)
@@ -245,10 +254,22 @@ world :: proc(g:^Game,t:^Training=nil) {
 		}
 	} else if g.mode!=.Over {
 		moving:=g.history_count>0 && abs(g.hero.stride-history_ago(g,0).stride)>0.001
-		if cable_rider(g) { draw_cable_avatar(g) }
-		else if j,age:=cable_release_trip(g); cable_station(g) && j.active && j.rail>=0 && j.rail<g.cable.layout.rail_count {
-			draw_cable_release_pose(g.hero,g.cable.layout.rails[j.rail],j,age)
-		} else { actor(g.hero,g.time,moving,turn=hero_turn_live(g),at_beacon=hero_at_rest_beacon(g,rest_index)) }
+		if cable_rider(g) {
+			if g.mixed.enabled {
+				j:=g.cable.trip
+				draw_lien_khu_contour(lien_khu_grip_contour(g.hero,g.cable.layout.rails[j.rail],j,0))
+			}
+			draw_cable_avatar(g)
+		} else if j,age:=cable_release_trip(g); cable_station(g) && j.active && j.rail>=0 && j.rail<g.cable.layout.rail_count {
+			rail:=g.cable.layout.rails[j.rail]
+			if g.mixed.enabled { draw_lien_khu_contour(lien_khu_grip_contour(g.hero,rail,j,age)) }
+			draw_cable_release_pose(g.hero,rail,j,age)
+		} else {
+			turn,rest:=hero_turn_live(g),hero_at_rest_beacon(g,rest_index)
+			if g.mixed.enabled { draw_lien_khu_contour(lien_khu_hero_contour(g.hero,moving,turn,rest)) }
+			actor(g.hero,g.time,moving,turn=turn,at_beacon=rest)
+		}
+		if g.mixed.enabled { draw_lien_khu_depth(g,g.hero) }
 	}
 }
 

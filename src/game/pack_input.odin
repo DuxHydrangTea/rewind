@@ -8,14 +8,15 @@ pack_shortcut :: proc() -> bool {
 	return rl.IsKeyPressed(.F4) && (rl.IsKeyDown(.LEFT_CONTROL) || rl.IsKeyDown(.RIGHT_CONTROL))
 }
 
-pack_command :: proc(args:[]string,fixture:bool) {
+pack_command :: proc(args:[]string,fixture:bool,district:=false) {
 	if len(args)!=3 {
-		fmt.eprintln("Usage: ghost_ledger --fixture-pack FILE or --verify-pack FILE")
+		fmt.eprintln("Usage: ghost_ledger --fixture-pack FILE, --fixture-lien-khu FILE, or --verify-pack FILE")
 		os.exit(2)
 	}
 	layout:Pack_Layout
 	if fixture {
-		sample_pack(&layout)
+		if district { lien_khu_pack(&layout) }
+		else { sample_pack(&layout) }
 		data,ok:=pack_encode(&layout,context.allocator)
 		if !ok { os.exit(2) }
 		defer delete(data)
@@ -30,15 +31,19 @@ pack_command :: proc(args:[]string,fixture:bool) {
 	fmt.printf("PACK VERIFIED / %d rooms / %s\n",layout.count,pack_title(&layout))
 }
 
-pack_hub :: proc(g:^Game,s:^Pack_Session,selection:^int) -> bool {
-	if g.mode!=.Menu || !(pack_shortcut() || pack_hub_click()) { return false }
-	if !s.bundled || s.layout.count==0 {
+pack_hub :: proc(g:^Game,s,district_session:^Pack_Session,selection:^int) -> bool {
+	if g.mode!=.Menu { return false }
+	district:=lien_khu_shortcut() || lien_khu_hub_click()
+	if !district && !(pack_shortcut() || pack_hub_click()) { return false }
+	roomset:=district_session if district else s
+	if !roomset.bundled || roomset.layout.count==0 {
 		layout:Pack_Layout
-		sample_pack(&layout)
-		if !pack_session_open(s,&layout,true,true) { return false }
+		if district { lien_khu_pack(&layout) }
+		else { sample_pack(&layout) }
+		if !pack_session_open(roomset,&layout,true,true) { return false }
 	}
-	g.mode,g.pack=.Pack_Menu,s
-	selection^=max(0,s.index)
+	g.mode,g.pack=.Pack_Menu,roomset
+	selection^=max(0,roomset.index)
 	return true
 }
 
@@ -59,7 +64,7 @@ pack_mode_input :: proc(g:^Game,r:^Run_Recorder,selection:^int,b:UI_Buttons) -> 
 	if s==nil { return false }
 	#partial switch g.mode {
 	case .Pack_Menu:
-		if b.back || pack_picker_back() || pack_shortcut() {
+		if b.back || pack_picker_back() || pack_binding(s) {
 			pack_back_to_main(g,r)
 			return true
 		}
@@ -78,7 +83,7 @@ pack_mode_input :: proc(g:^Game,r:^Run_Recorder,selection:^int,b:UI_Buttons) -> 
 		}
 		return true
 	case .Review,.Won,.Over:
-		if b.back || pack_shortcut() { g.mode=.Pack_Menu; selection^=max(0,s.index); return true }
+		if b.back || pack_binding(s) { g.mode=.Pack_Menu; selection^=max(0,s.index); return true }
 		if !s.practice && g.rec!=nil && g.mode!=.Over {
 			if rl.IsKeyPressed(.F6) { s.notice=pk_export_current(g.rec,g) }
 			if rl.IsKeyPressed(.F7) {
@@ -102,7 +107,7 @@ pack_mode_input :: proc(g:^Game,r:^Run_Recorder,selection:^int,b:UI_Buttons) -> 
 		}
 		return true
 	case .Play,.Pause:
-		if pack_shortcut() || (g.mode==.Pause && b.back) {
+		if pack_binding(s) || (g.mode==.Pause && b.back) {
 			g.mode=.Pack_Menu
 			selection^=max(0,s.index)
 			return true

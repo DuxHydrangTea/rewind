@@ -91,6 +91,7 @@ ui_hub_render :: proc(g:^Game) {
 	ui_secondary("F11 / Fullscreen    Esc / Quit","F11 / Toàn màn hình    Esc / Thoát",868,669,376,1.61,LIGHT)
 	draw_pack_hub_link()
 	draw_rhythm_hub_link()
+	draw_lien_khu_hub_link()
 	profile_help_link(g)
 }
 

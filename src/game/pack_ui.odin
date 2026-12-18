@@ -109,7 +109,8 @@ pack_name_draw :: proc(name:string,x,y:f32,width:f32,size:f32,c:rl.Color) {
 
 pack_room_name_draw :: proc(s:^Pack_Session,i:int,x,y,size,width:f32,c:rl.Color) {
 	n:=pack_room_name(&s.layout.rooms[i])
-	if s.bundled && i<len(PACK_ROOM_NAME_VI) && ui_settings().vietnamese {
+	if s.district && ui_settings().vietnamese { n=lien_khu_room_art(i).name_vi }
+	else if s.bundled && i<len(PACK_ROOM_NAME_VI) && ui_settings().vietnamese {
 		names:=PACK_ROOM_NAME_VI
 		n=names[i]
 	}
@@ -192,6 +193,7 @@ pack_room_line :: proc(s:^Pack_Session,i:int,selected,hover:bool) {
 
 draw_pack_cover :: proc(g:^Game,selected:int) {
 	s:=g.pack
+	if s!=nil && s.district { draw_lien_khu_cover(g,selected); return }
 	n:=pack_picker_count(s)
 	if n<=0 { return }
 	i:=clamp(selected,0,n-1)

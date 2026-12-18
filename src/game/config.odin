@@ -72,6 +72,8 @@ Game :: struct {
 	cable:Cable_State,
 	pack: ^Pack_Session,
 	pack_jumps:int,
+	mixed:Mixed_State,
+	pack_events:PK_Mixed_Trace,
 	water: Water_State,
 	devices: Devices,
 	challenge: Challenge_State,

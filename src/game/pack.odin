@@ -27,7 +27,7 @@ Pack_Session :: struct {
 	cleared:[PACK_ROOMS]bool,
 	results:[PACK_ROOMS]PK_Result,
 	index:int,
-	practice,bundled,allow_saves,portal,scope_only:bool,
+	practice,bundled,district,allow_saves,portal,scope_only:bool,
 	last:Challenge_Outcome,
 	notice:string,
 }
@@ -64,7 +64,8 @@ pack_complete :: proc(s:^Pack_Session) -> bool {
 pack_session_open :: proc(s:^Pack_Session,l:^Pack_Layout,bundled,allow_saves:bool) -> bool {
 	sealed:=l^
 	if !pack_seal(&sealed) || sealed.identity!=l.identity { return false }
-	s^=Pack_Session{layout=sealed,index=-1,bundled=bundled,allow_saves=allow_saves}
+	district:=lien_khu_recognize(&sealed)
+	s^=Pack_Session{layout=sealed,index=-1,bundled=bundled,district=district,allow_saves=allow_saves}
 	if allow_saves { pk_progress_restore(s) }
 	return true
 }

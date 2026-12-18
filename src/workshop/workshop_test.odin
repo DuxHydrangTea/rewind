@@ -79,3 +79,13 @@ strict_wire_and_control_bounds :: proc(t:^testing.T) {
 	testing.expect(t,!Bounded_JSON_Depth(deep))
 	testing.expect(t,Valid_Input_Word(0x1a) && !Valid_Input_Word(3) && !Valid_Input_Word(0x40))
 }
+@(test)
+mixed_action_overlap_uses_actual_rounded_reach :: proc(t:^testing.T) {
+	a:=Action_Region{left=60,right=65,top=60,bottom=65}
+	valve:=Action_Region{left=0,right=20,top=0,bottom=20,radius=48}
+	// Bounding rectangles overlap, but the two actual 48 px reach regions do not.
+	testing.expect(t,!Action_Regions_Overlap(a,valve))
+	a.left=44
+	testing.expect(t,Action_Regions_Overlap(a,valve))
+	testing.expect(t,Action_Regions_Overlap(valve,a))
+}

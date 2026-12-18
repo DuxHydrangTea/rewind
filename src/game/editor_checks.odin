@@ -26,6 +26,7 @@ Editor_Check :: struct {
 	cable: Cable_Layout,
 	marked:[ED_SIZE]bool,
 	problem, caution: string,
+	mixed_action_warning,mixed_restart_warning: bool,
 }
 Editor_Proof :: workshop.Input_Proof
 editor_default :: workshop.Default_Room
@@ -246,6 +247,7 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 	editor_tide_warn_restart(r,&report)
 	editor_beat_warn_restart(r,&report)
 	editor_cable_warn(r,&report)
+	if r.mix { editor_mixed_check(r,&report) }
 	return
 }
 
@@ -274,6 +276,8 @@ editor_room_load :: proc(g:^Game,r:^Editor_Room) -> bool {
 	result:=editor_check(r)
 	if result.problem!="" { return false }
 	g.level=result.level
+	g.mixed={enabled=r.mix}
+	g.pack_events={}
 	g.devices={layout=result.devices}
 	g.time=0 // Same ferry phase and first history sample in play and replay.
 	g.water={layout=result.water}

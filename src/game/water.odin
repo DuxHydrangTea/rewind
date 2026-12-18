@@ -106,6 +106,7 @@ water_record :: proc(g:^Game, kind:Water_Event_Kind,index,value:int) {
 	w:=&g.water
 	w.events[w.event_seq%WATER_EVENTS]={kind,index,value,g.ticks}
 	w.event_seq+=1
+	pk_mixed_emit(g,.Water,int(kind),index,value)
 }
 
 water_event :: proc(g:^Game,seq:int) -> (Water_Event,bool) {
@@ -164,9 +165,16 @@ water_move_echo :: proc(g:^Game,id:int) {
 	}
 }
 
-water_step :: proc(g:^Game,cmd:Controls) {
+water_step :: proc(g:^Game,cmd:Controls,target:Mixed_Target={}) {
 	w:=&g.water
-	if cmd.action {
+	if target.kind==.Water_Valve {
+		mixed_applied(g,target)
+		water_toggle(g,target.index)
+	} else if target.kind==.Water_Float {
+		mixed_applied(g,target)
+		kill(g,.Water)
+		return
+	} else if cmd.action {
 		if valve:=water_valve_near(g,g.hero.body); valve>=0 { water_toggle(g,valve) }
 		else if i:=water_foot_basin(g,g.hero.body); i>=0 && w.layout.basins[i].float_echo {
 			// Opt-in placement in marked zones only; exactly the ordinary

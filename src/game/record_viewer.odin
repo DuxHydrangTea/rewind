@@ -7,7 +7,7 @@ RT_STRIDE :: 3600
 RT_MAX_SEEK :: 8
 RT_FRAME_BUDGET :: 192
 RT_MAX_MARKS :: RT_LIMIT
-RT_Milestone :: union { Device_Event, Water_Event, Rhythm_Event, Cable_Event }
+RT_Milestone :: union { Device_Event, Water_Event, Rhythm_Event, Cable_Event, PK_Mixed_Event }
 RT_Mark :: struct { frame:int, death,beacon:bool, event:RT_Milestone }
 RT_Snapshot :: struct {frame:int,g:Game}
 RT_Index :: struct {
@@ -43,7 +43,7 @@ rt_verify_begin :: proc(t:^RT_Tape,job:^RT_Validation,index:^RT_Index,cache:=tru
 	   (t.water_id>0 && (t.wind_id>0 || t.challenge.id>0 || t.active!=t.n)) || t.active<=0 || t.active>t.n ||
 	   !(t.start>=0 && t.start<=86400*7) { return }
 	if t.pack!=nil && (!pk_identity_ok(t.pack.layout,t.pack.index) || t.practice || t.start!=0 ||
-	   t.active!=t.n || t.challenge.id!=0 || t.wind_id!=0 || t.water_id!=0 || t.rhythm_id!=0 || t.cable_id!=0 || !pk_version_ok(t.version)) { return }
+	   t.active!=t.n || t.challenge.id!=0 || t.wind_id!=0 || t.water_id!=0 || t.rhythm_id!=0 || t.cable_id!=0 || !pk_version_for(t.pack.layout,t.pack.index,t.version)) { return }
 	if t.rhythm_id>0 && (!t.practice || t.start!=0 || t.active!=t.n || t.wind_id!=0 ||
 	   t.water_id!=0 || t.cable_id!=0 || t.challenge.id!=0 || !rt_rhythm_version_ok(int(t.rhythm_id),t.version)) { return }
 	if t.cable_id>0 && (!t.practice || t.start!=0 || t.active!=t.n || t.wind_id!=0 ||
@@ -97,6 +97,7 @@ rt_verify_batch :: proc(t:^RT_Tape,job:^RT_Validation,index:^RT_Index,budget:int
 		if g.water_id>0 { rt_insert_tide_marks(t,index,g) }
 		if g.rhythm_id>0 { rt_insert_rhythm_marks(t,index,&job.rhythm_proof) }
 		if g.cable_id>0 { rt_insert_cable_marks(t,index,g) }
+		if g.pack!=nil && g.mixed.enabled { pk_mixed_insert_marks(index,g) }
 	}
 	job.state=.Good if ok else .Bad
 	return job.state
@@ -335,6 +336,17 @@ rt_confirm_card :: proc(t:^RT_Tape, hint:string) {
 	ui_face_center(hint,rt_display_hint_vi(hint),W/2,472,2.05,LIGHT)
 }
 
+rt_mixed_color :: proc(f:PK_Mixed_Family) -> rl.Color {
+	switch f {
+	case .Wind: return GOLD
+	case .Water: return rl.Color{111,192,255,255}
+	case .Rhythm: return rl.Color{217,155,250,255}
+	case .Cable: return TEAL
+	case .Arbitration: return LIGHT
+	}
+	return LIGHT
+}
+
 rt_draw_view :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil) {
 	ui_frame_begin()
 	defer ui_frame_end()
@@ -362,6 +374,7 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 		if g.water_id>0 { help,vi="Red death / Teal beacon / Gold valve / White float","Đỏ mất mạng / Xanh mốc lưu / Vàng van / Trắng bóng nổi" }
 		if g.rhythm_id>0 { help,vi="Gold phase / White brake / T: active tick","Vàng đổi pha / Trắng phanh / T: nhịp đang chơi" }
 		if g.cable_id>0 { help,vi="Teal grip / Gold branch / White release","Xanh bám cáp / Vàng rẽ nhánh / Trắng buông" }
+		if g.pack!=nil && g.mixed.enabled { help,vi="Wind / Water / Rhythm / Cable / Selection","Gió / Nước / Nhịp / Cáp / Lựa chọn" }
 		ui_face_center(help,vi,W/2,64,1.49,LIGHT)
 	}
 	track:=f32(W-48)
@@ -370,7 +383,10 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 	last,last_device:=-1,-1
 	for m in index.marks {
 		x:=24+int(track*f32(m.frame)/f32(max(t.n,1)))
-		if d,wind:=m.event.(Device_Event); wind {
+		if e,mixed:=m.event.(PK_Mixed_Event); mixed {
+			y:=f32(68+4*(int(e.family)-1))
+			block(f32(x)-1,y,3,3,rt_mixed_color(e.family))
+		} else if d,wind:=m.event.(Device_Event); wind {
 			if x==last_device { continue }
 			last_device=x
 			block(f32(x)-1,77,3,9,GOLD if d.kind==.Collapse else LIGHT)
@@ -390,14 +406,19 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 			block(f32(x)-1,83,3,14,HOT if m.death else TEAL)
 		}
 	}
-	if g.wind_id>0 || g.water_id>0 || g.rhythm_id>0 || g.cable_id>0 {
+	mixed_trace:=g.pack!=nil && g.mixed.enabled
+	if g.wind_id>0 || g.water_id>0 || g.rhythm_id>0 || g.cable_id>0 || mixed_trace {
 		shown:=0
+		cap_rows:=5 if mixed_trace else 2
 		for m in index.marks {
 			if m.frame!=v.frame { continue }
-			if shown==2 { break }
+			if shown==cap_rows { break }
 			caption:string
 			color:=LIGHT
-			if d,wind:=m.event.(Device_Event); wind {
+			if e,mixed:=m.event.(PK_Mixed_Event); mixed {
+				caption=pk_mixed_caption(e,buf[:])
+				color=rt_mixed_color(e.family)
+			} else if d,wind:=m.event.(Device_Event); wind {
 				caption=rt_device_caption(d,buf[:])
 				if d.kind==.Collapse { color=GOLD }
 			} else if e,tide:=m.event.(Water_Event); tide {
@@ -413,7 +434,8 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 			if caption!="" {
 				y:=f32(131+shown*28)
 				block(340,y-5,600,23,alpha(INK,230))
-				center_text(caption,W/2,y,1.55,color)
+				if mixed_trace { ui_face_center(caption,caption,W/2,y,1.55,color) }
+				else { center_text(caption,W/2,y,1.55,color) }
 				shown+=1
 			}
 		}
