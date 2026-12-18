@@ -35,13 +35,6 @@ editor_trace_input :: proc(cell:int,tap,down,up,erase:bool) {
 		editor_trace_focus((editor_trace_id+ED_TRACE_CAP+d)%ED_TRACE_CAP)
 		return
 	}
-	if editor_draft.mix {
-		if tap && editor_cell_valid(cell) {
-			en,vi:=editor_trace_message(.No_Mix)
-			editor_status=ui_words(en,vi)
-		}
-		return
-	}
 	d:=int(rl.IsKeyPressed(.RIGHT_BRACKET))-int(rl.IsKeyPressed(.LEFT_BRACKET))
 	if d!=0 && editor_trace_tool==.Zone {
 		before:=editor_draft

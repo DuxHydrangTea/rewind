@@ -93,6 +93,7 @@ ui_hub_render :: proc(g:^Game) {
 	draw_rhythm_hub_link()
 	draw_lien_khu_hub_link()
 	draw_trace_hub_link()
+	draw_echo_links_hub_link()
 	profile_help_link(g)
 }
 

@@ -19,11 +19,10 @@ Editor_Pack_Check :: struct {
 // Canonical duplicate IDs ignore changing the display label, but keep
 // genuinely different goal rules on the same geometry as distinct rooms.
 editor_pack_unique :: proc(l:^Pack_Layout) -> bool {
-	if l.count<1 || l.count>ED_PACK_ROOMS { return false }
+	if l.count<1 || l.count>ED_PACK_ROOMS || pack_format(l)==0 { return false }
 	keys:[ED_PACK_ROOMS]Editor_Portable_Digest
 	no_proof:Editor_Proof
 	for &r,i in l.rooms[:l.count] {
-		if editor_trace_present(&r.board) { return false }
 		keys[i]=editor_portable_identity(&r.board,&r.meta,&no_proof).layout
 		for j in 0..<i {
 			if keys[j]==keys[i] && r.meta.rules==l.rooms[j].meta.rules { return false }
@@ -104,7 +103,7 @@ editor_pack_source :: proc(folder,name:string,r:^Pack_Room,p:^Editor_Proof) -> (
 	defer delete(path)
 	if path=="" { return false,false }
 	incoming:Editor_Pending_Proof
-	if !editor_read_file(path,&r.board,p,true,&r.meta,false,&incoming) || editor_trace_present(&r.board) { return false,false }
+	if !editor_read_file(path,&r.board,p,true,&r.meta,false,&incoming) { return false,false }
 	r.meta.notes={}
 	if incoming.bad { return true,true }
 	p^=incoming.proof
@@ -123,7 +122,7 @@ editor_pack_take :: proc(bytes:[]u8,at:^int,n:int) -> (v:u64,ok:bool) {
 	return v,true
 }
 
-// RPX1 is an optional receipt envelope over the board-only RPK1 container.
+// RPX1/RPX2 carry optional receipts over the corresponding RPK format.
 // All claims are untrusted until editor_pack_check_step finishes.
 editor_pack_export_bytes :: proc(l:^Pack_Layout,p:^Editor_Pack_Proofs) -> []byte {
 	public:=l^
@@ -140,7 +139,7 @@ editor_pack_export_bytes :: proc(l:^Pack_Layout,p:^Editor_Pack_Proofs) -> []byte
 	defer delete(base)
 	if size>ED_PACK_FILE_CAP { return nil }
 	buf:=make([]u8,size)
-	copy(buf[:4],transmute([]u8)string("RPX1"))
+	copy(buf[:4],transmute([]u8)string("RPX2" if pack_format(&public)==PACK_OPTICAL_VERSION else "RPX1"))
 	at:=4
 	editor_pack_put(buf,&at,u64(len(base)),4)
 	copy(buf[at:],base)
@@ -163,7 +162,9 @@ editor_pack_export_bytes :: proc(l:^Pack_Layout,p:^Editor_Pack_Proofs) -> []byte
 editor_pack_unpack :: proc(bytes:[]u8,l:^Pack_Layout,p:^Editor_Pack_Proofs) -> bool {
 	if len(bytes)<4 || len(bytes)>ED_PACK_FILE_CAP { return false }
 	p^={}
-	if string(bytes[:4])!="RPX1" { return pack_decode(bytes,l) }
+	magic:=string(bytes[:4])
+	if magic!="RPX1" && magic!="RPX2" { return pack_decode(bytes,l) }
+	exact_format:u8=PACK_OPTICAL_VERSION if magic=="RPX2" else PACK_VERSION
 	if len(bytes)<41 { return false }
 	body:=bytes[:len(bytes)-32]
 	sum:=editor_digest(body)
@@ -171,7 +172,7 @@ editor_pack_unpack :: proc(bytes:[]u8,l:^Pack_Layout,p:^Editor_Pack_Proofs) -> b
 	at:=4
 	size,has_size:=editor_pack_take(body,&at,4)
 	if !has_size || size<4 || size>=u64(len(body)-at) { return false }
-	if !pack_decode(body[at:at+int(size)],l) { return false }
+	if !pack_decode(body[at:at+int(size)],l) || pack_format(l)!=exact_format { return false }
 	at+=int(size)
 	n,has_n:=editor_pack_take(body,&at,1)
 	if !has_n || n==0 || n>u64(l.count) { return false }

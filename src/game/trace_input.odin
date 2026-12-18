@@ -3,6 +3,10 @@ package game
 import rl "vendor:raylib"
 
 trace_shortcut :: proc() -> bool {
+    return trace_or_echo_links_shortcut() && !echo_links_shortcut()
+}
+
+trace_or_echo_links_shortcut :: proc() -> bool {
     return rl.IsKeyPressed(.F10) && (rl.IsKeyDown(.LEFT_CONTROL) || rl.IsKeyDown(.RIGHT_CONTROL))
 }
 

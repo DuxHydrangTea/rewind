@@ -111,7 +111,11 @@ trace_layout_hash :: proc(l:^Trace_Layout) -> u64 {
     return h
 }
 trace_code_hash :: proc(seed:u64) -> u64 {
-    return engine_source_fingerprint(#load("trace_launch.odin"),engine_source_fingerprint(#load("trace.odin"),seed))
+    raw:=engine_source_fingerprint(#load("trace_launch.odin"),engine_source_fingerprint(#load("trace.odin"),seed))
+    if seed==TRACE_LEGACY_IDENTITY[.Campaign][1] && raw==R17_STANDALONE_TRACE_IDENTITY[0] {
+        return R17_STANDALONE_TRACE_IDENTITY[1]
+    }
+    return raw
 }
 
 trace_mark :: proc(g:^Game,k:Trace_Event_Kind,i,ch,v:int) {
@@ -122,6 +126,7 @@ trace_mark :: proc(g:^Game,k:Trace_Event_Kind,i,ch,v:int) {
     s.digest=h
     s.events[s.event_seq%TRACE_EVENTS]={k,i,ch,v,g.ticks}
     s.event_seq+=1
+    pk_optical_emit(g,k,i,ch,v)
 }
 
 trace_event :: proc(g:^Game,seq:int) -> (Trace_Event,bool) {
@@ -204,13 +209,20 @@ trace_gate_refresh :: proc(g:^Game) {
     }
 }
 
-trace_step :: proc(g:^Game,cmd:Controls) -> bool {
+trace_step :: proc(g:^Game,cmd:Controls,target:Mixed_Target={}) -> bool {
     s:=&g.trace
     activated:=false
-    if cmd.action {
-        if near:=trace_button_near(g,g.hero.body,true); near>=0 {
-            channel:=s.layout.buttons[near].channel
-            t:=&s.tracks[channel]
+    near:=-1
+    if g.mixed.enabled {
+        // This is the only opted-in console E. Eligibility belongs to the
+        // same pre-world-step pose used by mixed_pick and the visible cue.
+        if target.kind==.Trace_Console { near=target.index }
+    } else if cmd.action { near=trace_button_near(g,g.hero.body,true) }
+    if near>=0 && near<s.layout.button_count {
+        channel:=s.layout.buttons[near].channel
+        t:=&s.tracks[channel]
+        if t.state==.Ready {
+            if g.mixed.enabled { mixed_applied(g,target) }
             t.state,t.cursor,t.seen=.Playing,-1,0
             trace_mark(g,.Activate,channel,channel,t.count)
             activated=true

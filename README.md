@@ -48,6 +48,30 @@ gần bóng xanh số 1, nhảy lên đó rồi nhảy thêm một lần sang g�
 vòng vàng. Bấm V nếu muốn xem mẫu. Cờ chuyển từ trắng sang xanh khi đã lưu
 checkpoint; biểu tượng mũ vàng góc phải là mạng còn lại.
 
+## Vệt & Máy (bảy phòng phối hợp)
+
+Bấm **Ctrl+Shift+F10** ở hub, hoặc chọn thẻ **Vệt & Máy**. **Ctrl+F10**
+vẫn mở **Dấu Vọng** cũ. Trong phòng phối hợp, biểu tượng cạnh phím **E**
+cho biết chính xác một hành động được nhận. E khi đang bám chỉ buông cáp;
+hãy nhả phím rồi bấm lại để phát dấu vọng ở nút sẵn sàng. Dấu vọng không
+có va chạm, còn bóng rắn vẫn đứng lên được.
+
+Trong Workshop, **Ctrl+Shift+B** thêm mẫu Dấu Vọng + Cáp, **Ctrl+Shift+N**
+thêm mẫu Dấu Vọng + Van, **Ctrl+M** bật/tắt E phối hợp. Trong bộ soạn gói
+(**Ctrl+P**), **F5** chọn gói phiên bản 2 cho phòng Dấu Vọng có E phối hợp;
+**F6** là lựa chọn đính kèm bằng chứng riêng. Xem trước phạm vi, kênh và cổng
+rồi mới xác nhận tên mới. RPK2/RPX2 cần bản 17 trở lên; bản 17 vẫn đọc các
+gói cũ và phòng V9 độc lập. Replay gói cần đúng gói/bố cục, không dùng thế
+cho replay Dấu Vọng độc lập.
+
+```sh
+./ghost_ledger --verify-echo-links
+./ghost_ledger --pack /duong/dan/vet-va-may.rpk
+./ghost_ledger --verify-pack-replay /duong/dan/luot.rewind --echo-links
+```
+
+Bản Linux: `dist/rewind-lan-17`, gói `dist/rewind-lan-17-linux-x86_64.tar.gz`.
+
 ## Dấu Vọng (bảy phòng tùy chọn)
 
 Ở hub, bấm **Ctrl+F10** hoặc chọn thẻ **Dấu Vọng**. Chọn phòng bằng chuột,

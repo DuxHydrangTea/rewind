@@ -4,7 +4,7 @@ package game
 // target's center is squared; normal per-device reach still gates eligibility.
 Mixed_Kind :: enum {
     None, Rhythm_Switch, Rhythm_Brake, Water_Valve, Water_Float, Belt_Echo,
-    Cable_Release, Cable_Switch, Cable_Attach, Cable_Selector, Workshop_Switch,
+    Cable_Release, Cable_Switch, Cable_Attach, Cable_Selector, Workshop_Switch, Trace_Console,
 }
 Mixed_Target :: struct {kind:Mixed_Kind,index:int,distance:f32,anchor:Vec,mask:u16}
 Mixed_Event :: struct {kind:Mixed_Kind,index,tick:int}
@@ -79,6 +79,11 @@ mixed_pick :: proc(g:^Game) -> (best:Mixed_Target) {
     }
     if custom_physics(g) && !g.mechanisms.shortcut && overlap(b,g.level.editor_switch) {
         mixed_add(&best,.Workshop_Switch,0,p,mixed_center(g.level.editor_switch))
+    }
+    for console,i in g.trace.layout.buttons[:g.trace.layout.button_count] {
+        if g.trace.tracks[console.channel].state==.Ready && mixed_rect_in_reach(p,console.box) {
+            mixed_add(&best,.Trace_Console,i,p,mixed_center(console.box))
+        }
     }
     return
 }

@@ -37,7 +37,10 @@ verify_replay_render_scale :: proc() {
 		for m in idx.marks {
 			if family==.Campaign && m.death { event=m.frame; break }
 			if e,ok:=m.event.(Cable_Event); family==.Cable && ok && e.kind==.Attach { event=m.frame; break }
-			if e,ok:=m.event.(PK_Mixed_Event); family==.Mixed && ok && e.family==.Water && Water_Event_Kind(e.kind)==.Valve { event=m.frame; break }
+			if e,ok:=m.event.(PK_Mixed_Event); ok {
+				if family==.Mixed && e.family==.Water && Water_Event_Kind(e.kind)==.Valve { event=m.frame; break }
+				if family==.Optical && e.family==.Optical && pk_opt_event(e).kind==.Sense { event=m.frame; break }
+			}
 		}
 		assert(event>0)
 		rt_seek(t,v,&idx,event)
@@ -74,7 +77,7 @@ verify_replay_render_scale :: proc() {
 		rt_cancel_seek(v)
 		assert(v.frame==event && !rt_is_seeking(v) && v.world_scale==50)
 		assert(mem.compare(mem.ptr_to_bytes(&v.g),mem.ptr_to_bytes(&fixed))==0)
-		fmt.printf("PASS R15 #21–23 %v: both viewer surfaces, real marker %d; 100/75/50 preserve exact native HUD/caption/alert pixels and committed pose\n",family,event)
+		fmt.printf("PASS replay world-scale %v: both viewer surfaces, real marker %d; 100/75/50 preserve exact native HUD/caption/alert pixels and committed pose\n",family,event)
 
 		for cap in ([3]u8{30,60,120}) {
 			ui_settings_state.quality.cap=cap
@@ -87,17 +90,18 @@ verify_replay_render_scale :: proc() {
 				vscale_rerecord(t,cap)
 			}
 		}
-		fmt.printf("PASS R15 #24 %v: 9 scale×cap schedules reproduce header, input bytes and terminal %016x\n",family,t.verify)
+		fmt.printf("PASS replay input equivalence %v: 9 scale×cap schedules reproduce header, input bytes and terminal %016x\n",family,t.verify)
 	}
 }
 
-Replay_Scale_Fixture :: enum {Campaign,Cable,Mixed}
+Replay_Scale_Fixture :: enum {Campaign,Cable,Mixed,Optical}
 vscale_fixture :: proc(family:Replay_Scale_Fixture,r:^Run_Recorder,g:^Game,s:^Pack_Session) {
 	g.rec=r
 	switch family {
 	case .Campaign: rn_clear_check(r,g,false)
 	case .Cable: launch_cable(g,4); assert(cable_walkthrough(g,4))
 	case .Mixed: assert(lien_khu_record_actual(g,r,s,3))
+	case .Optical: echo_links_pack(&s.layout); assert(echo_links_record_actual(g,r,s,0))
 	}
 	assert(g.mode==.Review && r.tape.valid)
 }

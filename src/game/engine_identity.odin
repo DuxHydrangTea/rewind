@@ -47,6 +47,20 @@ TRACE_LEGACY_IDENTITY :: [Replay_Identity][2]u64{
 }
 TRACE_MIXED_IDENTITY :: [2]u64{0x3f37366e0836790a, 0x7d0b13b9d5833d64}
 
+// Exact source compositions certified against LAN16 native packets.
+// The new RPK2 engine uses its independent, unaliased fingerprint.
+R17_IDENTITY :: [Replay_Identity][2]u64{
+	.Campaign   = {0x15d52b6851a86d62, 0x5a225038711e05c6},
+	.Wind       = {0xc54fd06b23c33afc, 0xc33884ece003e370},
+	.Tide       = {0x8dc7b7c1d219f0fd, 0xe51130cd91dc7fb2},
+	.Rhythm     = {0x9879473bafbb6a36, 0x48c9370dc2995937},
+	.Cable      = {0x02c6aaa0d56dc728, 0x11c16cfb4758dab5},
+	.Challenge  = {0x24255fd448cab014, 0x273ae9148ab0eb13},
+	.Pack       = {0xc827d9ee13941886, 0xddbdbe5b1d358120},
+}
+R17_MIXED_IDENTITY :: [2]u64{0x448d48eacc1e3395, 0x7d0b13b9d5833d64}
+R17_STANDALONE_TRACE_IDENTITY :: [2]u64{0xa3ca1681b6ce7cb0, 0x3798ce10b3d05097}
+
 replay_identity :: proc(scope:Replay_Identity) -> u64 {
 	raw:=raw_replay_identity(scope)
 	allow:=REORG_IDENTITY
@@ -54,7 +68,9 @@ replay_identity :: proc(scope:Replay_Identity) -> u64 {
 	compose:=COMPOSE_IDENTITY
 	if raw==compose[scope][0] { return compose[scope][1] }
 	trace:=TRACE_LEGACY_IDENTITY
-	return trace[scope][1] if raw==trace[scope][0] else raw
+	if raw==trace[scope][0] { return trace[scope][1] }
+	visual_machine:=R17_IDENTITY
+	return visual_machine[scope][1] if raw==visual_machine[scope][0] else raw
 }
 
 raw_replay_identity :: proc(scope:Replay_Identity) -> u64 {
@@ -112,13 +128,16 @@ raw_replay_identity :: proc(scope:Replay_Identity) -> u64 {
 }
 
 verify_source_fingerprints :: proc() {
-	identities:=TRACE_LEGACY_IDENTITY
+	identities:=R17_IDENTITY
 	for id in Replay_Identity {
 		raw,certified:=raw_replay_identity(id),replay_identity(id)
 		assert(raw==identities[id][0] && certified==identities[id][1])
 		fmt.printf("SOURCE_IDENTITY %v %016x %016x\n",id,raw,certified)
 	}
 	m:=pk_mixed_engine_raw()
-	assert(m==TRACE_MIXED_IDENTITY[0] && pk_mixed_engine()==TRACE_MIXED_IDENTITY[1])
+	assert(m==R17_MIXED_IDENTITY[0] && pk_mixed_engine()==R17_MIXED_IDENTITY[1])
 	fmt.printf("MIXED_IDENTITY %016x %016x\n",m,pk_mixed_engine())
+	t:=trace_code_hash(identities[.Campaign][1])
+	assert(t==R17_STANDALONE_TRACE_IDENTITY[1] && pk_optical_engine()!=pk_mixed_engine())
+	fmt.printf("TRACE_IDENTITY %016x / distinct optical Pack %016x\n",t,pk_optical_engine())
 }

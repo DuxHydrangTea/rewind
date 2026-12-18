@@ -40,7 +40,7 @@ hud :: proc(g:^Game, demo:bool,t:^Training=nil) {
 	label(total,118,39,2,alpha(LIGHT,150))
 	block(185,40,2,12,SLATE)
 	if g.pack!=nil && g.pack.index>=0 {
-		if g.pack.district { pack_room_name_draw(g.pack,g.pack.index,208,38,2.0,700,LIGHT) }
+		if g.pack.district || g.pack.echo_links { pack_room_name_draw(g.pack,g.pack.index,208,38,2.0,700,LIGHT) }
 		else { pack_name_draw(pack_room_name(&g.pack.layout.rooms[g.pack.index]),208,38,700,2.0,LIGHT) }
 	} else if g.remix_id>0 {
 		label("WEEKLY / ",208,39,2,TEAL)

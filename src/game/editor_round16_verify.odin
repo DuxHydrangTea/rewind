@@ -7,14 +7,7 @@ import "core:strings"
 import rl "vendor:raylib"
 
 editor_trace_fixture_room :: proc() -> Editor_Room {
-	r:=editor_default()
-	row:=ED_COLS*8
-	r.cells[row+6]=.Thorns
-	assert(editor_trace_zone_put(&r,2,row+6,row+7,96))
-	r.trace_channels[2].button=u8(row+4+1)
-	r.trace_channels[2].sensor=u8(row+5+1)
-	r.trace_channels[2].gate=u8(row+12+1)
-	return r
+	return editor_trace_starter()
 }
 
 editor_trace_active_tick :: proc(g:^Game,p:^Editor_Proof,c:Controls) {
@@ -110,9 +103,6 @@ editor_verify_round16 :: proc() {
 	defer delete(draft_bytes)
 	reopen:Editor_Draft_Snapshot
 	assert(draft_bytes!=nil && editor_draft_decode(draft_bytes,&reopen) && reopen.room==unlinked && reopen.room_version==9)
-	invalid:=r
-	invalid.mix=true
-	assert(editor_serialize(&invalid,nil)==nil && editor_check(&invalid).trace_note==.No_Mix)
 	risk:=r
 	row:=ED_COLS*8
 	risk.trace_channels[2].sensor=u8(row+16+1)
@@ -146,7 +136,7 @@ editor_verify_round16 :: proc() {
 	assert(editor_deserialize(wire,&room,&got,true) && room==r && got==p)
 	for pair in ([5][2]string{
 		{`"version":9`,`"version":8`},
-		{`"trace_channels":`,`"mix":true,"trace_channels":`},
+		{`"trace_channels":`,`"mix":false,"trace_channels":`},
 		{`"trace_channels":`,`"trace_channels":[],"trace_channels":`},
 		{`"trace_channels":`,`"unlisted_channels":`},
 		{`"trace_channels":[`,`"trace_channels":[999,`},
@@ -176,7 +166,7 @@ editor_verify_round16 :: proc() {
 		defer delete(dir)
 		editor_round16_transfer(dir,&r,wire,&p)
 	}
-	fmt.printf("PASS R16 #22–23: strict V9 single-room export/import, Pack/mixed denied, and new channel/record ticks require a real new proof (%d → %d inputs)\n",p.len,q.len)
+	fmt.printf("PASS R16 #22–23: strict V9 single-room export/import, standalone board not a Pack, and new channel/record ticks require a real new proof (%d → %d inputs)\n",p.len,q.len)
 }
 editor_round16_transfer :: proc(dir:string,src_room:^Editor_Room,source_bytes:[]u8,proof:^Editor_Proof) {
 	from,to:=fmt.aprintf("%s/l16-old",dir),fmt.aprintf("%s/l16-new",dir)

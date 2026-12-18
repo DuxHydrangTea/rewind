@@ -75,7 +75,6 @@ editor_serialize :: proc(r:^Editor_Room,tape:[]u8,metadata:^Editor_Metadata=nil,
 	if r.mix { d.version,d.mix=ED_CABLE_VERSION,true }
 	trace:[workshop.TRACE_WIRE_FIELDS]int
 	if workshop.Has_Trace(r) {
-		if r.mix { return nil }
 		for channel,i in r.trace_channels {
 			if !workshop.Valid_Trace_Channel(channel) { return nil }
 			fields:=workshop.Trace_Fields(channel)
@@ -114,7 +113,7 @@ editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=f
 	if source_version!=nil { source_version^=d.version }
 	if d.version<1 || d.version>ED_VERSION || len(d.cells)!=ED_SIZE || len(d.inputs)>ED_PROOF_CAP { return false }
 	mixed,present:=d.mix.(bool)
-	if present && (!mixed || d.version!=ED_CABLE_VERSION) { return false }
+	if present && (!mixed || d.version<ED_CABLE_VERSION) { return false }
 	if d.version==1 { d.switch_cell,d.gate_cell=-1,-1 }
 	if d.version>=4 && len(d.devices)!=ED_SIZE { return false }
 	if d.version<4 {

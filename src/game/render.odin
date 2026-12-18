@@ -164,7 +164,8 @@ world :: proc(g:^Game,t:^Training=nil,low_detail:bool=false) {
 	if g.cable_id>0 && g.mode!=.Cable_Menu { draw_cable_backdrop(g) }
 	if g.trace_id>0 && g.mode!=.Trace_Menu { draw_trace_backdrop(g) }
 	if g.pack!=nil && g.mode!=.Pack_Menu {
-		if g.pack.district { draw_lien_khu_backdrop(g) }
+		if g.pack.echo_links { draw_echo_links_backdrop(g) }
+		else if g.pack.district { draw_lien_khu_backdrop(g) }
 		else { draw_pack_room_backdrop(g) }
 	}
 	has_crumble:=g.devices.layout.crumble_count>0

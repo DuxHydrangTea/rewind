@@ -119,7 +119,7 @@ play_step :: proc(g:^Game,input:Controls) {
 	g.time+=STEP
 	move_ferry(g)
 	if g.trace.layout.zone_count>0 {
-		if trace_step(g,cmd) { cmd.action=false }
+		if trace_step(g,cmd,target) { cmd.action=false }
 	}
 	deaths:=g.serial
 	if g.rhythm.layout.group_count>0 {

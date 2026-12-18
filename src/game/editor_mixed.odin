@@ -2,7 +2,7 @@ package game
 
 import workshop "../workshop"
 
-Editor_Template :: enum {Blank, Ferry, Basin_Cable, Wind_Shutter}
+Editor_Template :: enum {Blank, Ferry, Basin_Cable, Wind_Shutter, Trace_Cable, Trace_Valve}
 editor_mixed_template :: proc(kind:Editor_Template) -> Editor_Room {
 	r:=editor_default()
 	r.mix=true
@@ -22,6 +22,20 @@ editor_mixed_template :: proc(kind:Editor_Template) -> Editor_Room {
 		r.checkpoint=ED_COLS*8+12
 		for x in 6..=8 { editor_place(&r,.Wind,ED_COLS*8+x,5) }
 		_=editor_beat_put(&r,.Shutter,ED_COLS*8+9,1,false,240,40)
+	case .Trace_Cable:
+		r=editor_trace_starter()
+		r.mix=true
+		row:=ED_COLS*8
+		r.checkpoint=row+9
+		// The closed optical gate crosses the cable's only route.
+		for x in 11..<16 { r.cells[row+ED_COLS+x]=.Empty }
+		r.cable_rails[0]={u8(row+10+1),u8(row+16+1),0,0,96}
+	case .Trace_Valve:
+		r=editor_trace_starter()
+		r.mix=true
+		row:=ED_COLS*8
+		_=editor_tide_paint(&r,1,row+8,row+11,0x05)
+		_=editor_tide_valve(&r,1,row+9,2)
 	case .Blank: return editor_default()
 	case .Ferry: return editor_template()
 	}
@@ -29,7 +43,7 @@ editor_mixed_template :: proc(kind:Editor_Template) -> Editor_Room {
 }
 
 Editor_Action_Target :: struct {box:Rect,region:workshop.Action_Region}
-ED_MIX_TARGETS :: 1+2*ED_TIDE_CAP+ED_BEAT_BRAKES+ED_CABLE_RAILS+2*ED_CABLE_GROUPS+MAX_BELTS
+ED_MIX_TARGETS :: 1+2*ED_TIDE_CAP+ED_BEAT_BRAKES+ED_CABLE_RAILS+2*ED_CABLE_GROUPS+MAX_BELTS+ED_TRACE_CAP
 editor_action_region :: proc(b:Rect,dx:f32=0,dy:f32=0) -> workshop.Action_Region {
 	return {b.x-dx,b.x+b.width+dx,b.y-dy,b.y+b.height+dy,0}
 }
@@ -93,10 +107,17 @@ editor_mixed_check :: proc(r:^Editor_Room,report:^Editor_Check) {
 		a.top,a.bottom=b.y-PH/2,b.y-PH/2
 		targets[n]={b,a}; n+=1
 	}
+	trace_first:=n
+	for v in report.trace.buttons[:report.trace.button_count] {
+		a:=editor_action_region(v.box)
+		a.radius=48 // Ready affects eligibility, not this static reach advisory.
+		targets[n]={v.box,a}; n+=1
+	}
 	for a,i in targets[:n] {
 		for b in targets[:i] {
 			if !workshop.Action_Regions_Overlap(a.region,b.region) { continue }
 			report.mixed_action_warning=true
+			report.mixed_trace_action_warning=report.mixed_trace_action_warning || i>=trace_first
 			editor_mark_box(report,a.box)
 			editor_mark_box(report,b.box)
 		}

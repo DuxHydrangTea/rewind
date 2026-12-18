@@ -151,6 +151,7 @@ lien_khu_action_copy :: proc(kind:Mixed_Kind) -> Lien_Khu_Action_Copy {
 	case .Cable_Attach: return {"Grip the cable","Bám dây cáp",.Cable}
 	case .Cable_Selector: return {"Leave an echo on the selector","Để bóng giữ bàn đạp",.Plate}
 	case .Workshop_Switch: return {"Open the workshop gate","Mở cổng xưởng",.Switch}
+	case .Trace_Console: return {"Play trace","Phát dấu vọng",.Trace}
 	}
 	return {}
 }

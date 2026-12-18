@@ -13,7 +13,7 @@ pack_room_identity :: proc(r:^Pack_Room) -> (out:Pack_Digest) {
 	board:=editor_portable_identity(&r.board,&r.meta,&none).layout
 	c:sha2.Context_256
 	sha2.init_256(&c)
-	editor_digest_text(&c,"Rewind Pack Room / v1")
+	editor_digest_text(&c,"Rewind Pack Room / v2 optical" if r.board.mix && editor_trace_present(&r.board) else "Rewind Pack Room / v1")
 	sha2.update(&c,board[:])
 	editor_digest_text(&c,pack_room_name(r))
 	for n in ([4]int{r.meta.rules.max_echoes,r.meta.rules.max_jumps,r.meta.rules.max_ticks,int(r.meta.rules.no_beacon)}) {
@@ -23,17 +23,31 @@ pack_room_identity :: proc(r:^Pack_Room) -> (out:Pack_Digest) {
 	return
 }
 
+// Distinct canonical wire domains. Old RPK1 cannot claim a Trace room;
+// standalone V9 deliberately stays distinct from an opted-in RPK2.
+pack_format :: proc(l:^Pack_Layout) -> u8 {
+	if l==nil || l.count<1 || l.count>PACK_ROOMS { return 0 }
+	ver:u8=PACK_VERSION
+	for &room in l.rooms[:l.count] {
+		if !editor_trace_present(&room.board) { continue }
+		if !room.board.mix { return 0 }
+		ver=PACK_OPTICAL_VERSION
+	}
+	return ver
+}
+
 pack_seal :: proc(l:^Pack_Layout) -> bool {
-	if l.count<1 || l.count>PACK_ROOMS || l.name_len<1 || l.name_len>PACK_NAME_CAP ||
+	ver:=pack_format(l)
+	if ver==0 || l.name_len<1 || l.name_len>PACK_NAME_CAP ||
 	   !pack_valid_name(pack_title(l)) { return false }
 	c:sha2.Context_256
 	sha2.init_256(&c)
 	editor_digest_text(&c,"Rewind Ordered Room Pack")
-	editor_digest_num(&c,PACK_VERSION)
+	editor_digest_num(&c,int(ver))
 	editor_digest_num(&c,l.count)
 	for &r,i in l.rooms[:l.count] {
 		if r.name_len<1 || r.name_len>PACK_NAME_CAP || !pack_valid_name(pack_room_name(&r)) ||
-		   !editor_room_rules_valid(r.meta.rules) || editor_trace_present(&r.board) || editor_check(&r.board).problem!="" ||
+		   !editor_room_rules_valid(r.meta.rules) || editor_check(&r.board).problem!="" ||
 		   r.meta.notes.len<0 || r.meta.notes.len>ED_NOTE_CAP { return false }
 		copy_notes:Editor_Notes
 		if !editor_notes_set(&copy_notes,editor_notes_text(&r.meta.notes)) { return false }
@@ -48,7 +62,7 @@ pack_seal :: proc(l:^Pack_Layout) -> bool {
 pack_envelope_digest :: proc(data:[]byte) -> (d:Pack_Digest) {
 	c:sha2.Context_256
 	sha2.init_256(&c)
-	editor_digest_text(&c,"Rewind Pack Envelope / v1")
+	editor_digest_text(&c,"Rewind Pack Envelope / v2 optical" if data[4]==PACK_OPTICAL_VERSION else "Rewind Pack Envelope / v1")
 	sha2.update(&c,data[:40])
 	sha2.update(&c,data[PACK_HEADER:])
 	sha2.final(&c,d[:])
@@ -75,8 +89,9 @@ pack_encode :: proc(layout:^Pack_Layout,allocator:=context.allocator) -> ([]byte
 	}
 	if total>PACK_FILE_CAP { return nil,false }
 	data:=make([]u8,total,allocator)
-	copy(data[:4],([]u8{'R','P','K','1'}))
-	data[4],data[5],data[6]=PACK_VERSION,u8(l.count),u8(l.name_len)
+	ver:=pack_format(&l)
+	copy(data[:4],([]u8{'R','P','K','0'+ver}))
+	data[4],data[5],data[6]=ver,u8(l.count),u8(l.name_len)
 	copy(data[8:40],l.identity[:])
 	copy(data[PACK_HEADER:PACK_HEADER+l.name_len],l.name[:l.name_len])
 	at:=PACK_HEADER+l.name_len
@@ -95,9 +110,11 @@ pack_encode :: proc(layout:^Pack_Layout,allocator:=context.allocator) -> ([]byte
 }
 
 pack_decode :: proc(data:[]byte,layout:^Pack_Layout) -> bool {
-	if len(data)<=PACK_HEADER || len(data)>PACK_FILE_CAP || string(data[:4])!="RPK1" ||
-	   data[4]!=PACK_VERSION || data[5]<1 || data[5]>PACK_ROOMS ||
+	if len(data)<=PACK_HEADER || len(data)>PACK_FILE_CAP || data[5]<1 || data[5]>PACK_ROOMS ||
 	   data[6]<1 || data[6]>PACK_NAME_CAP || data[7]!=0 { return false }
+	ver:=data[4]
+	if !((ver==PACK_VERSION && string(data[:4])=="RPK1") ||
+	     (ver==PACK_OPTICAL_VERSION && string(data[:4])=="RPK2")) { return false }
 	d:=pack_envelope_digest(data)
 	if !bytes.equal(data[40:72],d[:]) { return false }
 	candidate:=Pack_Layout{count=int(data[5])}
@@ -119,7 +136,7 @@ pack_decode :: proc(data:[]byte,layout:^Pack_Layout) -> bool {
 		pending:Editor_Pending_Proof
 		proof:Editor_Proof
 		if !editor_deserialize(doc,&r.board,&proof,true,&r.meta,false,&pending) ||
-		   pending.bad || pending.proof.len!=0 || pending.claim!=0 || proof.len!=0 || editor_trace_present(&r.board) { return false }
+		   pending.bad || pending.proof.len!=0 || pending.claim!=0 || proof.len!=0 { return false }
 		// Reject duplicate JSON keys/noncanonical blocks, not just malformed
 		// geometry after the parser would have dropped those fields.
 		canonical:=editor_serialize(&r.board,nil,&r.meta)
@@ -128,7 +145,7 @@ pack_decode :: proc(data:[]byte,layout:^Pack_Layout) -> bool {
 		if !equal { return false }
 		at+=doc_n
 	}
-	if at!=len(data) || !pack_seal(&candidate) || !bytes.equal(data[8:40],candidate.identity[:]) { return false }
+	if at!=len(data) || pack_format(&candidate)!=ver || !pack_seal(&candidate) || !bytes.equal(data[8:40],candidate.identity[:]) { return false }
 	layout^=candidate
 	return true
 }

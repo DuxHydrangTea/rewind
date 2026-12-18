@@ -8,6 +8,7 @@ v=$("$new" --version | awk '$1=="Rewind" {print $2}')
 [[ $v =~ ^rewind-lan-[1-9][0-9]*$ ]]
 round=${v#rewind-lan-}
 if (( round >= 16 )); then old="$scratch/lan15-layout-old"; fi
+if (( round >= 17 )); then old="$scratch/lan16-layout-old"; fi
 test -x "$old"
 tmp="$scratch/r15-render"
 mkdir -p "$tmp/old" "$tmp/new"
@@ -52,7 +53,10 @@ for name in ("rewind-menu.png","rewind-game.png","rewind-last.png"):
     b=Image.open(root/"new"/name).convert("RGB")
     assert a.size==b.size==(1280,720)
     diff=ImageChops.difference(a,b).getbbox()
-    if name=="rewind-menu.png" and int(sys.argv[2])>=16:
+    if name=="rewind-menu.png" and int(sys.argv[2])>=17:
+        assert diff and 370<=diff[0]<diff[2]<=558 and 15<=diff[1]<diff[3]<=86,(name,diff)
+        print("PASS R17 Hub pixels differ only in the Vệt & Máy card",diff)
+    elif name=="rewind-menu.png" and int(sys.argv[2])>=16:
         assert diff and 566<=diff[0]<diff[2]<=735 and 15<=diff[1]<diff[3]<=86,(name,diff)
         print("PASS R16 Hub pixels differ only in the Dấu Vọng card",diff)
     else:

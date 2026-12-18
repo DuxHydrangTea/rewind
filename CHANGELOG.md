@@ -1,3 +1,41 @@
+# Rewind – Lần 17: Vệt & Máy
+
+Bảy phòng tùy chọn ghép dấu vọng với cáp, nước, nhịp, gió và băng tải.
+Dấu vọng không đỡ chân; bóng rắn vẫn có va chạm như trước.
+
+| Mục | Thay đổi |
+|---:|---|
+| 1 | Workshop V9 cho phép bật E phối hợp ngay trong phòng có dấu vọng. Tệp cũ thiếu trường này vẫn giữ luật cũ. |
+| 2 | E chọn một thiết bị đang dùng được, gần tâm người chơi nhất; nếu bằng nhau thì theo thứ tự loại và chỉ số cố định. Nút dấu vọng phải có lượt ghi sẵn. |
+| 3 | Đang bám cáp thì E chỉ buông cáp. Phải nhả và bấm E lại mới phát dấu vọng. |
+| 4 | Cửa quang hết hạn sẽ chờ người chơi hoặc bóng rắn ra khỏi ô, không đóng xuyên hộp va chạm. |
+| 5 | Kênh dấu vọng xét A đến D rồi cập nhật cửa; các máy vẫn chạy theo thứ tự và đồng hồ cố định riêng. |
+| 6 | RPK2 tách phòng có dấu vọng phối hợp khỏi gói cũ, dùng dấu nhận dạng bố cục và thứ tự phòng riêng. |
+| 7 | Vệt sáng trên cáp: phát vệt để mở đường đến tay cáp qua vực. |
+| 8 | Dòng nước ghi nhớ: mở van, lấy đường ghi qua dòng rồi phát từ bờ. |
+| 9 | Bắt nhịp ánh sáng: canh cửa quang và cửa Nhịp với hai đồng hồ riêng. |
+| 10 | Vệt bay lên: luồng gió đưa cú nhảy qua cảm biến cao; cùng cú nhảy thiếu gió không mở cửa. |
+| 11 | Bậc của bóng: cần bóng rắn để bật tới tay cáp, và vệt riêng để mở cửa. |
+| 12 | Hai lối vào: cả đường nước và đường cáp khô đều qua được cùng phòng. |
+| 13 | Đúng tần số: vệt sai kênh không mở cửa; quay lại ghi lượt khác để sửa. |
+| 14 | Cáp và dấu vọng khác nét ngay khi chúng giao nhau, kể cả ở 50%. |
+| 15 | Nền xưởng quang/tĩnh và hình minh họa máy không che mặt sàn. |
+| 16 | Chỉ hiện tên và biểu tượng đúng hành động E mà mô phỏng sẽ nhận. |
+| 17 | Thẻ Vệt & Máy và bảy ảnh gợi ý theo thiết bị, không lộ lời giải. |
+| 18 | Workshop có mẫu Dấu Vọng + Cáp để sửa và chơi thử trực tiếp. |
+| 19 | Workshop có mẫu Dấu Vọng + Van nước để thử thu/phát qua dòng. |
+| 20 | Nêu vùng chồng nhau có thể tranh E và cho thử chính luật phân xử thật. |
+| 21 | Soát kênh, cửa và thiết bị phòng đã chọn trước khi xuất hay nhập. |
+| 22 | Gói mới cần chọn bản 2 rõ ràng. Bằng chứng đính kèm RPX2 được đối chiếu lại; không ghi đè tệp. |
+| 23 | Sửa thiết bị chỉ làm cũ bằng chứng phòng bị sửa, không làm cũ phòng khác. |
+| 24 | Replay ghi đúng thứ tự các mốc quang lẫn máy và hành động được chọn. |
+| 25 | Xem lại/nhảy mốc khôi phục đúng vệt, cửa và trạng thái máy, không ghi tiến độ. |
+| 26 | Thành tích lưu đúng phạm vi gói/phòng; luyện tập không ghi. |
+| 27 | Từ chối mốc giả, sai kênh, sai hạn, sai va chạm hoặc sai phạm vi dù tính lại checksum. |
+| 28 | Thử biên 48 px, hòa khoảng cách, giữ cửa bằng người/bóng và giữ E trên cáp rồi bấm lại bằng phím thật. |
+| 29 | 15 lượt Chiến dịch, gói cũ và các replay cũ gồm RWD1 được xác minh nguyên từng byte. |
+| 30 | Gói Linux giải nén chạy độc lập, qua bảy phòng mới, cả hai tuyến phòng 6 và hai lần chết tự tua nguyên bản. |
+
 # Rewind – Lần 16: Dấu Vọng
 
 Bóng rắn ở chỗ chết và dấu vọng phát lại là hai thứ khác nhau. Dấu vọng

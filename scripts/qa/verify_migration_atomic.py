@@ -26,9 +26,12 @@ sys.path.insert(0,sys.argv[1])
 from rewind_migration import migrate_campaign
 from rewind_profile_fs import Refusal
 def stop_before_publish():
-    signal.signal(signal.SIGUSR1, lambda *_: None)
+    # Block before telling the parent we're ready. A release signal arriving
+    # before sigwait is retained instead of losing the announce/wait race.
+    resume={signal.SIGUSR1}
+    signal.pthread_sigmask(signal.SIG_BLOCK,resume)
     print('MIGRATION_FSYNCED_BEFORE_PUBLISH', flush=True)
-    signal.pause()
+    signal.sigwait(resume)
 try:
     migrate_campaign(Path(sys.argv[2]),'source',sys.argv[3],'standard',commit=sys.argv[4],
                      on_staged=stop_before_publish)

@@ -29,7 +29,7 @@ Editor_Check :: struct {
 	trace_note:Editor_Trace_Note,
 	marked:[ED_SIZE]bool,
 	problem, caution: string,
-	mixed_action_warning,mixed_restart_warning: bool,
+	mixed_action_warning,mixed_restart_warning,mixed_trace_action_warning: bool,
 }
 Editor_Proof :: workshop.Input_Proof
 editor_default :: workshop.Default_Room

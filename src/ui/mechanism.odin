@@ -4,7 +4,7 @@ import rl "vendor:raylib"
 
 // Same shape vocabulary in a room cover and in the focused action prompt.
 // Static monochrome silhouettes are useful without a modulated tint or audio.
-Mechanism_Icon :: enum {Wind, Water, Valve, Rhythm, Cable, Belt, Switch, Brake, Plate}
+Mechanism_Icon :: enum {Wind, Water, Valve, Rhythm, Cable, Belt, Switch, Brake, Plate, Trace}
 
 Draw_Mechanism :: proc(kind:Mechanism_Icon,p:rl.Vector2,r:f32,c:rl.Color) {
 	x,y:=p.x,p.y
@@ -56,6 +56,14 @@ Draw_Mechanism :: proc(kind:Mechanism_Icon,p:rl.Vector2,r:f32,c:rl.Color) {
 		rl.DrawRing(p,r*0.69,r*0.84,0,360,25,c)
 		block(x-r*0.40,y-r*0.39,r*0.25,r*0.78,c)
 		block(x+r*0.15,y-r*0.39,r*0.25,r*0.78,c)
+	case .Trace:
+		// Projector aperture with separated dots, not a cable, valve or channel circle.
+		line(x-r*0.73,y-r*0.61,x-r*0.73,y+r*0.54,t,c)
+		line(x-r*0.73,y-r*0.61,x-r*0.06,y-r*0.61,t,c)
+		line(x-r*0.73,y+r*0.54,x-r*0.06,y+r*0.54,t,c)
+		line(x-r*0.06,y-r*0.61,x+r*0.13,y-r*0.28,t,c)
+		line(x-r*0.06,y+r*0.54,x+r*0.13,y+r*0.22,t,c)
+		for k in 0..<3 { rl.DrawCircleV({x+r*(0.30+f32(k)*0.26),y-r*f32(1-k)*0.26},max(1.2,r*0.15),c) }
 	case .Plate:
 		line(x-r,y+r*0.43,x+r,y+r*0.43,t,c)
 		line(x-r*0.69,y+r*0.73,x+r*0.69,y+r*0.73,t,c)

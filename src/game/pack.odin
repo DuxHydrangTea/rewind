@@ -7,6 +7,7 @@ import "core:unicode/utf8"
 
 PACK_ROOMS :: 7
 PACK_VERSION :: 1
+PACK_OPTICAL_VERSION :: 2
 PACK_NAME_CAP :: 64
 Pack_Digest :: [32]u8
 Pack_Room :: struct {
@@ -27,7 +28,7 @@ Pack_Session :: struct {
 	cleared:[PACK_ROOMS]bool,
 	results:[PACK_ROOMS]PK_Result,
 	index:int,
-	practice,bundled,district,allow_saves,portal,scope_only:bool,
+	practice,bundled,district,echo_links,allow_saves,portal,scope_only:bool,
 	last:Challenge_Outcome,
 	notice:string,
 }
@@ -65,7 +66,7 @@ pack_session_open :: proc(s:^Pack_Session,l:^Pack_Layout,bundled,allow_saves:boo
 	sealed:=l^
 	if !pack_seal(&sealed) || sealed.identity!=l.identity { return false }
 	district:=lien_khu_recognize(&sealed)
-	s^=Pack_Session{layout=sealed,index=-1,bundled=bundled,district=district,allow_saves=allow_saves}
+	s^=Pack_Session{layout=sealed,index=-1,bundled=bundled,district=district,echo_links=echo_links_recognize(&sealed),allow_saves=allow_saves}
 	if allow_saves { pk_progress_restore(s) }
 	return true
 }

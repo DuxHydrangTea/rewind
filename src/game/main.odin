@@ -29,7 +29,12 @@ Run_App :: proc() {
 	if arg=="--verify-rhythm" { verify_rhythm_suite(); return }
 	if arg=="--verify-packs" { verify_pack_suite(); return }
 	if arg=="--verify-lien-khu" { verify_lien_khu_suite(); return }
+	if arg=="--verify-echo-links-core" { verify_echo_links_core(); verify_echo_links_boundaries(); verify_echo_overlap(); return }
+	if arg=="--verify-echo-links" { verify_echo_links_suite(); return }
+	if arg=="--fixture-echo-overlap" { pack_command(os.args,true,overlap=true); return }
 	if arg=="--fixture-lien-khu" { pack_command(os.args,true,true); return }
+	if arg=="--fixture-echo-links" { pack_command(os.args,true,false,true); return }
+	if arg=="--fixture-echo-links-replay" { echo_links_replay_fixture_entry(os.args); return }
 	if arg=="--fixture-lien-khu-replay" { lien_khu_replay_fixture_entry(os.args); return }
 	if arg=="--audit-profile-item" { profile_audit_entry(os.args); return }
 	if arg=="--workshop-transfer" { editor_transfer_entry(os.args); return }
@@ -40,7 +45,7 @@ Run_App :: proc() {
 	if arg=="--fixture-rhythm" { rhythm_fixture_entry(os.args); return }
 	if arg=="--fixture-replay" { replay_fixture_entry(os.args); return }
 	if arg=="--replay" || arg=="--verify-replay" { replay_file_entry(os.args,arg=="--replay"); return }
-	render_test:=arg=="--verify-render-scale" || arg=="--verify-workshop-render" || arg=="--verify-replay-render" || arg=="--verify-workshop-trace"
+	render_test:=arg=="--verify-render-scale" || arg=="--verify-workshop-render" || arg=="--verify-replay-render" || arg=="--verify-workshop-trace" || arg=="--verify-workshop-optical-pack"
 	benchmark_scale:u8=100
 	if arg=="--benchmark" && len(os.args)>2 {
 		if len(os.args)!=4 || os.args[2]!="--scale" {
@@ -79,6 +84,7 @@ Run_App :: proc() {
 	if arg=="--verify-render-scale" { verify_world_scale_hidden(); return }
 	if arg=="--verify-workshop-render" { editor_verify_round15_hidden(); return }
 	if arg=="--verify-workshop-trace" { editor_verify_trace_hidden(); return }
+	if arg=="--verify-workshop-optical-pack" { editor_verify_round17_hidden(); return }
 	if arg=="--verify-replay-render" { verify_replay_render_scale(); return }
 	if hidden { smoke(arg=="--snap"); return }
 	run(arg=="--demo",&initial_pack if pack_requested else nil)
@@ -355,6 +361,8 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 	defer free(pack_session)
 	district_session:=new(Pack_Session)
 	defer free(district_session)
+	optical_session:=new(Pack_Session)
+	defer free(optical_session)
 	training:Training
 	training_init(&training)
 	defer training_close(&training)
@@ -452,7 +460,7 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 			continue
 		}
 		if !journey_view.open && !ui_restart_modal.open &&
-		   (pack_hub(&g,pack_session,district_session,&selection) || pack_mode_input(&g,r,&selection,buttons)) {
+		   (pack_hub(&g,pack_session,district_session,optical_session,&selection) || pack_mode_input(&g,r,&selection,buttons)) {
 			demo=false
 			pending,pending_action,accum=false,false,0
 			paint(&g,demo,selection,&training,&challenge_menu,started_frame)

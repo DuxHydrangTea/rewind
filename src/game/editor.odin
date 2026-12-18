@@ -206,6 +206,8 @@ editor_start_copy :: proc(kind:Editor_Template) {
 	case .Ferry: editor_status=ui_words("Ferry copy: E opens gate; ride and jump.","Mẫu phà: E mở cổng, đi phà rồi nhảy.")
 	case .Basin_Cable: editor_status=ui_words("Basin + Cable copy: E opens valve; E boards at cable start.","Mẫu Nước + Cáp: E mở van; E móc cáp ở đầu tuyến.")
 	case .Wind_Shutter: editor_status=ui_words("Wind + Shutter copy: use the open half of the cycle.","Mẫu Gió + Cửa Nhịp: qua cửa lúc cửa mở.")
+	case .Trace_Cable: editor_status=ui_words("Trace + Cable copy: play the recorded path, then ride through its gate.","Mẫu Dấu Vọng + Cáp: phát đoạn ghi, rồi đi cáp qua cổng.")
+	case .Trace_Valve: editor_status=ui_words("Trace + Valve copy: play the trace; the valve feeds the pool ahead.","Mẫu Dấu Vọng + Van: phát dấu vọng; van cấp nước cho bể phía trước.")
 	case .Blank: editor_status=ui_words("New starter. Ctrl+S to name it.","Bản mới. Ctrl+S để đặt tên.")
 	}
 }
@@ -326,10 +328,6 @@ editor_menu :: proc(g:^Game) -> bool {
 		return true
 	}
 	if ctrl && rl.IsKeyPressed(.M) {
-		if editor_trace_present(&editor_draft) && !editor_draft.mix {
-			editor_status=ui_words("A Trace room cannot enable mixed E.","Không thể bật E phối hợp trong phòng Dấu Vọng.")
-			return true
-		}
 		before:=editor_draft
 		editor_draft.mix=!editor_draft.mix
 		editor_commit(before)
@@ -339,9 +337,13 @@ editor_menu :: proc(g:^Game) -> bool {
 	}
 	if button==7 || rl.IsKeyPressed(.B) || rl.IsKeyPressed(.N) {
 		b:=button==7 || rl.IsKeyPressed(.B)
-		kind:=.Blank if !b else .Basin_Cable if ctrl else .Wind_Shutter if shift else Editor_Template.Ferry
+		kind:=Editor_Template.Blank
+		if ctrl && shift { kind=.Trace_Cable if b else .Trace_Valve }
+		else if b { kind=.Basin_Cable if ctrl else .Wind_Shutter if shift else .Ferry }
 		prompt:string
 		switch kind {
+		case .Trace_Cable: prompt=ui_words("Unsaved draft. Repeat Ctrl+Shift+B for Trace + Cable.","Chưa lưu. Lặp lại Ctrl+Shift+B để mở mẫu Dấu Vọng + Cáp.")
+		case .Trace_Valve: prompt=ui_words("Unsaved draft. Repeat Ctrl+Shift+N for Trace + Valve.","Chưa lưu. Lặp lại Ctrl+Shift+N để mở mẫu Dấu Vọng + Van.")
 		case .Blank: prompt=ui_words("Unsaved draft. Press N again to replace.","Chưa lưu. Nhấn N lần nữa để thay.")
 		case .Ferry: prompt=ui_words("Unsaved draft. Repeat B or Template to replace.","Chưa lưu. Lặp lại B hoặc Mẫu để thay.")
 		case .Basin_Cable: prompt=ui_words("Unsaved draft. Repeat Ctrl+B for Basin + Cable.","Chưa lưu. Lặp lại Ctrl+B để mở mẫu Nước + Cáp.")
@@ -631,7 +633,9 @@ editor_draw :: proc(g:^Game) {
 	else if editor_validation_pending { status,vi,color="Release to run the full layout check.","Thả chuột để chạy kiểm tra toàn bộ bố cục.",GOLD }
 	else if editor_validation.caution!="" { status,vi,color=editor_validation.caution,"Xem các điểm đang được đánh dấu trước khi thử.",GOLD }
 	if editor_validation.problem=="" && !editor_validation_pending {
-		if editor_validation.mixed_action_warning && editor_validation.mixed_restart_warning {
+		if editor_validation.mixed_trace_action_warning {
+			status,vi,color="Trace console shares E reach with another action. An eligible nearest target wins.","Nút phát Dấu Vọng chung vùng E với thiết bị khác. Mục hợp lệ gần nhất nhận E.",GOLD
+		} else if editor_validation.mixed_action_warning && editor_validation.mixed_restart_warning {
 			status,vi,color="E ranges overlap; restart can be flooded, pushed, or blocked in another phase.","Vùng E giao nhau; điểm hồi có thể ngập, bị đẩy hoặc kẹt ở nhịp khác.",GOLD
 		} else if editor_validation.mixed_action_warning {
 			status,vi,color="E ranges overlap. One eligible target wins; move the marked devices apart if needed.","Vùng E giao nhau. Chỉ một thiết bị sẽ nhận E; có thể tách các ô được đánh dấu.",GOLD
@@ -639,13 +643,15 @@ editor_draw :: proc(g:^Game) {
 			status,vi,color="Restart may flood, drift, or be blocked in another phase. Playtest each state.","Điểm hồi có thể ngập, bị đẩy hoặc kẹt ở nhịp khác. Hãy thử từng trạng thái.",GOLD
 		}
 	}
-	if !editor_validation_pending && editor_validation.trace_note!=.None {
+	if !editor_validation_pending && editor_validation.trace_note!=.None &&
+	   (editor_validation.problem!="" || !editor_validation.mixed_trace_action_warning) {
 		status,vi=editor_trace_message(editor_validation.trace_note)
 		color=GOLD if editor_validation.problem=="" else HOT
 	}
 	ui_copy_fit(status,vi,24,645,21,color,957)
 	rw_text(editor_status,24,679,17,LIGHT)
 	ui_copy_fit("Ctrl+B Basin+CABLE / Shift+B Wind+SHUTTER","Ctrl+B Nước+Cáp / Shift+B Gió+Cửa Nhịp",25,83,15,TEAL,523)
+	ui_copy_fit("Ctrl+Shift+B Trace+CABLE / N Trace+VALVE","Ctrl+Shift+B Dấu Vọng+Cáp / N Dấu Vọng+Van",550,83,14,ED_TRACE_ZONE_COLOR,445)
 	ui_copy("Ctrl+L Trace tools","Ctrl+L Cọ Dấu Vọng",1023,80,14,ED_TRACE_ZONE_COLOR)
 	if editor_draft.mix { ui_copy("Mixed E on / Ctrl+M","E phối hợp bật / Ctrl+M",1023,57,14,TEAL) }
 	else { ui_copy("Mixed E off / Ctrl+M","E phối hợp tắt / Ctrl+M",1023,57,14,LIGHT) }

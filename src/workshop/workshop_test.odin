@@ -116,3 +116,16 @@ trace_slots_are_bounded_and_canonical :: proc(t:^testing.T) {
 	r.trace_channels={}
 	testing.expect_value(t,Layout_Checksum(&r),before)
 }
+
+@(test)
+mixed_trace_wire_preserves_independent_version_sections :: proc(t:^testing.T) {
+	// A bounded partial channel is a valid wire/draft; Game decides playability.
+	base:=`{"version":9,"cells":[],"devices":[],"spawn":162,"exit":177,"checkpoint":170,"switch_cell":-1,"gate_cell":-1,"trace_channels":[167,168,96,165,166,173,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}`
+	mixed:=`{"version":9,"mix":true,"cells":[],"devices":[],"spawn":162,"exit":177,"checkpoint":170,"switch_cell":-1,"gate_cell":-1,"trace_channels":[167,168,96,165,166,173,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}`
+	bad:=`{"version":8,"mix":true,"cells":[],"devices":[],"spawn":162,"exit":177,"checkpoint":170,"switch_cell":-1,"gate_cell":-1,"trace_channels":[167,168,96,165,166,173,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}`
+	old:=`{"version":8,"mix":true,"cells":[],"devices":[],"spawn":162,"exit":177,"checkpoint":170,"switch_cell":-1,"gate_cell":-1}`
+	testing.expect(t,Validate_Wire(transmute([]u8)base))
+	testing.expect(t,Validate_Wire(transmute([]u8)mixed))
+	testing.expect(t,!Validate_Wire(transmute([]u8)bad))
+	testing.expect(t,Validate_Wire(transmute([]u8)old))
+}

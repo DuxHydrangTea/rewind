@@ -7,6 +7,7 @@ lien_khu_shortcut :: proc() -> bool {
 }
 
 pack_binding :: proc(s:^Pack_Session) -> bool {
+    if s.echo_links { return echo_links_shortcut() }
     return lien_khu_shortcut() if s.district else pack_shortcut()
 }
 

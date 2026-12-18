@@ -27,7 +27,7 @@ Draw_Trace_Channel :: proc(channel:int,p:rl.Vector2,r:f32,c:rl.Color,marked:bool
 
 // Draws only an open, split line silhouette. It deliberately has no flat
 // crown or horizontal footstroke that could be mistaken for collision.
-Draw_Trace_Pose :: proc(p:rl.Vector2,height,facing:f32,light,dark:rl.Color) {
+Draw_Trace_Pose :: proc(p:rl.Vector2,height,facing:f32,light,dark:rl.Color,isolated:bool=false) {
 	s:=height/48
 	x,y:=p.x,p.y
 	f:=f32(1) if facing>=0 else -1
@@ -41,12 +41,13 @@ Draw_Trace_Pose :: proc(p:rl.Vector2,height,facing:f32,light,dark:rl.Color) {
 		{{x+1*f*s,y+34*s},{x+8*f*s,y+42*s}},
 		{{x-3*f*s,y+33*s},{x-9*f*s,y+39*s}},
 	}
-	for pair in pose { rl.DrawLineEx(pair[0],pair[1],max(f32(2.8),s*5),dark) }
+	halo:=f32(7.6) if isolated else 5
+	for pair in pose { rl.DrawLineEx(pair[0],pair[1],max(f32(2.8),s*halo),dark) }
 	for pair in pose { rl.DrawLineEx(pair[0],pair[1],max(f32(1.5),s*2.25),light) }
 	// Floating dots form a dashed trail even when the pose itself is frozen.
 	for i in 0..<3 {
 		q:=rl.Vector2{x-f*f32(13+i*4)*s,y+f32(28-i*3)*s}
-		rl.DrawCircleV(q,max(f32(1.8),s*2.4),dark)
+		rl.DrawCircleV(q,max(f32(1.8),s*(3.2 if isolated else 2.4)),dark)
 		rl.DrawCircleV(q,max(f32(1),s*1.3),light)
 	}
 }

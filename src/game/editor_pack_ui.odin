@@ -4,7 +4,17 @@ import "core:fmt"
 import rl "vendor:raylib"
 
 Editor_Pack_Page :: enum {Compose, Browse, Export_Check, Import_Check, Preview, Export_Copy, Import_Copy}
-Editor_Pack_Item :: struct {source:Editor_Name,label:[64]u8,label_len:int}
+Editor_Pack_Item :: struct {source:Editor_Name,label:[64]u8,label_len:int, inventory:Editor_Pack_Inventory}
+Editor_Pack_Inventory :: struct {channels:[ED_TRACE_CAP]Editor_Pack_Channel,count:u8}
+Editor_Pack_Channel :: struct {id:u8,record_ticks,gate_ticks:u16}
+editor_pack_inventory :: proc(r:^Editor_Room) -> (out:Editor_Pack_Inventory) {
+	for c,id in r.trace_channels {
+		if c.gate==0 || c.zone.first==0 || c.button==0 || c.sensor==0 { continue }
+		out.channels[out.count]={u8(id+1),c.zone.record_ticks,c.gate_ticks}
+		out.count+=1
+	}
+	return
+}
 Editor_Pack_Modal :: struct {
 	page:Editor_Pack_Page,
 	list:Editor_List,
@@ -17,7 +27,7 @@ Editor_Pack_Modal :: struct {
 	board:Pack_Layout,
 	proofs:Editor_Pack_Proofs,
 	check:Editor_Pack_Check,
-	include_replay:bool,
+	include_replay,include_optical,preview_import:bool,
 	note:string,
 }
 editor_pack:Editor_Pack_Modal
@@ -28,6 +38,7 @@ ED_PACK_BROWSE :: Rect{288,532,190,39}
 ED_PACK_REPLAY :: Rect{489,532,284,39}
 ED_PACK_TITLE :: Rect{280,179,546,45}
 ED_PACK_LABEL :: Rect{647,473,346,37}
+ED_PACK_OPTICAL :: Rect{832,183,161,37}
 
 editor_pack_first :: proc() {
 	m:=&editor_pack
@@ -69,6 +80,17 @@ editor_pack_add :: proc(i:int) -> bool {
 	r:=&m.items[m.count]
 	r.source=m.list.names[i]
 	if !pack_name_set(&r.label,&r.label_len,name) { return false }
+	root:=rec_directory()
+	defer delete(root)
+	folder:=editor_catalog_path(root)
+	defer delete(folder)
+	board:Pack_Room
+	ignored:Editor_Proof
+	if ok,_:=editor_pack_source(folder,name,&board,&ignored); !ok {
+		m.note=ui_words("Room missing or invalid; not assigned.","Phòng không còn hoặc không hợp lệ, chưa được xếp.")
+		return false
+	}
+	r.inventory=editor_pack_inventory(&board.board)
 	m.chosen_at=m.count
 	m.count+=1
 	m.note="Room added. PgUp/PgDn moves it in the play order."
@@ -137,11 +159,19 @@ editor_pack_compose :: proc() {
 		r.name,r.name_len=s.label,s.label_len
 		ok,bad:=editor_pack_source(folder,editor_name_text(&s.source),r,&m.proofs[i])
 		if !ok {
-			m.note=ui_words("Trace rooms can be shared individually, not in Packs.","Phòng Dấu Vọng được chia sẻ riêng, không thêm vào Gói.") if editor_trace_present(&r.board) else
-				"A selected room is missing or invalid. Nothing was written."
+			m.note="A selected room is missing or invalid. Nothing was written."
 			return
 		}
+		if editor_trace_present(&r.board) && !r.board.mix {
+			m.note=ui_words("A Trace room must enable mixed E (Ctrl+M), then be saved again.","Phòng Dấu Vọng cần bật E phối hợp (Ctrl+M) rồi lưu lại.")
+			return
+		}
+		s.inventory=editor_pack_inventory(&r.board)
 		if bad { m.bad_inputs+=1 }
+	}
+	if pack_format(&m.board)==PACK_OPTICAL_VERSION && !m.include_optical {
+		m.note=ui_words("F5 explicitly enables a V2 Optical Pack. Nothing written.","Bấm F5 để cho phép Gói Dấu Vọng V2. Chưa ghi tệp.")
+		return
 	}
 	if !m.include_replay { m.proofs,m.bad_inputs={},0 }
 	if !editor_pack_check_begin(&m.check,&m.board,&m.proofs,false) {
@@ -159,8 +189,15 @@ editor_pack_inspect :: proc() {
 	defer delete(folder)
 	m.file=m.list.names[m.library_at]
 	m.board,m.proofs={},{}
-	if !editor_pack_read(folder,editor_name_text(&m.file),&m.board,&m.proofs) ||
-	   !editor_pack_check_begin(&m.check,&m.board,&m.proofs,true) {
+	if !editor_pack_read(folder,editor_name_text(&m.file),&m.board,&m.proofs) {
+		m.note="Pack rejected: invalid data, layout or receipt. No files changed."
+		return
+	}
+	if pack_format(&m.board)==PACK_OPTICAL_VERSION && !m.include_optical {
+		m.note=ui_words("Enable V2 with F5 before validating this Optical Pack.","Bấm F5 để cho phép V2 trước khi kiểm tra Gói Dấu Vọng.")
+		return
+	}
+	if !editor_pack_check_begin(&m.check,&m.board,&m.proofs,true) {
 		m.note="Pack rejected: invalid data, layout or receipt. No files changed."
 		return
 	}
@@ -173,7 +210,7 @@ editor_pack_save_choice :: proc(importing:bool) {
 	defer delete(root)
 	folder:=editor_pack_dir(root,!importing)
 	defer delete(folder)
-	if !editor_pack_save(folder,editor_name_text(&m.file),&m.board,&m.proofs) {
+	if (pack_format(&m.board)==PACK_OPTICAL_VERSION && !m.include_optical) || !editor_pack_save(folder,editor_name_text(&m.file),&m.board,&m.proofs) {
 		m.note="Invalid name, file already exists, or storage unavailable. Nothing replaced."
 		return
 	}
@@ -192,7 +229,12 @@ editor_pack_check_ui :: proc() {
 		return
 	}
 	m.note="Checked. Nothing has been written yet."
-	if importing { m.page=.Preview; return }
+	m.preview_import=importing
+	if importing || pack_format(&m.board)==PACK_OPTICAL_VERSION {
+		m.preview_at=0
+		m.page=.Preview
+		return
+	}
 	m.page=.Export_Copy
 	editor_name_set(&m.file,"Workshop pack")
 }
@@ -218,12 +260,23 @@ editor_pack_ui_input :: proc(point:Vec,tap:bool) {
 			if tap && editor_hover(point,{288,262+f32(i*ED_PACK_ROW),386,26}) { m.preview_at=i }
 		}
 		if enter {
-			old:=m.file
-			text:=editor_name_text(&old)
-			editor_name_set(&m.file,fmt.tprintf("%s copy",text[:min(len(text),ED_NAME_CAP-5)]))
-			m.page=.Import_Copy
+			if m.preview_import {
+				old:=m.file
+				text:=editor_name_text(&old)
+				editor_name_set(&m.file,fmt.tprintf("%s copy",text[:min(len(text),ED_NAME_CAP-5)]))
+				m.page=.Import_Copy
+			} else {
+				editor_name_set(&m.file,"Workshop pack")
+				m.page=.Export_Copy
+			}
 			m.note="Confirm a new local filename. Existing packs and your draft stay unchanged."
 		}
+		return
+	}
+	if rl.IsKeyPressed(.F5) || tap && editor_hover(point,ED_PACK_OPTICAL) {
+		m.include_optical=!m.include_optical
+		m.note=ui_words("V2 Optical Pack opted in. Replay is a separate choice.","Đã cho phép Gói Dấu Vọng V2. Replay là lựa chọn riêng.") if m.include_optical else
+			ui_words("Optical Pack V2 is off. Ordinary packets are unchanged.","Đã tắt Gói Dấu Vọng V2. Gói cũ không đổi.")
 		return
 	}
 	m.library_at=clamp(m.library_at+move,0,max(0,m.list.count-1))
@@ -264,6 +317,9 @@ editor_pack_ui_draw :: proc(point:Vec) {
 	editor_draw_button(ED_PACK_BACK,"CLOSE TAB",LIGHT,false,point)
 	switch m.page {
 	case .Compose,.Browse:
+		caption:=ui_words("[X] OPTICAL V2 / F5","[X] DẤU VỌNG V2 / F5") if m.include_optical else
+			ui_words("[ ] OPTICAL V2 / F5","[ ] DẤU VỌNG V2 / F5")
+		editor_draw_button(ED_PACK_OPTICAL,caption,GOLD,m.include_optical,point)
 		if m.page==.Compose {
 			editor_draw_button(ED_PACK_TITLE,"",TEAL,m.label_field==1,point)
 			ui_vi_draw(editor_notes_text(&m.label_input) if m.label_field==1 else string(m.name[:m.name_len]),300,192,1.28,LIGHT)
@@ -284,6 +340,9 @@ editor_pack_ui_draw :: proc(point:Vec) {
 				item:=&m.items[i]
 				text:=editor_notes_text(&m.label_input) if m.label_field==2 && m.chosen_at==i else string(item.label[:item.label_len])
 				ui_vi_draw(text,676,box.y+5,0.96,LIGHT)
+			}
+			if m.count>0 {
+				editor_pack_inventory_draw(&m.items[m.chosen_at].inventory,647,511,true)
 			}
 			editor_draw_button(ED_PACK_BROWSE,"BROWSE IMPORT F7",TEAL,false,point)
 			editor_draw_button(ED_PACK_REPLAY,"[X] INCLUDE REPLAY / F6" if m.include_replay else "[ ] INCLUDE REPLAY / F6",GOLD,m.include_replay,point)
@@ -306,7 +365,10 @@ editor_pack_ui_draw :: proc(point:Vec) {
 		editor_draw_goal_caps(r.meta.rules,690,270)
 		p:=&m.proofs[m.preview_at]
 		rw_text("No input replay" if p.len==0 else "Challenge replay verified" if p.goal_checksum!=0 else "Portal replay verified",690,374,16,TEAL)
-		editor_draw_button(ED_PACK_ACTION,"IMPORT AS NEW",TEAL,true,point)
+		inventory:=editor_pack_inventory(&r.board)
+		editor_pack_inventory_draw(&inventory,690,398,false)
+		if pack_format(&m.board)==PACK_OPTICAL_VERSION { ui_copy("Optical Pack / V2","Gói Dấu Vọng / V2",690,242,16,GOLD) }
+		editor_draw_button(ED_PACK_ACTION,"IMPORT AS NEW" if m.preview_import else "PREPARE NEW FILE",TEAL,true,point)
 	case .Export_Copy,.Import_Copy:
 		rw_text("Pick a new safe filename",300,253,21,LIGHT)
 		rw_text(fmt.tprintf("%d verified replay(s), %d omitted",m.check.verified,m.check.omitted+(m.bad_inputs if m.page==.Export_Copy else 0)),300,355,15,TEAL)
@@ -315,4 +377,20 @@ editor_pack_ui_draw :: proc(point:Vec) {
 		editor_draw_button(ED_PACK_ACTION,"SAVE NEW COPY",TEAL,true,point)
 	}
 	rw_text(m.note,288,592,14,GOLD)
+}
+
+editor_pack_inventory_draw :: proc(inv:^Editor_Pack_Inventory,x,y:i32,compact:bool) {
+	if inv.count==0 { return }
+	if compact {
+		ui_copy("Trace gates","Cổng Dấu Vọng",x,y,12,GOLD)
+		for c,i in inv.channels[:inv.count] {
+			badge:=fmt.tprintf("%d:%d",c.id,c.gate_ticks) if c.gate_ticks!=0 else fmt.tprintf("%d:%s",c.id,ui_words("L","C"))
+			rw_text(badge,x+89+i32(i)*53,y,12,LIGHT)
+		}
+		return
+	}
+	for c,i in inv.channels[:inv.count] {
+		gate:=fmt.tprintf("%d %s",c.gate_ticks,ui_words("tick gate","tick mở")) if c.gate_ticks>0 else ui_words("latched gate","cổng chốt")
+		rw_text(fmt.tprintf("%s %d · %s %d · %s",ui_words("Ch","Kênh"),c.id,ui_words("Record","Ghi"),c.record_ticks,gate),x,y+i32(23*i),14,LIGHT)
+	}
 }

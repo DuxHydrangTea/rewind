@@ -34,6 +34,7 @@ RT_View :: struct {
 	// 0 inherits the inline graphics setting. Explicit choices are local to
 	// this viewer, never a saved preference or part of replay state.
 	world_scale:u8,
+	mixed_page:int,
 	seek:^RT_Seek,
 }
 
@@ -216,6 +217,13 @@ rt_seek_batch :: proc(t:^RT_Tape,v:^RT_View,work:^RT_Seek,budget:int) -> RT_Work
 	}
 	if work.frame<work.target { return .Pending }
 	v.g,v.frame,v.accum,v.paused=work.g,work.frame,0,work.paused
+	v.mixed_page=0
+	if rt_optical_view(&v.g) && v.frame<t.n {
+		// Snapshot Games borrow the disposable Pack session. A past
+		// frame must not retain a previously reconstructed clear.
+		s:=v.g.pack
+		s.portal,s.last,s.cleared[s.index]=false,{},false
+	}
 	work.pending=false
 	return .Good
 }
@@ -257,7 +265,7 @@ rt_event_target :: proc(index:^RT_Index,frame:int,dir:int) -> int {
 
 rt_fixed_frame :: proc(t:^RT_Tape,v:^RT_View) {
 	if v.g.mode==.Rewinding { step(&v.g,{}); return }
-	if v.g.mode==.Play && v.frame<t.n { rt_apply(t,&v.g,v.frame); v.frame+=1 }
+	if v.g.mode==.Play && v.frame<t.n { rt_apply(t,&v.g,v.frame); v.frame+=1; v.mixed_page=0 }
 }
 
 rt_validate_confirm :: proc(t:^RT_Tape) -> bool {
@@ -270,7 +278,10 @@ rt_validate_confirm :: proc(t:^RT_Tape) -> bool {
 }
 
 rt_display_room_vi :: proc(t:^RT_Tape) -> string {
-	if t.pack!=nil { return "Phát lại gói màn đã kiểm chứng" }
+	if t.pack!=nil {
+		if pk_optical_room(t.pack.layout,t.pack.index) { return "Phát lại đúng gói màn quang" }
+		return "Phát lại gói màn đã kiểm chứng"
+	}
 	if t.challenge.id>0 { return rch_heading(&t.challenge) }
 	if t.trace_id>0 { return rt_trace_name(int(t.trace_id)) }
 	if t.cable_id>0 { a:=CABLE_NAMES_VI; return a[clamp(int(t.cable_id),1,len(a))-1] }
@@ -300,7 +311,7 @@ rt_confirm_card :: proc(t:^RT_Tape, hint:string) {
 	rooms:=ROOMS
 	heading:=rt_trace_name(int(t.trace_id)) if t.trace_id>0 else rt_cable_name(int(t.cable_id)) if t.cable_id>0 else rt_rhythm_name(int(t.rhythm_id)) if t.rhythm_id>0 else rt_tide_name(int(t.water_id)) if t.water_id>0 else rt_scope_name(int(t.wind_id)) if t.wind_id>0 else rooms[t.stage]
 	if t.challenge.id>0 { heading=rch_heading(&t.challenge) }
-	if t.pack!=nil { heading="EXACT PACK REPLAY" }
+	if t.pack!=nil { heading="EXACT OPTICAL PACK REPLAY" if pk_optical_room(t.pack.layout,t.pack.index) else "EXACT PACK REPLAY" }
 	ui_face_center(heading,rt_display_room_vi(t),W/2,247,2.8,TEAL)
 	buf:[120]u8
 	difficulty:=[3]string{"STANDARD","ASSIST","HARD"}
@@ -364,8 +375,24 @@ rt_mixed_color :: proc(f:PK_Mixed_Family) -> rl.Color {
 	case .Rhythm: return rl.Color{217,155,250,255}
 	case .Cable: return TEAL
 	case .Arbitration: return LIGHT
+	case .Optical: return rl.Color{247,180,112,255}
 	}
 	return LIGHT
+}
+
+RT_MIXED_ROWS :: 5
+rt_optical_view :: proc(g:^Game) -> bool {
+	return g.pack!=nil && g.mixed.enabled && g.trace.layout.zone_count>0
+}
+rt_mixed_pages :: proc(index:^RT_Index,frame:int) -> int {
+	n:=0
+	for m in index.marks {
+		if m.frame>frame { break }
+		if m.frame==frame {
+			if _,ok:=m.event.(PK_Mixed_Event); ok { n+=1 }
+		}
+	}
+	return max(1,(n+RT_MIXED_ROWS-1)/RT_MIXED_ROWS)
 }
 
 rt_view_scale :: proc(v:^RT_View) -> u8 {
@@ -409,6 +436,7 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 	ui_label(state,state_vi,36,60,1.5,GOLD)
 	scale_label:=fmt.bprintf(buf[:],ui_words("F7 / World %d%%","F7 / Cảnh %d%%"),world_scale_actual())
 	ui_label(scale_label,scale_label,1002,60,1.5,GOLD)
+	optical:=rt_optical_view(g)
 	if len(index.marks)>0 {
 		help,vi:="Red / Death      Teal / Checkpoint","Đỏ / Mất mạng     Xanh / Mốc lưu"
 		if g.wind_id>0 { help,vi="Red death / Teal beacon / Gold collapse / White carry","Đỏ mất mạng / Xanh mốc lưu / Vàng bục sụp / Trắng chở bóng" }
@@ -417,6 +445,7 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 		if g.cable_id>0 { help,vi="Teal grip / Gold branch / White release","Xanh bám cáp / Vàng rẽ nhánh / Trắng buông" }
 		if g.trace_id>0 { help,vi="Teal create / Violet playback / Gold sensor","Xanh tạo dấu / Tím phát / Vàng cảm biến" }
 		if g.pack!=nil && g.mixed.enabled { help,vi="Wind / Water / Rhythm / Cable / Selection","Gió / Nước / Nhịp / Cáp / Lựa chọn" }
+		if optical { help,vi="Wind / Water / Rhythm / Cable / Selection / Optical","Gió / Nước / Nhịp / Cáp / Lựa chọn / Quang" }
 		ui_face_center(help,vi,W/2,64,1.49,LIGHT)
 	}
 	track:=f32(W-48)
@@ -427,7 +456,18 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 		x:=24+int(track*f32(m.frame)/f32(max(t.n,1)))
 		if e,mixed:=m.event.(PK_Mixed_Event); mixed {
 			y:=f32(68+4*(int(e.family)-1))
-			block(f32(x)-1,y,3,3,rt_mixed_color(e.family))
+			dx:=f32(0)
+			color:=rt_mixed_color(e.family)
+			if optical {
+				y=f32(69+3*(int(e.family)-1))
+				if e.family==.Optical {
+					q:=pk_opt_event(e)
+					if q.kind==.Activate { dx=-2 }
+					else if q.kind==.Gate_Open || q.kind==.Gate_Close { dx=2 }
+					color=rd_color(q)
+				}
+			}
+			block(f32(x)-1+dx,y,3,3,color)
 		} else if d,wind:=m.event.(Device_Event); wind {
 			if x==last_device { continue }
 			last_device=x
@@ -458,8 +498,10 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 	}
 	mixed_trace:=g.pack!=nil && g.mixed.enabled
 	if g.wind_id>0 || g.water_id>0 || g.rhythm_id>0 || g.cable_id>0 || g.trace_id>0 || mixed_trace {
-		shown:=0
-		cap_rows:=5 if mixed_trace || g.trace_id>0 else 2
+		shown,passed:=0,0
+		page:=0
+		if optical { page=clamp(v.mixed_page,0,rt_mixed_pages(index,v.frame)-1) }
+		cap_rows:=RT_MIXED_ROWS if mixed_trace || g.trace_id>0 else 2
 		for m in index.marks {
 			if m.frame!=v.frame { continue }
 			if shown==cap_rows { break }
@@ -468,6 +510,7 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 			if e,mixed:=m.event.(PK_Mixed_Event); mixed {
 				caption=pk_mixed_caption(e,buf[:])
 				color=rt_mixed_color(e.family)
+				if e.family==.Optical { color=rd_color(pk_opt_event(e)) }
 			} else if d,wind:=m.event.(Device_Event); wind {
 				caption=rt_device_caption(d,buf[:])
 				if d.kind==.Collapse { color=GOLD }
@@ -485,6 +528,8 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 				color=rl_color(e)
 			}
 			if caption!="" {
+				passed+=1
+				if passed<=page*RT_MIXED_ROWS { continue }
 				y:=f32(131+shown*28)
 				block(340,y-5,600,23,alpha(INK,230))
 				if mixed_trace || g.trace_id>0 { ui_face_center(caption,caption,W/2,y,1.55,color) }
@@ -493,6 +538,16 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 			}
 		}
 	}
+	if optical {
+		pages:=rt_mixed_pages(index,v.frame)
+		if pages>1 {
+			page:=clamp(v.mixed_page,0,pages-1)
+			note:=fmt.bprintf(buf[:],ui_words("Ordered events / Up Down / Page %d of %d","Thứ tự mốc / Lên xuống / Trang %d trên %d"),page+1,pages)
+			block(340,272,600,23,alpha(INK,230))
+			ui_face_center(note,note,W/2,276,1.48,LIGHT)
+		}
+	}
+
 	block(0,H-65,W,65,alpha(INK,230))
 	if v.frame==t.n {
 		finish,vi:="Finish verified       Enter / Watch again","Đã kiểm chứng đích       Enter / Xem lại"
@@ -548,6 +603,16 @@ rt_controls :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View,dt:f32) {
 	if keys.confirm && v.frame==t.n { rt_request_seek(t,v,index,0,false) }
 	if rl.IsKeyPressed(.P) { v.paused=!v.paused; v.accum=0 }
 	if rl.IsKeyPressed(.S) { v.slow=!v.slow; v.accum=0 }
+	if rt_optical_view(&v.g) {
+		pages:=rt_mixed_pages(index,v.frame)
+		move:=int(rl.IsKeyPressed(.DOWN))-int(rl.IsKeyPressed(.UP))
+		if pages>1 && move!=0 {
+			v.mixed_page=clamp(v.mixed_page+move,0,pages-1)
+			v.paused=true
+			return
+		}
+	}
+
 	dir:=int(rl.IsKeyPressed(.RIGHT))-int(rl.IsKeyPressed(.LEFT))
 	if dir!=0 {
 		frame:=rt_event_target(index,v.frame,dir)

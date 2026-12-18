@@ -163,7 +163,7 @@ trace_zone_draw :: proc(a:Trace_Link) {
 draw_trace_marks :: proc(g:^Game) {
 	l:=&g.trace.layout
 	v:=render_view_at(ui_room_scroll(g))
-	if trace_room_visible(g) {
+	if trace_room_visible(g) || echo_links_active(g) {
 		for t,i in g.level.tiles[:g.level.count] {
 			r:=t.box
 			x0,x1:=r.x+2,r.x+r.width-t.spikes-2
@@ -180,7 +180,7 @@ draw_trace_marks :: proc(g:^Game) {
 		if !active { continue }
 		b:=trace_box(p)
 		if !render_rect_seen(v,{b.x-12,b.y-8,b.width+24,b.height+8}) { continue }
-		ui.Draw_Trace_Pose({b.x+b.width/2,b.y},b.height,f32(p.face),trace_art_ink(),INK)
+		ui.Draw_Trace_Pose({b.x+b.width/2,b.y},b.height,f32(p.face),trace_art_ink(),INK,isolated=echo_links_cable_crossing(g,b))
 	}
 }
 
@@ -192,7 +192,7 @@ draw_trace_devices :: proc(g:^Game,low_detail:bool=false) {
 }
 
 draw_trace_hud :: proc(g:^Game) {
-	if g.mode!=.Play || g.trace.layout.button_count==0 { return }
+	if g.mode!=.Play || g.trace.layout.button_count==0 || g.mixed.enabled { return }
 	i:=trace_button_near(g,g.hero.body,ready_only=true)
 	if i<0 || i>=g.trace.layout.button_count { return }
 	c:=trace_art_ink()

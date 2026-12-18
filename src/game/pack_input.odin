@@ -8,14 +8,16 @@ pack_shortcut :: proc() -> bool {
 	return rl.IsKeyPressed(.F4) && (rl.IsKeyDown(.LEFT_CONTROL) || rl.IsKeyDown(.RIGHT_CONTROL))
 }
 
-pack_command :: proc(args:[]string,fixture:bool,district:=false) {
+pack_command :: proc(args:[]string,fixture:bool,district:=false,optical:=false,overlap:=false) {
 	if len(args)!=3 {
-		fmt.eprintln("Usage: ghost_ledger --fixture-pack FILE, --fixture-lien-khu FILE, or --verify-pack FILE")
+		fmt.eprintln("Usage: ghost_ledger --fixture-pack FILE, --fixture-lien-khu FILE, --fixture-echo-links FILE, or --verify-pack FILE")
 		os.exit(2)
 	}
 	layout:Pack_Layout
 	if fixture {
-		if district { lien_khu_pack(&layout) }
+		if overlap { echo_overlap_layout(&layout) }
+		else if optical { echo_links_pack(&layout) }
+		else if district { lien_khu_pack(&layout) }
 		else { sample_pack(&layout) }
 		data,ok:=pack_encode(&layout,context.allocator)
 		if !ok { os.exit(2) }
@@ -31,14 +33,16 @@ pack_command :: proc(args:[]string,fixture:bool,district:=false) {
 	fmt.printf("PACK VERIFIED / %d rooms / %s\n",layout.count,pack_title(&layout))
 }
 
-pack_hub :: proc(g:^Game,s,district_session:^Pack_Session,selection:^int) -> bool {
+pack_hub :: proc(g:^Game,s,district_session,optical_session:^Pack_Session,selection:^int) -> bool {
 	if g.mode!=.Menu { return false }
-	district:=lien_khu_shortcut() || lien_khu_hub_click()
-	if !district && !(pack_shortcut() || pack_hub_click()) { return false }
-	roomset:=district_session if district else s
+	optical:=echo_links_shortcut() || echo_links_hub_click()
+	district:=!optical && (lien_khu_shortcut() || lien_khu_hub_click())
+	if !optical && !district && !(pack_shortcut() || pack_hub_click()) { return false }
+	roomset:=optical_session if optical else district_session if district else s
 	if !roomset.bundled || roomset.layout.count==0 {
 		layout:Pack_Layout
-		if district { lien_khu_pack(&layout) }
+		if optical { echo_links_pack(&layout) }
+		else if district { lien_khu_pack(&layout) }
 		else { sample_pack(&layout) }
 		if !pack_session_open(roomset,&layout,true,true) { return false }
 	}

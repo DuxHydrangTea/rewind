@@ -117,7 +117,7 @@ Validate_Wire :: proc(bytes:[]byte) -> bool {
 	}
 	if obj["version"].(json.Integer)>=4 && "devices" not_in obj { return false }
 	ver:=obj["version"].(json.Integer)
-	if "mix" in obj && ver!=CABLE_VERSION { return false }
+	if "mix" in obj && ver!=CABLE_VERSION && ver!=ROOM_VERSION { return false }
 	if ("trace_channels" in obj)!=(ver==ROOM_VERSION) { return false }
 	has_basins:="water_basins" in obj
 	has_valves:="water_valves" in obj

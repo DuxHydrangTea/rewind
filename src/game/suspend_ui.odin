@@ -90,7 +90,7 @@ suspend_ui_input :: proc(g:^Game,buttons:UI_Buttons,v:Suspend_UI_View) -> Suspen
 		if !suspend_campaign(g) { return .None }
 		if (rl.IsKeyPressed(.F8) && !cable_shortcut()) || (clicked && rl.CheckCollisionPointRec(p,SUSPEND_AUTO_BOX)) { return .Toggle_Auto }
 		pad_save:=buttons.practice && ui_device_pad && ui_active_pad()>=0
-		if suspend_save_requested(v.eligible,rl.IsKeyPressed(.F10) && !trace_shortcut(),clicked && rl.CheckCollisionPointRec(p,SUSPEND_SAVE_BOX),pad_save) { return .Save_Exit }
+		if suspend_save_requested(v.eligible,rl.IsKeyPressed(.F10) && !trace_or_echo_links_shortcut(),clicked && rl.CheckCollisionPointRec(p,SUSPEND_SAVE_BOX),pad_save) { return .Save_Exit }
 		return .None
 	}
 	status:=suspend_ui_kind(v)
@@ -100,7 +100,7 @@ suspend_ui_input :: proc(g:^Game,buttons:UI_Buttons,v:Suspend_UI_View) -> Suspen
 		else if rl.CheckCollisionPointRec(p,SUSPEND_FRESH_BOX) { click=1 }
 	}
 	discard_click:=status==.Ready && clicked && rl.CheckCollisionPointRec(p,SUSPEND_DISCARD_LINK)
-	open:=(rl.IsKeyPressed(.F10) && !trace_shortcut()) || buttons.pause || (clicked && !discard_click && rl.CheckCollisionPointRec(p,SUSPEND_HUB_BOX))
+	open:=(rl.IsKeyPressed(.F10) && !trace_or_echo_links_shortcut()) || buttons.pause || (clicked && !discard_click && rl.CheckCollisionPointRec(p,SUSPEND_HUB_BOX))
 	delta:=int(buttons.right || buttons.down)-int(buttons.left || buttons.up)
 	discard:=(rl.IsKeyPressed(.F9) && !lien_khu_shortcut()) || discard_click
 	return suspend_ui_step(&suspend_ui_control,status,open,buttons.confirm,buttons.back,delta,click,v.confirm_fresh,discard,g.difficulty)

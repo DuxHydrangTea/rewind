@@ -52,6 +52,7 @@ pk_terminal_hash :: proc(g:^Game,seed:u64) -> u64 {
 	if g.water.layout.basin_count>0 { h=rt_tide_finish_hash(g,h) }
 	if g.rhythm.layout.group_count>0 { h=rt_rhythm_finish_hash(g,h) }
 	if g.devices.layout.crumble_count>0 || g.devices.layout.belt_count>0 { h=rt_wind_finish_hash(g,h) }
+	if pk_optical_room(&s.layout,s.index) { h=pk_optical_terminal(g,h) }
 	return pk_mixed_commit(g,h) if room.board.mix else h
 }
 
@@ -127,6 +128,7 @@ pk_start_replay :: proc(t:^RT_Tape,g:^Game) {
 	s^={}
 	s.layout=p.layout^
 	s.district=lien_khu_recognize(p.layout)
+	s.echo_links=echo_links_recognize(p.layout)
 	// Only to select the encoded room inside a private playback context.
 	for i in 0..<p.index { s.cleared[i]=true }
 	g^=Game{difficulty=Difficulty(t.mode)}
@@ -149,7 +151,7 @@ pk_write_replay :: proc(t:^RT_Tape,path:string) -> bool {
 
 pack_replay_entry :: proc(args:[]string,visual:bool) {
 	if len(args)!=4 {
-		fmt.eprintln("Usage: ghost_ledger --pack-replay TAPE PACK (or --verify-pack-replay TAPE PACK; --sample or --lien-khu for bundled packs)")
+		fmt.eprintln("Usage: ghost_ledger --pack-replay TAPE PACK (or --verify-pack-replay TAPE PACK; --sample --lien-khu or --echo-links for bundled packs)")
 		os.exit(2)
 	}
 	// Native simulation may consult camera-only preferences. This explicit
@@ -160,6 +162,7 @@ pack_replay_entry :: proc(args:[]string,visual:bool) {
 	defer free(layout)
 	if args[3]=="--sample" { sample_pack(layout) }
 	else if args[3]=="--lien-khu" { lien_khu_pack(layout) }
+	else if args[3]=="--echo-links" { echo_links_pack(layout) }
 	else if !pack_read_file(args[3],layout) { fmt.eprintln("Pack replay rejected: invalid pack file"); os.exit(2) }
 	p:=PK_Tape_Context{layout=layout}
 	defer pk_context_close(&p)
