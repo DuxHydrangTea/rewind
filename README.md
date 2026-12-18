@@ -467,3 +467,35 @@ Workshop làm mới cache mà không làm mất phòng đã lưu.
 Benchmark cố định chạy cùng máy/cảnh, mỗi lần 240 khung sau giai đoạn làm
 ấm, có đồng bộ OpenGL. Xem `PERFORMANCE-LAN5.md` cho số đo và giới hạn;
 không suy từ benchmark này rằng mục tiêu 60 FPS luôn đạt.
+
+## Lần 10: Tạm lưu chiến dịch và bản nháp Workshop
+
+- **P → F10** trong chiến dịch để tạm lưu và về hub; hoặc bấm **Lưu và
+  thoát**. Có thể lưu cả lúc đang ở giữa cú nhảy nếu đã tạm dừng. Không lưu
+  khi đang tua, ở kết quả, hoặc từ Luyện tập/Thử thách/Workshop.
+- **F10** ở hub hoặc bấm **Tiếp tục** mở bản lưu theo độ khó hiện tại.
+  **M** đổi độ khó. Mỗi độ khó giữ bản lưu tay mới nhất và một bản tay
+  trước đó; game dùng bản trước nếu bản mới không xác minh được. Không
+  lấy việc có bản lưu thay cho mở khóa hợp lệ trong hồ sơ.
+- **F8** trong Pause bật tự lưu tại cột mốc an toàn *mới kích hoạt*. Mặc
+  định tắt ở mỗi lần mở game. Bản tự lưu riêng là dự phòng; không thay
+  hai bản lưu tay hay được ghi thêm khi quay lại cột đã bật.
+- Nếu không xác minh được, game giữ tệp nguyên trạng. Có thể quay lại
+  hoặc xác nhận chơi lượt mới mà không hủy bản lưu. **F9** trên thẻ có
+  lượt lưu hợp lệ mở xác nhận xóa các bản lưu của đúng độ khó đó; mặc
+  định là hủy. Kỷ lục và các độ khó khác không bị xóa.
+- Trong **F2 Workshop**, **Ctrl+F7** ghi bản nháp, **Ctrl+F8** xem trước
+  và mở lại. Bản nháp độc lập với phòng đã lưu, không kèm giấy chứng
+  minh; kiểm tra lại đường đi trước khi xuất bản hoặc chia sẻ.
+
+Tạm lưu cục bộ nằm trong `campaign-suspend/<độ-khó>` của hồ sơ, giữ đầu
+vào hữu hạn của phòng hiện tại cùng dấu xác minh đúng bản game/bố cục.
+Khi tiếp tục, game chạy lại đầu vào ở 120 Hz để tái tạo vị trí, vận tốc,
+pha thiết bị, mốc an toàn, mạng, bóng và lịch sử tua; không nạp ảnh bộ
+nhớ hay tự cấp kỷ lục. Hiệu ứng và bộ đệm nhập phím lúc tạm dừng không
+thuộc bản lưu. Bản tạm lưu khác phiên bản có thể không dùng được; hãy
+giữ bản chạy tương ứng nếu cần tiếp tục lâu dài. Replay cũ vẫn được
+kiểm theo định dạng riêng.
+
+`dist/rewind-lan-10` và `dist/rewind-lan-10-linux-x86_64.tar.gz` là bản
+Linux x86-64; xem [CHANGELOG.md](CHANGELOG.md) cho toàn bộ 30 mục.

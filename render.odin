@@ -43,8 +43,8 @@ faint_shadow :: proc(x,y,width:f32) {
 	}
 }
 
-actor :: proc(p:Player,clock:f32,moving:bool=true,rewinding:bool=false,turn:f32=0) {
-	draw_hero_avatar(p,clock,moving,rewinding,turn)
+actor :: proc(p:Player,clock:f32,moving:bool=true,rewinding:bool=false,turn:f32=0,at_beacon:bool=false) {
+	draw_hero_avatar(p,clock,moving,rewinding,turn,at_beacon)
 }
 
 spike_belt :: proc(x,y,w:f32) {
@@ -163,6 +163,7 @@ world :: proc(g:^Game,t:^Training=nil) {
 	if g.rhythm_id>0 { draw_rhythm_backdrop(g) }
 	if g.pack!=nil && g.mode!=.Pack_Menu { draw_pack_room_backdrop(g) }
 	has_crumble:=g.devices.layout.crumble_count>0
+	rest_index:=beacon_rest_index(g)
 	for t,i in g.level.tiles[:g.level.count] {
 		if has_crumble && !device_tile_live(g,i) { continue }
 		if custom_physics(g) && t.box.height==0 && t.spikes>0 {
@@ -187,7 +188,10 @@ world :: proc(g:^Game,t:^Training=nil) {
 		if render_tile_seen(vw,t) { cliff(t) }
 		if t.flag {
 			x:=beacon(t)
-			if render_x_seen(vw,x-30,x+30) { flag(t,i<=g.level.checkpoint,g.time) }
+			if i==rest_index {
+				side:=f32(1) if x+42<=t.box.x+t.box.width else (-1 if x-42>=t.box.x else 0)
+				if render_x_seen(vw,x-42,x+42) { draw_rest_beacon(x,t.box.y,true,side) }
+			} else if render_x_seen(vw,x-30,x+30) { flag(t,i<=g.level.checkpoint,g.time) }
 		}
 	}
 	if g.water.layout.basin_count>0 { draw_water_volumes(g) }
@@ -234,7 +238,7 @@ world :: proc(g:^Game,t:^Training=nil) {
 		}
 	} else if g.mode!=.Over {
 		moving:=g.history_count>0 && abs(g.hero.stride-history_ago(g,0).stride)>0.001
-		actor(g.hero,g.time,moving,turn=hero_turn_live(g))
+		actor(g.hero,g.time,moving,turn=hero_turn_live(g),at_beacon=hero_at_rest_beacon(g,rest_index))
 	}
 }
 

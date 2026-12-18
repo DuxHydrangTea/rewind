@@ -177,5 +177,8 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 	ui_settings_draw(g)
 	ui_restart_draw(g)
 	if c!=nil && perf_collecting() { perf_draw_overlay(g) }
+	if c!=nil && !demo && suspend_session.storage && !profile_help_open && !ui_settings_open && !ui_restart_modal.open && !journey_view.open && !editor_open {
+		draw_suspend_ui(g,suspend_session.view)
+	}
 	profile_help_draw()
 }

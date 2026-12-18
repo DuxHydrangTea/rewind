@@ -1,3 +1,41 @@
+# Rewind – Lần 10: Tạm lưu chiến dịch
+
+Lưu và quay lại đúng trạng thái của lượt đang chơi, không ghi vào kỷ lục,
+không tự mở khóa và không ảnh hưởng các chương tùy chọn.
+
+| Mục | Thay đổi |
+|---:|---|
+| 1 | Thao tác Lưu và thoát chỉ ở Pause chiến dịch đang chơi, kể cả khi đang giữa cú nhảy. |
+| 2 | Tệp hữu hạn chứa chuỗi input của phòng, kiểm đúng bản chạy, mã mô phỏng và bố cục. |
+| 3 | Tái tạo đúng tư thế, vận tốc, vị trí phà và pha đồng hồ phòng. |
+| 4 | Tái tạo bóng đặc, số thứ tự và vòng lịch sử tua đủ năm giây khi đã chơi đủ lâu. |
+| 5 | Khôi phục số mạng, cột mốc đang dùng và độ khó; vẫn kiểm mở khóa của hồ sơ. |
+| 6 | Từ chối sai phiên bản/bố cục/hỏng mà không sửa dữ liệu; chơi mới tách riêng và phải xác nhận trong hộp thoại. |
+| 7 | Không ghi tạm lưu từ tập/biên tập/thử thách, khi đang chết hoặc đã về đích; mở tệp không tự cấp kỷ lục. |
+| 8 | Tự lưu tại cột an toàn vừa kích hoạt, mặc định tắt; bản riêng dự phòng, không lặp khi đứng lại. |
+| 9 | Standard, Assist và Hard có khe dữ liệu riêng; không ảnh hưởng PB hoặc replay. |
+| 10 | Mỗi độ khó giữ mới nhất và lần lưu tay trước, chỉ lùi sang bản đã xác minh được. |
+| 11 | F9 xác nhận xóa đúng độ khó, mặc định Hủy; không xóa kỷ lục hoặc độ khó khác. |
+| 12 | Giữ input đã chơi và điểm phân đoạn của lượt, không nhân đôi ghi chú lịch sử. |
+| 13 | Replays sau khi tiếp tục kiểm lại được từ đầu; chỉ qua cổng thật mới có kết quả. |
+| 14 | Nhịp thở/mép áo tinh tế khi đứng yên tại mốc an toàn, cố định chân và hitbox. |
+| 15 | Vòm đá và dấu mốc sáng riêng ở nơi có thể nghỉ; không tạo bề mặt va chạm. |
+| 16 | Thẻ Tiếp tục hiện đúng màn, độ khó, số mạng, hỗ trợ giảm cỡ cửa sổ và điều khiển bàn phím/chuột. |
+| 17 | Hộp thoại phân biệt lỗi/khác bản và chơi mới, mặc định giữ tệp; mất focus không xác nhận. |
+| 18 | Ctrl+F7 lưu bản nháp Workshop vào phạm vi riêng. |
+| 19 | Có thể đóng rồi mở lại bản nháp mà không đổi phòng đã lưu. |
+| 20 | Ctrl+F8 xem tên, thông tin và phạm vi trước khi mở. |
+| 21 | Hủy ở bước xem trước không thay bàn biên tập hay tệp. |
+| 22 | Bản nháp không mang chứng minh từ phòng cũ; đường đi phải được kiểm lại. |
+| 23 | Lưu/mở nháp không sửa chứng minh của phòng đã lưu hay hồ sơ khác. |
+| 24 | Thử lưu thật sau hai lần chết và mở lại ở tiến trình mới với cùng người/bóng/mạng. |
+| 25 | Sau mở lại, lần chết cuối vẫn tua đường đã đi rồi mới Game Over. |
+| 26 | Đường phà phân nhánh sau tiếp tục tái hiện đúng kết quả và replay của lượt liền mạch. |
+| 27 | Tệp giả sai bố cục, hỏng và cắt ngắn bị từ chối không sửa nguồn; kiểm lại replay cũ. |
+| 28 | Dừng tiến trình sau khi ghi/fsync tệp tạm nhưng trước khi đổi tên, giữ nguyên hai bản trước; lưu lại vẫn được. |
+| 29 | Kiểm lại 15 tổ hợp chiến dịch và replay cũ, gồm cả bảy phòng Đài Nhịp lần 9. |
+| 30 | Giải nén chạy riêng với hồ sơ thử, thao tác Lưu và thoát → mở mới → Tiếp tục → chơi tiếp. |
+
 # Rewind – Lần 9: Đài Nhịp
 
 Bảy phòng tùy chọn từ hub bằng **Ctrl+F7**. Giữ nguyên nhịp 120 Hz, năm

@@ -9,6 +9,7 @@ main :: proc() {
 	if len(os.args)>1 { arg=os.args[1] }
 	if arg=="--version" { fmt.print("Rewind ",string(#load("VERSION"))); return }
 	if arg=="--verify" { verify(); return }
+	if arg=="--verify-suspend" || arg=="--fixture-suspend" || arg=="--verify-suspend-auto" || arg=="--fixture-suspend-interrupt" { suspend_cli(os.args); return }
 	if arg=="--fixture-pack" || arg=="--verify-pack" { pack_command(os.args,arg=="--fixture-pack"); return }
 	if arg=="--pack-replay" || arg=="--verify-pack-replay" { pack_replay_entry(os.args,arg=="--pack-replay"); return }
 	initial_pack:Pack_Layout
@@ -325,6 +326,7 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 	}
 	pending,pending_action:=false,false
 	frame_clock:Frame_Recovery
+	suspend_flow_start()
 	for !rl.WindowShouldClose() {
 		started_frame:=rl.GetTime() if perf_collecting() else -1
 		frame_dt:=rl.GetFrameTime()
@@ -340,6 +342,7 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 			pending,pending_action,accum=false,false,0
 		}
 		if blocked {
+			if suspend_ui_modal_open() { suspend_ui_focus_lost() }
 			pending,pending_action,accum=false,false,0
 			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
 			continue
@@ -351,22 +354,29 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
 			continue
 		}
-		if !profile_help_open && perf_control(&g) {
+		if !profile_help_open && !suspend_ui_modal_open() && perf_control(&g) {
 			pending,pending_action,accum=false,false,0
 			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
 			continue
 		}
 		editor_ok:=g.pack==nil && ((g.challenge.id==0 && g.mode!=.Challenge_Menu) || g.challenge.id==CHALLENGE_WORKSHOP)
 		if g.challenge.id==CHALLENGE_WORKSHOP && !profile_help_open && !editor_open && !ui_settings_open &&
-		   !ui_restart_modal.open && (g.mode==.Play || g.mode==.Pause) &&
+		   !ui_restart_modal.open && !suspend_ui_modal_open() && (g.mode==.Play || g.mode==.Pause) &&
 		   (rl.IsKeyPressed(.F2) || rl.IsKeyPressed(.T)) { record_challenge_attempt(g.rec,&g) }
-		if !profile_help_open && !ui_restart_modal.open && !journey_view.open && ((editor_ok && editor_job_busy() && editor_menu(&g)) || ui_settings_handle(&g) || (editor_ok && editor_menu(&g))) {
+		if !profile_help_open && !suspend_ui_modal_open() && !ui_restart_modal.open && !journey_view.open && ((editor_ok && editor_job_busy() && editor_menu(&g)) || ui_settings_handle(&g) || (editor_ok && editor_menu(&g))) {
 			workshop_challenge_recorder(&g,challenge_rec)
 			pending,pending_action,accum=false,false,0
 			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
 			continue
 		}
 		cmd,buttons:=ui_controls(&g,demo)
+		if !demo && !profile_help_open && !journey_view.open && !ui_restart_modal.open &&
+		   !editor_open && !ui_settings_open && suspend_game_ui(&g,r,&training,buttons) {
+			pending,pending_action,accum=false,false,0
+			frame_clock.discard_next=true
+			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
+			continue
+		}
 		if !journey_view.open && !ui_restart_modal.open && profile_help_control(&g,buttons) {
 			pending,pending_action,accum=false,false,0
 			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
@@ -444,7 +454,11 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 			cmd.jump,cmd.action=pending,pending_action
 			if demo && g.editor_room==0 { cmd=navigator(&g) }
 			before:=g.mode
+			before_stage,before_beacon:=g.stage,g.level.checkpoint
 			training_step(&g,&training,cmd)
+			if suspend_session.view.autosave && !demo && training.kind==.None {
+				suspend_autosave_tick(&g,before,before_stage,before_beacon)
+			}
 			sound_transition(before,&g)
 			pending,pending_action=false,false
 			accum-=STEP

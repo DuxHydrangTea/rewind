@@ -192,6 +192,7 @@ editor_start_copy :: proc(with_template:bool) {
 	editor_meta=editor_default_metadata()
 	editor_undo,editor_redo={},{}
 	editor_current_name,editor_certificate={},{}
+	editor_local_draft_name={}
 	editor_proof_stale=false
 	editor_dirty=true
 	editor_selected={}
@@ -273,6 +274,8 @@ editor_menu :: proc(g:^Game) -> bool {
 	}
 	if button==3 || ctrl && rl.IsKeyPressed(.D) { editor_new_name_dialog(true); return true }
 	if button==4 || ctrl && rl.IsKeyPressed(.O) { editor_open_room_dialog(); return true }
+	if ctrl && rl.IsKeyPressed(.F7) { editor_draft_open(true); return true }
+	if ctrl && rl.IsKeyPressed(.F8) { editor_draft_open(false); return true }
 	if ctrl && rl.IsKeyPressed(.J) { editor_open_author(); return true }
 	if ctrl && rl.IsKeyPressed(.P) { editor_pack_first(); return true }
 	if ctrl && rl.IsKeyPressed(.R) { editor_start_exchange(.Rename); return true }
@@ -433,7 +436,10 @@ editor_draw :: proc(g:^Game) {
 	rw_text("REWIND  /  LOCAL WORKSHOP",24,20,31,LIGHT)
 	rw_text("Paint a room, then prove it with a real run.",25,60,18,TEAL)
 	room_title:="UNNAMED DRAFT" if editor_current_name.len==0 else editor_name_text(&editor_current_name)
-	rw_text(room_title,550,62,19,GOLD if editor_dirty else LIGHT)
+	if editor_local_draft_name.len>0 && editor_current_name.len==0 {
+		rw_text("LOCAL DRAFT:",550,62,17,GOLD)
+		rw_text(editor_name_text(&editor_local_draft_name),688,62,17,GOLD if editor_dirty else LIGHT)
+	} else { rw_text(room_title,550,62,19,GOLD if editor_dirty else LIGHT) }
 	rw_text("F2   CLOSE WORKSHOP",1006,29,17,LIGHT)
 	block(ED_GRID_X,ED_GRID_Y,ED_GRID_W,ED_GRID_H,rl.Color{17,33,53,255})
 	editor_draw_tide_layout(&editor_draft,ED_GRID_X,ED_GRID_Y,ED_UI_CELL,ED_UI_CELL,false)
@@ -507,6 +513,7 @@ editor_draw :: proc(g:^Game) {
 	else if editor_validation.caution!="" { status,color=editor_validation.caution,GOLD }
 	rw_text(status,24,645,21,color)
 	rw_text(editor_status,24,679,17,LIGHT)
+	rw_text("CTRL+F7 SAVE DRAFT / F8 OPEN",1004,658,13,TEAL)
 	rw_text("CTRL+J NOTES / CTRL+P PACKS",1004,680,14,TEAL)
 	if editor_dialog!=.Closed { editor_dialog_draw(point) }
 	editor_job_draw()

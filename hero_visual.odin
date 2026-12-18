@@ -44,6 +44,11 @@ hero_turn_live :: proc(g:^Game) -> f32 {
 	return 0
 }
 
+hero_rest_breath :: proc(p:Player,clock:f32,moving,at_beacon,reduced:bool) -> f32 {
+	if reduced || moving || !at_beacon || hero_pose(p,false)!=.Idle { return 0 }
+	return 0.5+0.5*math.sin(clock*2.05)
+}
+
 Hero_Silhouette :: struct {
 	center,head,collar,hips,gait,coat_width,tilt:f32,
 	face:f32,
@@ -53,7 +58,7 @@ Hero_Silhouette :: struct {
 
 // Only pose geometry. The foot line and center derive from the existing
 // body; no collision, input, speed or rewind samples are written.
-hero_silhouette :: proc(p:Player,pose:Hero_Pose,reduced:bool=false,turn:f32=0) -> Hero_Silhouette {
+hero_silhouette :: proc(p:Player,pose:Hero_Pose,reduced:bool=false,turn:f32=0,rest:f32=0) -> Hero_Silhouette {
 	f:=f32(1) if p.face>=0 else -1
 	x,y:=p.body.x+p.body.width*0.5,p.body.y+p.body.height
 	shape:=hero_elastic(p,reduced)
@@ -92,6 +97,11 @@ hero_silhouette :: proc(p:Player,pose:Hero_Pose,reduced:bool=false,turn:f32=0) -
 	v.head=y+(v.head-y)*shape.height
 	v.collar=y+(v.collar-y)*shape.height
 	v.hips=y+(v.hips-y)*shape.height
+	if !reduced && pose==.Idle && p.ground>=0 {
+		breath:=clamp(rest,0,1)
+		v.collar-=1.05*breath
+		v.coat_width+=0.06*breath
+	}
 	hand1={hand1.x*shape.width,hand1.y*shape.height}
 	hand2={hand2.x*shape.width,hand2.y*shape.height}
 	if p.ground<0 { lead.y*=shape.height; trail.y*=shape.height }
@@ -127,14 +137,16 @@ hero_leg :: proc(hip,knee,foot:Vec,f:f32,near:bool) {
 	block(x+1,foot.y-2,9,1,alpha(GOLD,150) if near else HERO_SHADOW)
 }
 
-draw_hero_avatar :: proc(p:Player,clock:f32,moving,rewinding:bool,turn:f32=0) {
+draw_hero_avatar :: proc(p:Player,clock:f32,moving,rewinding:bool,turn:f32=0,at_beacon:bool=false) {
 	reduced:=ui_reduce_motion()
-	v:=hero_silhouette(p,hero_pose(p,moving),reduced,turn)
+	pose:=hero_pose(p,moving)
+	rest:=hero_rest_breath(p,clock,moving,at_beacon && !rewinding,reduced)
+	v:=hero_silhouette(p,pose,reduced,turn,rest)
 	x,f:=v.center,v.face
 	if v.grounded { faint_shadow(x,p.body.y+p.body.height+3,22) }
 
 	// High-chroma scarf remains readable without being the only stance cue.
-	wave:=0 if reduced else 2*math.sin(8*clock)+1.8*v.gait
+	wave:=0 if reduced else (rest-0.5 if at_beacon && pose==.Idle && !rewinding else 2*math.sin(8*clock)+1.8*v.gait)
 	tail:=Vec{x-f*29,v.collar+1+wave}
 	fold:=Vec{x-f*20,v.collar+4+wave*0.7}
 	knot:=Vec{x-f*7+v.tilt*3.8,v.collar+1}

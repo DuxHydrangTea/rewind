@@ -24,6 +24,9 @@ verify :: proc() {
 	verify_perf_core()
 	verify_perf_ui()
 	verify_profile_help()
+	verify_suspend_core()
+	verify_suspend_resume_recorder()
+	verify_suspend_visual()
 	verify_access_round_two()
 	fmt.println("PASS: campaigns in all modes, collisions, input grace, life cycle")
 }

@@ -161,7 +161,7 @@ editor_json_schema :: proc(bytes:[]byte) -> bool {
 // returned as an Editor_Proof to ordinary read callers until simulated.
 Editor_Pending_Proof :: struct {proof:Editor_Proof,claim:u64,bad:bool}
 
-editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=false,metadata:^Editor_Metadata=nil,verify_replay:=true,pending:^Editor_Pending_Proof=nil) -> bool {
+editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=false,metadata:^Editor_Metadata=nil,verify_replay:=true,pending:^Editor_Pending_Proof=nil,validate_geometry:=true,source_version:^int=nil) -> bool {
 	if len(bytes)==0 || len(bytes)>ED_FILE_CAP || !editor_json_depth(bytes) { return false }
 	if strict && !editor_json_schema(bytes) { return false }
 	d:=Editor_Document{spawn=-1,exit=-1,checkpoint=-1,switch_cell=-1,gate_cell=-1,goal_echoes=-1,goal_jumps=-1,goal_ticks=-1}
@@ -231,7 +231,7 @@ editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=f
 	if !editor_room_rules_valid(m.rules) { return false }
 	goal_claim:=(u64(d.goal_checksum_high)<<32)|u64(d.goal_checksum_low)
 	if d.version<5 && (m.notes.len>0 || editor_has_challenge(m.rules) || goal_claim!=0) { return false }
-	if strict && editor_check(&room).problem!="" { return false }
+	if strict && validate_geometry && editor_check(&room).problem!="" { return false }
 	proof:Editor_Proof
 	if verify_replay || pending!=nil {
 		valid:=len(d.inputs)>0 && d.proof_version==ED_PROOF_VERSION
@@ -261,6 +261,7 @@ editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=f
 	r^=room
 	p^=proof
 	if metadata!=nil { metadata^=m }
+	if source_version!=nil { source_version^=d.version }
 	return true
 }
 

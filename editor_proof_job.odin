@@ -179,6 +179,7 @@ editor_job_apply_room :: proc(kind:Editor_Job_Kind,r:^Editor_Room,p:^Editor_Proo
 		return
 	}
 	editor_draft,editor_certificate,editor_meta,editor_current_name=r^,p^,m^,name
+	editor_local_draft_name={}
 	editor_undo,editor_redo={},{}
 	editor_selected={}
 	editor_proof_stale=false
