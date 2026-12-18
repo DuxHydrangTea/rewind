@@ -1,0 +1,195 @@
+package main
+
+import "core:fmt"
+import "core:os"
+import rl "vendor:raylib"
+
+main :: proc() {
+	arg: string
+	if len(os.args)>1 { arg=os.args[1] }
+	if arg=="--verify" { verify(); return }
+	if arg=="--replay" || arg=="--verify-replay" { replay_file_entry(os.args,arg=="--replay"); return }
+	hidden:=arg=="--smoke" || arg=="--snap"
+	if hidden {
+		rl.SetConfigFlags({.WINDOW_HIDDEN,.WINDOW_ALWAYS_RUN,.MSAA_4X_HINT})
+		rl.SetTraceLogLevel(.WARNING)
+	} else { rl.SetConfigFlags({.MSAA_4X_HINT,.WINDOW_RESIZABLE}) }
+	rl.InitWindow(W,H,"REWIND  /  Ghost Ledger")
+	defer rl.CloseWindow()
+	assert(rl.IsWindowReady())
+	rl.SetTargetFPS(60)
+	ui_frame_init()
+	defer ui_frame_close()
+	if !hidden { ui_sound_open() }
+	defer ui_sound_close()
+	editor_init()
+	if hidden { smoke(arg=="--snap"); return }
+	run(arg=="--demo")
+}
+
+menu_controls :: proc(g:^Game, demo:^bool, r:^Run_Recorder, selection:^int, buttons:UI_Buttons) {
+	enter:=buttons.confirm
+	if rl.IsKeyPressed(.F3) { g.debug_hitboxes=!g.debug_hitboxes }
+	if rl.IsKeyPressed(.N) { g.lore_enabled=!g.lore_enabled }
+	if g.editor_room>0 {
+		if buttons.pause && g.mode==.Pause { g.mode=.Play }
+		else if buttons.pause && g.mode==.Play { g.mode=.Pause }
+		return
+	}
+	if g.mode==.Annex_Menu {
+		if buttons.back || rl.IsKeyPressed(.F4) { g.mode=.Menu; return }
+		delta:=int(buttons.right || buttons.down)-int(buttons.left || buttons.up)
+		selection^=clamp(selection^+delta,1,annex_count)
+		if enter { launch_annex(g,selection^) }
+		return
+	}
+	if rl.IsKeyPressed(.F4) && (g.mode==.Menu || g.mode==.Over || g.mode==.Won ||
+	   g.mode==.Pause || g.annex_id>0) {
+		selection^=max(1,g.annex_id)
+		g.mode=.Annex_Menu
+		return
+	}
+	if (g.mode==.Menu || g.mode==.Over || g.mode==.Won || g.remix_id>0) &&
+	   (rl.IsKeyPressed(.F7) || (g.remix_id>0 && rl.IsKeyPressed(.F8))) {
+		id:=weekly_now() if rl.IsKeyPressed(.F7) else g.remix_id%WEEKLY_COUNT+1
+		load_weekly(g,id)
+		demo^=false
+		return
+	}
+	if rl.IsKeyPressed(.V) {
+		g.rec=nil
+		restart(g)
+		demo^=true
+		return
+	}
+	if buttons.reset && g.annex_id>0 { launch_annex(g,g.annex_id); return }
+	if buttons.reset && g.remix_id>0 { load_weekly(g,g.remix_id); return }
+	if buttons.reset || (enter && demo^) {
+		g.rec=r
+		g.unlocked=max(0,r.unlocked-1)
+		restart(g)
+		demo^=false
+		return
+	}
+	if g.mode==.Practice_Menu {
+		if buttons.practice || buttons.back { g.mode=.Menu; return }
+		delta:=int(buttons.right || buttons.down)-int(buttons.left || buttons.up)
+		selection^=clamp(selection^+delta,0,g.unlocked)
+		if enter { begin_practice(g,selection^) }
+		return
+	}
+	if g.mode==.Menu || g.mode==.Over || g.mode==.Won {
+		if rl.IsKeyPressed(.M) { g.difficulty=Difficulty((int(g.difficulty)+1)%3) }
+		if rl.IsKeyPressed(.K) { g.skip_fx=!g.skip_fx }
+		if buttons.practice { selection^=0; g.mode=.Practice_Menu; return }
+		if enter {
+			if g.remix_id>0 { load_weekly(g,g.remix_id) }
+			else if g.annex_id>0 { launch_annex(g,g.annex_id) }
+			else if g.practice { begin_practice(g,g.stage) }
+			else { restart(g) }
+		}
+	}
+	if g.mode==.Play && g.practice && rl.IsKeyPressed(.C) {
+		p:=safe_beacon(g)
+		if past_clear(g,p) { g.hero=p; g.history_at,g.history_count=0,0 }
+	}
+	if buttons.pause {
+		if g.mode==.Pause { g.mode=.Play }
+		else if g.mode==.Play { g.mode=.Pause }
+	}
+	if rl.IsKeyPressed(.G) { g.ghost_enabled=!g.ghost_enabled }
+}
+
+resolve_overlay :: proc(g:^Game,dt:f32,action:bool) {
+	switch g.mode {
+	case .Rewinding:
+		if action || g.skip_fx { finish_rewind(g) }
+	case .Review:
+		if g.rec!=nil { record_review_input(g.rec) }
+		if g.rec!=nil { highlight_update(g.rec,dt,action,g.skip_fx) }
+		if g.rec==nil || !g.rec.showcase { advance_room(g) }
+	case .Menu,.Play,.Over,.Won,.Pause,.Practice_Menu,.Annex_Menu:
+	}
+}
+
+run :: proc(autoplay:bool) {
+	g:Game
+	r:=new(Run_Recorder)
+	defer free(r)
+	defer run_close(r)
+	demo:=autoplay
+	run_init(r)
+	if !demo { g.rec=r }
+	g.unlocked=max(0,r.unlocked-1)
+	g.ghost_enabled=true
+	restart(&g)
+	if !demo { g.mode=.Menu }
+	accum:f32
+	selection:=0
+	pending,pending_action:=false,false
+	for !rl.WindowShouldClose() {
+		dt:=min(rl.GetFrameTime(),0.1)
+		if ui_settings_handle(&g) || editor_menu(&g) {
+			paint(&g,demo,selection)
+			continue
+		}
+		cmd,buttons:=ui_controls(&g,demo)
+		old_mode:=g.mode
+		menu_controls(&g,&demo,r,&selection,buttons)
+		resolve_overlay(&g,dt,buttons.skip)
+		sound_transition(old_mode,&g,buttons.skip || g.skip_fx)
+		ui_hint_tick(&g,buttons.hint,dt)
+		pending=pending || (g.mode==.Play && old_mode==.Play && cmd.jump)
+		pending_action=pending_action || (g.mode==.Play && cmd.action)
+		accum+=dt
+		for accum>=STEP {
+			cmd.jump,cmd.action=pending,pending_action
+			if demo && g.editor_room==0 { cmd=navigator(&g) }
+			before:=g.mode
+			step(&g,cmd)
+			sound_transition(before,&g)
+			pending,pending_action=false,false
+			accum-=STEP
+		}
+		paint(&g,demo,selection)
+	}
+}
+
+sound_transition :: proc(before:Mode,g:^Game,skipped:bool=false) {
+	if before!=.Rewinding && g.mode==.Rewinding && !g.skip_fx { ui_sound_start_rewind() }
+	if before==.Rewinding && g.mode!=.Rewinding {
+		ui_sound_stop()
+		if g.mode==.Play && !skipped { ui_sound_ready() }
+	}
+}
+
+// Hidden QA only: no input automation or desktop screenshot. Capture the
+// game's own framebuffer only if --snap was explicitly requested.
+smoke :: proc(snap:bool) {
+	g: Game
+	restart(&g)
+	g.mode=.Menu
+	paint(&g,false)
+	paint(&g,false)
+	if snap { rl.TakeScreenshot("rewind-menu.png") }
+	restart(&g)
+	verify_rewind_framebuffer()
+	start:=rl.GetTime()
+	touched:[ROOM_COUNT]bool
+	shown_echo, shown_death:=false,false
+	for i in 0..<380 {
+		for _ in 0..<20 {
+			if g.mode==.Rewinding { shown_death=true }
+			replay_step(&g,navigator(&g))
+		}
+		paint(&g,true)
+		if exit_hint(&g)!="" && g.mode==.Play { touched[g.stage]=true }
+		if g.stage==0 && g.count>0 && g.mode==.Play { shown_echo=true }
+		if snap && i==16 { rl.TakeScreenshot("rewind-game.png") }
+		if snap && i==241 { rl.TakeScreenshot("rewind-last.png") }
+	}
+	elapsed:=rl.GetTime()-start
+	assert(g.mode==.Won && shown_echo && shown_death)
+	for hint in touched { assert(hint) }
+	fmt.println("PASS: 5 rooms drawn with first echo cues and all 5 exit affordances,",380/elapsed,"average fps (hidden, target 60)")
+}

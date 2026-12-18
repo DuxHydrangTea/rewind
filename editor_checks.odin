@@ -1,0 +1,327 @@
+package main
+
+ED_COLS :: 20
+ED_ROWS :: 11
+ED_SIZE :: ED_COLS*ED_ROWS
+ED_WORLD_CELL :: 64
+ED_FERRY_TRAVEL :: 2*ED_WORLD_CELL
+ED_PROOF_CAP :: 120*90
+ED_VERSION :: 2
+ED_GEOMETRY_VERSION :: 1
+ED_PROOF_VERSION :: 1
+
+Editor_Cell :: enum u8 { Empty, Solid, Thorns, Ferry }
+Editor_Brush :: enum u8 { Erase, Solid, Thorns, Ferry, Spawn, Exit, Checkpoint, Switch, Gate }
+Editor_Room :: struct {
+	cells: [ED_SIZE]Editor_Cell,
+	spawn, exit, checkpoint, switch_cell, gate_cell: int,
+}
+Editor_Check :: struct {
+	level: Level,
+	problem, caution: string,
+}
+Editor_Proof :: struct {
+	checksum: u64,
+	len: int,
+	tape: [ED_PROOF_CAP]u8,
+}
+
+editor_default :: proc() -> Editor_Room {
+	room:=Editor_Room{spawn=ED_COLS*8+2, exit=ED_COLS*8+17, checkpoint=ED_COLS*8+10, switch_cell=-1, gate_cell=-1}
+	for x in 0..<ED_COLS { room.cells[ED_COLS*9+x]=.Solid }
+	return room
+}
+editor_cell_valid :: proc(i:int) -> bool { return i>=0 && i<ED_SIZE }
+editor_x :: proc(i:int) -> f32 { return f32((i%ED_COLS)*ED_WORLD_CELL+ED_WORLD_CELL/2) }
+editor_y :: proc(i:int) -> f32 { return f32(i/ED_COLS*ED_WORLD_CELL) }
+editor_actor_box :: proc(i:int) -> Rect {
+	return {editor_x(i)-PW*0.5,editor_y(i)+ED_WORLD_CELL-PH,PW,PH}
+}
+editor_place :: proc(r:^Editor_Room, brush:Editor_Brush, i:int) {
+	if !editor_cell_valid(i) { return }
+	if r.spawn==i { r.spawn=-1 }
+	if r.exit==i { r.exit=-1 }
+	if r.checkpoint==i { r.checkpoint=-1 }
+	if r.switch_cell==i { r.switch_cell=-1 }
+	if r.gate_cell==i { r.gate_cell=-1 }
+	#partial switch brush {
+	case .Spawn: r.cells[i]=.Empty; r.spawn=i
+	case .Exit: r.cells[i]=.Empty; r.exit=i
+	case .Checkpoint: r.cells[i]=.Empty; r.checkpoint=i
+	case .Switch: r.cells[i]=.Empty; r.switch_cell=i
+	case .Gate: r.cells[i]=.Empty; r.gate_cell=i
+	case: r.cells[i]=Editor_Cell(brush)
+	}
+}
+editor_brush_line :: proc(r:^Editor_Room, brush:Editor_Brush, a,b:int) {
+	if !editor_cell_valid(a) || !editor_cell_valid(b) { return }
+	if brush>=.Spawn { editor_place(r,brush,b); return }
+	x,y:=a%ED_COLS,a/ED_COLS
+	x1,y1:=b%ED_COLS,b/ED_COLS
+	dx,dy:=abs(x1-x),-abs(y1-y)
+	sx:=1 if x1>x else -1
+	sy:=1 if y1>y else -1
+	err:=dx+dy
+	for {
+		editor_place(r,brush,y*ED_COLS+x)
+		if x==x1 && y==y1 { return }
+		twice:=2*err
+		if twice>=dy { err+=dy; x+=sx }
+		if twice<=dx { err+=dx; y+=sy }
+	}
+}
+
+editor_gate_box :: proc(i:int) -> Rect {
+	return {editor_x(i)-ED_WORLD_CELL*0.5,editor_y(i)-ED_WORLD_CELL,ED_WORLD_CELL,2*ED_WORLD_CELL}
+}
+
+editor_marker_clear :: proc(level:^Level, cell:int, ferry_sweep:=false) -> bool {
+	b:=editor_actor_box(cell)
+	if b.y+b.height>=H-12-SPIKE_H { return false }
+	for tile in level.tiles[:level.count] {
+		box:=tile.box
+		if ferry_sweep { box.width+=tile.travel }
+		if overlap(b,box) || overlap(b,spike_rect(tile)) { return false }
+	}
+	return true
+}
+
+// Stationary cells form horizontal slabs; start/checkpoint anchors get a
+// private split so there can be two independent beacons on a long platform.
+editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
+	report.level=Level{high_ferry=-1,width=W}
+	l:=&report.level
+	if !editor_cell_valid(r.spawn) || !editor_cell_valid(r.exit) ||
+		(r.checkpoint!=-1 && !editor_cell_valid(r.checkpoint)) {
+		report.problem="Place one spawn and one exit."
+		return
+	}
+	has_gate:=r.gate_cell!=-1 || r.switch_cell!=-1
+	if has_gate && (!editor_cell_valid(r.gate_cell) || !editor_cell_valid(r.switch_cell)) {
+		report.problem="Place a switch and its gate as a pair."
+		return
+	}
+	markers:=[5]int{r.spawn,r.exit,r.checkpoint,r.switch_cell,r.gate_cell}
+	for marker,j in markers {
+		if marker<0 { continue }
+		for prev in markers[:j] {
+			if prev==marker { report.problem="Keep the markers on separate cells."; return }
+		}
+		if r.cells[marker]!=.Empty { report.problem="A marker overlaps geometry."; return }
+	}
+	if has_gate {
+		if r.gate_cell<ED_COLS || editor_y(r.gate_cell)+ED_WORLD_CELL>=H-12 {
+			report.problem="Gate must fit two cells above the void."
+			return
+		}
+		l.editor_gate=editor_gate_box(r.gate_cell)
+		b:=editor_actor_box(r.switch_cell)
+		l.editor_switch={b.x-4,b.y,b.width+8,b.height}
+	}
+	for marker,j in ([2]int{r.spawn,r.checkpoint}) {
+		if marker<0 { continue }
+		below:=marker+ED_COLS
+		if !editor_cell_valid(below) || r.cells[below]!=.Solid {
+			report.problem="Spawn needs a solid cell beneath it." if j==0 else "Checkpoint needs a solid cell below."
+			return
+		}
+	}
+	spawn_tile:=-1
+	for y in 0..<ED_ROWS {
+		for x:=0; x<ED_COLS; {
+			i:=y*ED_COLS+x
+			v:=r.cells[i]
+			if v==.Empty { x+=1; continue }
+			if v>.Ferry || l.count>=MAX_TILES {
+				report.problem="Too many blocks: join horizontal cells."
+				return
+			}
+			n:=1
+			if v!=.Ferry {
+				for x+n<ED_COLS && r.cells[i+n]==v &&
+					i+n!=r.spawn+ED_COLS && (r.checkpoint<0 || i+n!=r.checkpoint+ED_COLS) { n+=1 }
+			}
+			b:=Rect{f32(x*ED_WORLD_CELL),f32(y*ED_WORLD_CELL),f32(n*ED_WORLD_CELL),ED_WORLD_CELL}
+			t:=Tile{box=b,base=b.x}
+			#partial switch v {
+			case .Thorns:
+				t.box.y+=ED_WORLD_CELL-10
+				t.box.height=0
+				t.spikes=t.box.width
+			case .Ferry:
+				if x+3>ED_COLS {
+					report.problem="Ferry needs two free cells on its right."
+					return
+				}
+				t.box.height=26
+				t.travel=ED_FERRY_TRAVEL
+			}
+			if v==.Solid && (i==r.spawn+ED_COLS || i==r.checkpoint+ED_COLS && r.checkpoint>=0) {
+				t.flag=true
+				t.base=-editor_x(i-ED_COLS)
+				if i==r.spawn+ED_COLS { spawn_tile=l.count }
+			}
+			l.tiles[l.count]=t
+			l.count+=1
+			x+=n
+		}
+	}
+	assert(spawn_tile>=0)
+	l.tiles[0],l.tiles[spawn_tile]=l.tiles[spawn_tile],l.tiles[0]
+	l.portal={editor_x(r.exit),editor_y(r.exit)+ED_WORLD_CELL-38}
+	if !editor_marker_clear(l,r.spawn,true) || (r.checkpoint>=0 && !editor_marker_clear(l,r.checkpoint,true)) {
+		report.problem="A spawn or checkpoint is in a hazard."
+		return
+	}
+	if has_gate {
+		for marker in markers[:4] {
+			if marker>=0 && overlap(editor_actor_box(marker),l.editor_gate) {
+				report.problem="The closed gate overlaps a marker."
+				return
+			}
+		}
+		if !editor_marker_clear(l,r.switch_cell) {
+			report.problem="Switch overlaps a hazard or the void."
+			return
+		}
+		for tile in l.tiles[:l.count] {
+			swept:=tile.box
+			swept.width+=tile.travel
+			if overlap(swept,l.editor_gate) || overlap(spike_rect(tile),l.editor_gate) {
+				report.problem="Gate overlaps solid, thorns or a ferry track."
+				return
+			}
+		}
+	}
+	if !editor_marker_clear(l,r.exit) {
+		report.problem="Exit overlaps a hazard or the bottom void."
+		return
+	}
+	for t,i in l.tiles[:l.count] {
+		if t.travel<=0 { continue }
+		sweep:=t.box
+		sweep.width+=t.travel
+		for other,j in l.tiles[:l.count] {
+			if i==j { continue }
+			ob:=other.box
+			ob.width+=other.travel
+			if overlap(sweep,ob) || overlap(sweep,spike_rect(other)) {
+				report.problem="Ferry track sweeps through solid or thorns."
+				return
+			}
+		}
+	}
+	// Only flag obvious geometry. Echoes and ferry timing can make a route
+	// possible that a conventional static jump simulation would reject.
+	spawn,exit:=editor_actor_box(r.spawn),editor_actor_box(r.exit)
+	if abs(spawn.x-exit.x)<PW && abs(spawn.y-exit.y)<PH {
+		report.caution="Spawn and exit are very close."
+	}
+	if r.exit+ED_COLS>=ED_SIZE || r.cells[r.exit+ED_COLS]!=.Solid {
+		report.caution="Exit has no solid landing right beneath it."
+	}
+	if !editor_open_route(r,l,r.exit,false) {
+		report.caution="Exit may be boxed in by solid terrain."
+	}
+	if has_gate && !editor_open_route(r,l,r.switch_cell,true) {
+		report.caution="Switch may be unreachable while its gate is shut."
+	}
+	return
+}
+
+// This is not a jump solver: allow any direction and ignore moving platforms,
+// thorns and gravity. Warn, rather than reject, if the coarse grid is closed.
+editor_open_route :: proc(r:^Editor_Room,l:^Level,target:int,gate_closed:bool) -> bool {
+	CELL :: 16
+	ABOVE :: 128
+	COLS :: W/CELL
+	ROWS :: (H+ABOVE)/CELL
+	sx:=int(editor_x(r.spawn))/CELL
+	sy:=(int(editor_actor_box(r.spawn).y)+ABOVE)/CELL
+	ex:=int(editor_x(target))/CELL
+	ey:=(int(editor_actor_box(target).y)+ABOVE)/CELL
+	goal:=ey*COLS+ex
+	queue:[COLS*ROWS]int
+	seen:[COLS*ROWS]bool
+	count:=1
+	queue[0]=sy*COLS+sx
+	seen[queue[0]]=true
+	for at:=0; at<count; at+=1 {
+		i:=queue[at]
+		if i==goal { return true }
+		x,y:=i%COLS,i/COLS
+		xs:=[4]int{x-1,x+1,x,x}
+		ys:=[4]int{y,y,y-1,y+1}
+		for xx,j in xs {
+			yy:=ys[j]
+			if xx<0 || xx>=COLS || yy<0 || yy>=ROWS { continue }
+			key:=yy*COLS+xx
+			if seen[key] { continue }
+			seen[key]=true
+			probe:=Rect{f32(xx*CELL)-PW*0.5+1,f32(yy*CELL-ABOVE)+1,PW-2,PH-2}
+			if probe.x<0 || probe.x+probe.width>W || probe.y+probe.height>=H-12-SPIKE_H { continue }
+			blocked:=false
+			for tile in l.tiles[:l.count] {
+				if tile.travel==0 && tile.spikes==0 && overlap(probe,tile.box) { blocked=true; break }
+			}
+			if !blocked && !(gate_closed && overlap(probe,l.editor_gate)) { queue[count]=key; count+=1 }
+		}
+	}
+	return false
+}
+
+editor_room_load :: proc(g:^Game,r:^Editor_Room) -> bool {
+	result:=editor_check(r)
+	if result.problem!="" { return false }
+	g.level=result.level
+	g.time=0 // Same ferry phase and first history sample in play and replay.
+	spawn(g)
+	return true
+}
+
+editor_checksum :: proc(r:^Editor_Room) -> u64 {
+	// Canonical byte order, independent of alignment/padding and host endian.
+	h:=u64(0xcbf29ce484222325)
+	for n in ([6]int{ED_GEOMETRY_VERSION,ED_PROOF_VERSION,ED_COLS,r.spawn,r.exit,r.checkpoint}) {
+		v:=u64(n+1)
+		for shift in 0..<4 {
+			h=(h~((v>>u64(8*shift)) & 255))*0x100000001b3
+		}
+	}
+	for cell in r.cells { h=(h~u64(cell))*0x100000001b3 }
+	if r.switch_cell!=-1 || r.gate_cell!=-1 {
+		// Retain existing v1 hashes only when neither new marker is present.
+		for n in ([2]int{r.switch_cell,r.gate_cell}) {
+			v:=u64(n+1)
+			for shift in 0..<4 { h=(h~((v>>u64(8*shift)) & 255))*0x100000001b3 }
+		}
+	}
+	return h
+}
+
+editor_encode :: proc(c:Controls) -> u8 {
+	axis:=u8(1) if c.axis<0 else 2 if c.axis>0 else 0
+	return axis | (u8(c.jump)<<2) | (u8(c.held)<<3) | (u8(c.push)<<4) | (u8(c.action)<<5)
+}
+editor_decode :: proc(b:u8) -> Controls {
+	ax:=b&3
+	return {axis=-1 if ax==1 else 1 if ax==2 else 0, jump=b&4!=0, held=b&8!=0, push=b&16!=0, action=b&32!=0}
+}
+editor_valid_word :: proc(b:u8) -> bool { return b&3!=3 && b&0xc0==0 }
+
+editor_verifying: bool
+editor_replay :: proc(r:^Editor_Room,tape:[]u8,checksum:u64) -> bool {
+	if len(tape)==0 || len(tape)>ED_PROOF_CAP || checksum!=editor_checksum(r) { return false }
+	g:=Game{mode=.Play,practice=true,editor_room=1}
+	if !editor_room_load(&g,r) { return false }
+	prior,feet:=editor_verifying,ui_feet
+	editor_verifying=true
+	defer { editor_verifying=prior; ui_feet=feet }
+	for b,i in tape {
+		if !editor_valid_word(b) || g.mode!=.Play { return false }
+		step(&g,editor_decode(b))
+		if g.finished_run || g.mode==.Won { return i==len(tape)-1 }
+		if g.mode==.Rewinding { finish_rewind(&g) }
+	}
+	return false
+}

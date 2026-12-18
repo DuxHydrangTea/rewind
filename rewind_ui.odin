@@ -1,0 +1,267 @@
+package main
+
+import rl "vendor:raylib"
+
+RW_PRACTICE_TAGS :: [ROOM_COUNT]string{"ECHO STEP", "BRIDGE SWITCH", "FERRY / PLATE", "SPLIT ROUTES", "TIMED BEAM"}
+RW_MECHANIC_PREVIEWS :: [ROOM_COUNT]string{
+	"Raise a foothold from a fallen echo.",
+	"Latch a bridge open, even through death.",
+	"Carry an echo on the ferry. Hold a gate open with a second echo.",
+	"Power the high ferry or take the low route.",
+	"Block the beam with an echo, or time a repeat pulse.",
+}
+
+rw_text :: proc(msg: string, x, y, size: i32, color: rl.Color) {
+	rl.DrawText(rl.TextFormat("%.*s", i32(len(msg)), raw_data(msg)), x, y, size, color)
+}
+
+rw_key :: proc(key: string, x, y, width: f32, color: rl.Color) {
+	rl.DrawRectangleRounded({x,y,width,28},0.32,5,alpha(color,44))
+	rl.DrawRectangleRoundedLinesEx({x,y,width,28},0.32,5,1.3,color)
+	center_text(key,x+width/2,y+9,1.5,color)
+}
+
+rw_card :: proc(r: Rect, tint: rl.Color, dim: f32=255) {
+	rl.DrawRectangleRounded(r,0.13,10,alpha(INK,dim))
+	rl.DrawRectangleRoundedLinesEx(r,0.13,10,1.2,alpha(tint,95))
+	rl.DrawRectangleRec({r.x+13,r.y+1,r.width-26,2},alpha(tint,180))
+}
+
+rw_box_center :: proc(b: Rect) -> Vec { return {b.x+b.width/2,b.y+b.height/2} }
+
+rw_march :: proc(a,b: Vec, thickness: f32, color: rl.Color) {
+	d:=b-a
+	for i in 0..<4 {
+		t := f32(i)*0.25
+		rl.DrawLineEx(a+d*t,a+d*(t+0.13),thickness,color)
+	}
+}
+
+rw_brackets :: proc(b: Rect, c: rl.Color) {
+	edges := [2]f32{b.y,b.y+b.height}
+	for y in edges {
+		dir := f32(1) if y==b.y else -1
+		line(b.x,y,b.x+9,y,2.2,c)
+		line(b.x+b.width-9,y,b.x+b.width,y,2.2,c)
+		line(b.x,y,b.x,y+dir*13,2.2,c)
+		line(b.x+b.width,y,b.x+b.width,y+dir*13,2.2,c)
+	}
+}
+
+rw_motion :: proc(p: Player, c: rl.Color) {
+	start:=Vec{p.body.x+p.body.width+9,p.body.y+p.body.height*0.5}
+	if abs(p.vy)<8 {
+		line(start.x-2,start.y,start.x+6,start.y,2,c)
+		return
+	}
+	dir:=f32(1) if p.vy>0 else -1
+	end := start.y+dir*clamp(abs(p.vy)*0.065,12,38)
+	line(start.x,start.y,start.x,end,2,c)
+	line(start.x-4,end-dir*6,start.x,end,2,c)
+	line(start.x+4,end-dir*6,start.x,end,2,c)
+}
+
+rw_echo_return :: proc(p: Player, c: rl.Color, opacity: f32) {
+	b:=p.body
+	rl.DrawRectangleRounded({b.x+4,b.y+4,max(10,b.width-8),b.height-5},0.29,6,alpha(c,opacity*50))
+	rl.DrawRectangleRounded({b.x+5,b.y+5,b.width-10,b.height*0.44},0.40,6,alpha(c,opacity*115))
+	block(b.x+b.width*0.5+p.face*7,b.y+10,3,b.height*0.19,alpha(c,opacity*220))
+	rw_brackets({b.x-3,b.y-3,b.width+6,b.height+6},alpha(c,opacity*255))
+	rw_motion(p,alpha(c,opacity*249))
+}
+
+rw_trail :: proc(g: ^Game, ago: int) {
+	b:=rw_box_center(g.preview.body)
+	a:=rw_box_center(g.hero.body)
+	if ago<0 {
+		// No past frame is usable. A subdued dashed line points to the beacon instead.
+		rw_march(a,b,1.3,alpha(GOLD,145))
+		return
+	}
+	samples:=min(30,g.rewind_count)
+	for i in 0..<samples {
+		t:=f32(i)/f32(max(1,samples-1))
+		p:=rw_box_center(rewind_actor(g,t).body)
+		rl.DrawLineEx(a,p,1.5,alpha(TEAL,72+t*85))
+		rl.DrawCircle(i32(p.x),i32(p.y),1.7+t*2.4,alpha(TEAL,115+t*109))
+		a=p
+	}
+}
+
+// While the world is frozen: show death origin, saved motion trail and future return.
+draw_past :: proc(g: ^Game) {
+	d:=g.hero.body
+	a:=rw_box_center(d)
+	rl.DrawCircleGradient(a,38,alpha(HOT,85),alpha(HOT,0))
+	rw_brackets(d,alpha(HOT,210))
+	line(a.x-5,a.y-5,a.x+5,a.y+5,2,HOT)
+	line(a.x-5,a.y+5,a.x+5,a.y-5,2,HOT)
+	rw_trail(g,g.rewind_ago)
+	c:=TEAL if g.preview_exact else GOLD
+	rw_echo_return(g.preview,c,1)
+	b:=g.preview.body
+	x:=b.x+b.width/2
+	if x<g.scroll+20 || x>g.scroll+W-20 {
+		s:=f32(1) if x>g.scroll+W/2 else -1
+		edge:=clamp(x,g.scroll+28,g.scroll+W-28)
+		y:=clamp(b.y+15,294,H-80)
+		block(edge-15,y-17,30,34,alpha(INK,244))
+		line(edge-s*4,y-7,edge+s*4,y,3,c)
+		line(edge+s*4,y,edge-s*4,y+7,3,c)
+	} else if b.y>265 {
+		text := "RETURN" if g.preview_ago>=0 else "CHECKPOINT"
+		center_text(text,x,b.y-18,1.3,c)
+	}
+}
+
+rw_difficulty :: proc(d: Difficulty) -> string {
+	switch d {
+	case .Standard: return "STANDARD"
+	case .Assist: return "ASSIST"
+	case .Hard: return "HARD"
+	}
+	return "STANDARD"
+}
+
+rw_support_mark :: proc(g:^Game) {
+	if g.mode!=.Play { return }
+	// Only mark the surface the physical step actually reported as support.
+	b:=g.hero.body
+	id:=g.hero.ground
+	col:=GOLD
+	if id>=ECHO_BASE && id<AUX_BASE { col=TEAL }
+	if id>=0 && (id>=ECHO_BASE || g.level.tiles[id].travel>0) {
+		x:=b.x-g.scroll
+		y:=b.y+b.height
+		line(x+2,y,x+b.width-2,y,2.6,alpha(col,223))
+		line(x+2,y-4,x+2,y,1.8,col)
+		line(x+b.width-2,y-4,x+b.width-2,y,1.8,col)
+	}
+	if g.stage==2 && plate_holder(g)>=0 {
+		p:=pressure_pad()
+		x:=p.x-g.scroll
+		y:=p.y+p.height+3
+		line(x-4,y,x+p.width+4,y,2.6,TEAL)
+		line(x-4,y,x-4,y-4,1.7,TEAL)
+		line(x+p.width+4,y,x+p.width+4,y-4,1.7,TEAL)
+	}
+}
+
+draw_mode_hud :: proc(g: ^Game) {
+	rw_support_mark(g)
+	if ui_large_hud() { rw_large_status(g) }
+	else { rw_small_status(g) }
+
+	if g.mode==.Rewinding {
+		text:="AUTO REWIND / 5S"
+		if g.preview_ago<0 { text="REWIND / BEACON NEXT" }
+		else if rewind_transfer(g)>0 { text="REWIND / SAFE LANDING" }
+		else if !g.preview_exact { text="REWIND / SHORT TRACK" }
+		if g.lives==0 && !g.practice { text="FINAL REWIND" }
+		if g.lives>0 && rewind_transfer(g)>0 && g.timer<=REWIND_TRANSFER {
+			text="BEACON RETURN" if g.preview_ago<0 else "SAFE LANDING"
+		}
+		rw_skip_banner(text,g.timer,rewind_duration(g)+rewind_transfer(g),TEAL if g.preview_exact else GOLD)
+	}
+	if g.mode==.Play && g.beacon_notice>0 {
+		rw_card({385,619,510,55},GOLD,248)
+		text:="NO PAST TRACK / BEACON RETURN"
+		if g.rewind_ago>=0 {
+			text="SAFE RETURN" if g.preview_ago>=0 else "BEACON RETURN"
+		}
+		center_text(text,W/2,638,1.95,GOLD)
+	}
+}
+
+rw_small_status :: proc(g:^Game) {
+	rw_card({36,68,442,31},TEAL,231)
+	label("PRACTICE" if g.practice else rw_difficulty(g.difficulty),49,77,1.4,TEAL)
+	label("ECHO + REWIND",166,77,1.4,LIGHT)
+	label("FX OFF" if g.skip_fx else "FX ON",296,77,1.25,LIGHT)
+	if g.practice { label("C / BEACON",368,77,1.25,GOLD) }
+	else if g.stage==2 && plate_holder(g)>=0 { label("PLATE OPEN",368,77,1.25,TEAL) }
+}
+
+rw_large_status :: proc(g:^Game) {
+	rw_card({36,68,635,49},TEAL,250)
+	mode:=rw_difficulty(g.difficulty) if !g.practice else "PRACTICE"
+	rw_text(mode,48,82,24,TEAL)
+	rw_text("Echo + rewind",230,82,24,LIGHT)
+	rw_text("FX OFF" if g.skip_fx else "FX ON",420,82,24,LIGHT)
+	if g.practice { rw_text("Infinite lives",520,82,23,GOLD) }
+	else if g.stage==2 && plate_holder(g)>=0 { rw_text("Plate open",520,82,23,TEAL) }
+}
+
+rw_skip_banner :: proc(title: string, timer,span: f32, c:rl.Color) {
+	rw_card({385,619,510,67},c,248)
+	label(title,406,638,1.85,c)
+	rw_text("Jump / confirm: skip",685,639,18,LIGHT)
+	block(406,666,468,2,alpha(LIGHT,65))
+	block(406,666,468*clamp(1-timer/span,0,1),3,c)
+}
+
+draw_practice :: proc(g: ^Game, selected:int) {
+	rl.DrawRectangleGradientV(0,0,W,H,alpha(INK,209),alpha(INK,242))
+	label("REWIND / TRAINING WING",76,70,1.95,TEAL)
+	label("PRACTICE",74,104,7.5,LIGHT)
+	rw_text("Learn any unlocked room with unlimited lives. Practice does not unlock campaign rooms.",77,180,23,LIGHT)
+	for stage in 0..<ROOM_COUNT { rw_practice_room(stage,stage==selected,stage<=g.unlocked) }
+	rw_card({76,454,1128,95},TEAL,248)
+	label("THIS ROOM",95,475,1.55,TEAL)
+	i:=clamp(selected,0,ROOM_COUNT-1)
+	previews:=RW_MECHANIC_PREVIEWS
+	rw_text(previews[i],94,501,25,LIGHT)
+	rw_key("LEFT / RIGHT",76,586,152,TEAL)
+	label("CHOOSE",241,597,1.5,LIGHT)
+	rw_key("ENTER",408,586,91,GOLD)
+	label("PRACTICE",514,597,1.5,LIGHT)
+	rw_key("TAB",710,586,65,LIGHT)
+	label("BACK TO MENU",790,597,1.5,LIGHT)
+}
+
+rw_practice_room :: proc(stage:int, selected,unlocked: bool) {
+	x:=76+f32(stage)*228
+	c:=rl.Color{126,163,177,255}
+	if unlocked { c=TEAL }
+	if selected { c=GOLD }
+	rw_card({x,239,216,181},c,246)
+	label("ROOM",x+14,259,1.5,c)
+	number(stage+1,x+67,258,1.6,c)
+	names:=ROOMS
+	tags:=RW_PRACTICE_TAGS
+	label(names[stage],x+14,337,1.75,LIGHT if unlocked else alpha(LIGHT,138))
+	label(tags[stage],x+14,368,1.25,c)
+	label("SELECTED" if selected else ("OPEN" if unlocked else "LOCKED"),x+14,397,1.1,c)
+	if unlocked {
+		rl.DrawRing({x+57,302},14,16,40,355,38,c)
+		rl.DrawCircle(i32(x+57),302,3,c)
+		rl.DrawLineEx({x+71,302},{x+173,302},1.5,alpha(c,113))
+		for j in 0..<stage+1 {
+			rl.DrawCircle(i32(x+88+f32(j*18)),302,2.5,c)
+		}
+	} else {
+		rl.DrawRing({x+56,298},8,10,180,360,20,alpha(LIGHT,113))
+		rl.DrawRectangleRounded({x+44,298,24,19},0.25,6,alpha(LIGHT,113))
+		block(x+54,303,4,8,INK)
+	}
+}
+
+draw_preview_finish :: proc(g: ^Game) {
+	rl.DrawRectangleGradientV(0,0,W,H,alpha(INK,182),alpha(INK,240))
+	rw_card({290,169,700,356},GOLD,246)
+	label("PRACTICE WING",320,199,1.8,TEAL)
+	label("ROOM CLEARED",320,233,5.65,LIGHT)
+	rw_text("Practice complete. Campaign records are unchanged.",321,297,22,LIGHT)
+	if g.stage+1<ROOM_COUNT {
+		n:=g.stage+1
+		label("NEXT /",321,344,1.55,GOLD)
+		tags:=RW_PRACTICE_TAGS
+		previews:=RW_MECHANIC_PREVIEWS
+		label(tags[n],395,344,1.55,GOLD)
+		rw_text(previews[n],321,370,19,LIGHT)
+	}
+	rw_key("ENTER",321,448,85,GOLD)
+	label("REPLAY ROOM",417,458,1.45,LIGHT)
+	rw_key("TAB",647,448,64,TEAL)
+	label("CHOOSE ROOM",722,458,1.45,LIGHT)
+}

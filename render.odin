@@ -1,0 +1,230 @@
+package main
+
+import "core:math"
+import rl "vendor:raylib"
+
+alpha :: proc(c:rl.Color, a:f32) -> rl.Color {
+	res:=c
+	res.a=u8(clamp(a,0,255))
+	return res
+}
+
+block :: proc(x,y,w,h:f32, color:rl.Color) {
+	rl.DrawRectangleRec({x,y,w,h},color)
+}
+
+line :: proc(ax,ay,bx,by,thickness:f32,color:rl.Color) {
+	rl.DrawLineEx({ax,ay},{bx,by},thickness,color)
+}
+
+faint_shadow :: proc(x,y,width:f32) {
+	for i in -3..=3 {
+		half := width * math.sqrt(1 - f32(i*i)*0.072)
+		block(x-half,y+f32(i),half*2,1,alpha(INK,125))
+	}
+}
+
+actor :: proc(p:Player, clock:f32) {
+	b:=p.body
+	fx:=b.x+PW/2
+	floor:=b.y+PH
+	if p.ground>=0 { faint_shadow(fx,floor+3,24) }
+	swing := math.sin(p.stride)*4
+	if p.ground<0 { swing = 4 }
+	w,h := 34*(1+p.squash), 46*(1-p.squash)
+	y:=floor-h
+	// Twin trailing scarf tabs and a split mask keep the direction legible.
+	tail:=fx-25*p.face
+	sway:=0 if ui_reduce_motion() else math.sin(8*clock)*3
+	line(fx,y+25,tail,y+22+sway,7,GOLD)
+	line(tail,y+22+sway,tail-6*p.face,y+26+sway,4,GOLD)
+	block(fx-10-swing,floor-12,8,12,LIGHT)
+	block(fx+3+swing,floor-12,8,12,LIGHT)
+	rl.DrawRectangleRounded({fx-11,y+h*0.34,22,h*0.51},0.30,4,LIGHT)
+	block(fx-14,y+h*0.51,28,6,GOLD)
+	rl.DrawRectangleRounded({fx-w/2,y,w,h*0.54},0.60,6,LIGHT)
+	rl.DrawRectangleRounded({fx-w*0.39+p.face*4,y+h*0.15,w*0.74,h*0.3},0.54,5,INK)
+	for i in 0..<2 {
+		block(fx+p.face*5+f32(i*9-6),y+h*0.2,3,7,TEAL)
+	}
+}
+
+spike_belt :: proc(x,y,w:f32) {
+	if w<=0 { return }
+	count:=max(1,int(w/18))
+	step_x:=w/f32(count)
+	block(x,y-3,w,5,alpha(HOT,160))
+	for i in 0..<count {
+		left:=x+f32(i)*step_x
+		tip:=left+step_x/2
+		rl.DrawTriangle({left,y},{left+step_x,y},{tip,y-SPIKE_H},HOT)
+		rl.DrawTriangle({left,y},{tip,y-1},{tip,y-SPIKE_H},alpha(INK,85))
+		line(left,y,tip,y-SPIKE_H,1.3,alpha(LIGHT,185))
+	}
+}
+
+cliff :: proc(t:Tile) {
+	r:=t.box
+	x,y,w:=r.x,r.y,r.width
+	rl.DrawRectangleGradientV(i32(x),i32(y),i32(w),i32(r.height),SLATE,INK)
+	// Chipped basalt columns. Pattern anchored to the tile, not camera pixels.
+	for i in 0..<int(w/49) {
+		a:=x+f32(i*49)
+		d:=f32((i*53+int(x))%92)
+		block(a+1,y+13,47,r.height-14,alpha(INK,48+d))
+		line(a+1,y+18,a+1,y+62+d,2,alpha(INK,130))
+		block(a+8,y+21+d,3,7+d*0.2,alpha(TEAL,47))
+		if i%3==0 {
+			line(a+7,y+7,a+27,y+31,2,alpha(LIGHT,38))
+			line(a+27,y+31,a+27,y+48,2,alpha(LIGHT,38))
+		}
+	}
+	block(x,y,w,11,SLATE)
+	block(x,y,w,3,alpha(LIGHT,201))
+	block(x+3,y+12,w-6,3,alpha(INK,170))
+	for i in 0..<int(w/24) {
+		a:=x+f32(i*24)
+		block(a+4,y+6,12,2,alpha(TEAL,66))
+	}
+	for i in 0..<2 {
+		a:=x+3+f32(i)*(w-9)
+		block(a,y+5,6,8,LIGHT)
+		block(a+1,y+16,4,24,alpha(TEAL,85))
+	}
+	spike_belt(x+w-t.spikes,y,t.spikes)
+}
+
+ferry :: proc(t:Tile, clock:f32) {
+	r:=t.box
+	for i in 0..<int((t.travel+r.width)/16) {
+		block(t.base+f32(i*16),r.y+12,6,2,alpha(TEAL,180))
+	}
+	rl.DrawRectangleRounded(r,0.4,4,INK)
+	block(r.x+4,r.y,r.width-8,4,TEAL)
+	for i in 0..<3 {
+		a:=r.x+r.width/2+f32(i-1)*38
+		block(a-12,r.y+12,24,4,SLATE)
+		block(a-8,r.y+23,16,2,alpha(TEAL,165+90*math.sin(clock*5)))
+	}
+}
+
+flag :: proc(t:Tile,active:bool,clock:f32) {
+	x,y:=beacon(t),t.box.y
+	col:=TEAL if active else LIGHT
+	faint_shadow(x,y+3,15)
+	block(x-1,y-75,3,75,alpha(col,190))
+	rl.DrawCircleGradient({x,y-72},27,alpha(col,65),alpha(col,0))
+	rl.DrawTriangle({x,y-74},{x,y-55},{x+28,y-64+2*math.sin(clock*5)},col)
+}
+
+gateway :: proc(pos:Vec, clock:f32) {
+	a:=clock*65
+	pulse:=math.sin(clock*3)
+	rl.DrawCircleGradient(pos,92+8*pulse,alpha(GOLD,108),alpha(GOLD,0))
+	rl.DrawCircleGradient(pos,36,alpha(INK,220),alpha(GOLD,12))
+	for i in 0..<3 {
+		start:=a+f32(i*120)
+		rl.DrawRing(pos,31+pulse,34+pulse,start,start+95,32,GOLD)
+		rl.DrawRing(pos,40,41,100-start,130-start,20,LIGHT)
+	}
+	rl.DrawRing(pos,25,26,0,360,48,alpha(LIGHT,190))
+	d:=pos.y+pulse*3
+	line(pos.x-5,d-11,pos.x+6,d,4,LIGHT)
+	line(pos.x+6,d,pos.x-5,d+11,4,LIGHT)
+	block(pos.x-32,pos.y+50,64,5,GOLD)
+}
+
+shatter :: proc(g:^Game) {
+	b:=g.hero.body
+	elapsed:=rewind_progress(g)*0.5
+	for i in 0..<32 {
+		a:=f32(i)*2.4
+		v:=f32(i*73%170)+80
+		dx:=v*math.cos(a)*elapsed
+		dy:=(v*math.sin(a)-150)*elapsed+350*elapsed*elapsed
+		size:=f32(4+i%7)*(1-0.5*elapsed)
+		col:=LIGHT if i%3==0 else TEAL
+		block(b.x+PW/2+dx,b.y+PH/2+dy,size,size,alpha(col,max(0,130-260*elapsed)))
+	}
+}
+
+world :: proc(g:^Game) {
+	rl.BeginMode2D({target={g.scroll,0},zoom=1})
+	defer rl.EndMode2D()
+	for t,i in g.level.tiles[:g.level.count] {
+		if g.editor_room>0 && t.box.height==0 && t.spikes>0 {
+			spike_belt(t.box.x,t.box.y,t.spikes)
+			continue
+		}
+		if t.travel>0 {
+			if !tile_active(g,i) { continue }
+			ferry(t,g.time)
+			if g.level.high_ferry==i { center_text("HIGH ROUTE",t.box.x+t.box.width/2,t.box.y+29,1.25,GOLD) }
+			continue
+		}
+		if i>0 && g.editor_room==0 && g.annex_id==0 {
+			k:=i-1
+			for k>=0 && g.level.tiles[k].travel>0 { k-=1 }
+			if k>=0 {
+				prev:=g.level.tiles[k].box
+				x:=prev.x+prev.width
+				spike_belt(x,H-12,t.box.x-x)
+			}
+		}
+		cliff(t)
+		if t.flag { flag(t,i<=g.level.checkpoint,g.time) }
+	}
+	gateway(g.level.portal,g.time)
+	if g.editor_room>0 { editor_mechanism_draw(g) }
+	if g.annex_id>0 { annex_draw(g) }
+	else if g.remix_id==0 && g.editor_room==0 {
+		draw_mechanisms(g)
+		draw_clue(g)
+		draw_etchings(g)
+	}
+	draw_trap_bounds(g)
+	if g.rec!=nil && g.ghost_enabled { draw_best_ghost(g.rec,g) }
+	if g.mode==.Rewinding { draw_past(g) }
+	if g.fade>0 { draw_echo(g.fading,g.time,g.fade/0.48) }
+	for e,i in g.bodies[:g.count] {
+		draw_echo(e,g.time,1)
+		if ui_high_contrast() { ui_high_rail(e.box,true) }
+		if i==plate_holder(g) { center_text("PLATE",e.box.x+PW/2,e.box.y-48,1.25,GOLD) }
+		if e.pulse_due>0 { center_text("CHARGING",e.box.x+PW/2,e.box.y-47,1.25,GOLD) }
+	}
+	ui_assist_world(g)
+	if g.mode==.Rewinding {
+		if !ui_reduce_motion() && rewind_progress(g)<0.40 { shatter(g) }
+		p:=rewind_pose(g)
+		if rewind_transfer(g)>0 && g.timer<REWIND_TRANSFER {
+			center:=Vec{p.body.x+PW/2,p.body.y+PH/2}
+			strength:=1-abs(g.timer/REWIND_TRANSFER-0.5)*2
+			rl.DrawCircleGradient(center,48,alpha(TEAL,140*strength),alpha(TEAL,0))
+		}
+		actor(p,g.time-g.timer)
+		x:=g.hero.body.x+PW/2
+		if x<g.scroll+35 || x>g.scroll+W-35 {
+			mark:=clamp(x,g.scroll+62,g.scroll+W-62)
+			center_text("LAST ECHO",mark,H-98,1.25,TEAL)
+			rewind_icon(mark-12,H-111,8,TEAL)
+		}
+	} else if g.mode!=.Over { actor(g.hero,g.time) }
+}
+
+// Optional environmental fragments; toggled with N and never pause motion.
+draw_etchings :: proc(g:^Game) {
+	if !g.lore_enabled { return }
+	stories:=[ROOM_COUNT]string{
+		"THE FIRST KEEPER NEVER CLIMBED ALONE",
+		"BUILD A BRIDGE FOR THE ONE BEHIND YOU",
+		"THE FERRY REMEMBERS EVERY PASSENGER",
+		"TWO PATHS. ONE WAY HOME.",
+		"THE DARK HAS LEARNED TO COUNT",
+	}
+	for i in 0..<4 {
+		x:=184+f32(i*11)
+		line(x,342,x+9,355,1.4,alpha(GOLD,130))
+		line(x+9,355,x+5,366,1.4,alpha(GOLD,130))
+	}
+	label(stories[g.stage],181,382,1.15,alpha(GOLD,205))
+}

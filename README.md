@@ -1,0 +1,276 @@
+# REWIND · Ghost Ledger
+
+Platformer giải đố 2D viết bằng Odin và Raylib. Bạn có thể chạm đích sau khi
+thất bại, bởi mỗi lần ngã để lại **một bậc thang có thật**.
+
+## Chơi ngay
+
+Trên máy Linux x86-64 có giao diện đồ họa:
+
+```sh
+cd ~/Projects/rewind
+./ghost_ledger
+```
+
+Bản nhị phân trong gói nén cũng chạy bằng `./ghost_ledger` sau khi giải nén.
+Game dùng cửa sổ 1280×720, X11/XWayland và OpenGL. Không tải bất kỳ tệp âm
+thanh, hình ảnh, phông chữ, shader hay dữ liệu màn chơi nào. Âm thanh tạo
+bằng mã; nếu thiết bị không sẵn sàng, game vẫn chạy. Không cần Internet.
+
+| Phím | Tác dụng |
+|---|---|
+| Enter | Bắt đầu; chơi lại từ đầu khi thua/thắng; thoát replay để tự chơi |
+| A/D hoặc ←/→ | Đi sang trái/phải |
+| Space hoặc W | Nhảy; giữ để nhảy cao, thả sớm để nhảy thấp |
+| Shift + đi | Tì nhẹ vào một bóng khi đang đứng trên nền |
+| Khi chết (không cần phím) | Mất 1 mạng, tạo bóng rắn tại chỗ chết và lập tức lùi theo đường cũ. |
+| Enter hoặc Space (khi đang chiếu hiệu ứng/replay) | Bỏ qua hiệu ứng |
+| E | Bật công tắc; trên phà đặc biệt ở màn 3, để bóng có thể đi cùng phà |
+| Tab | Danh sách màn tập từ menu đầu hoặc màn thắng/thua; ←/→ để chọn, Enter để vào |
+| C (khi đang tập) | Về checkpoint ngay và giữ các bóng đã đặt |
+| M / K (menu) | Chọn Standard, Assist, Hard / tự bỏ qua hiệu ứng |
+| G | Bật/tắt bóng kỷ lục cá nhân, không va chạm |
+| P | Tạm dừng/tiếp tục |
+| R | Chơi lại chiến dịch từ màn 1 |
+| V | Xem bot giải cả 5 màn bằng điều khiển thông thường |
+| Esc | Thoát |
+
+**Màn 1:** đi sang phải tới dải gai đỏ, đừng nhảy. Lần chết đầu đã tạo một
+bóng và nhân vật tự lùi. Khi điều khiển lại được, chạy tới
+gần bóng xanh số 1, nhảy lên đó rồi nhảy thêm một lần sang gờ đá cao. Bước vào
+vòng vàng. Bấm V nếu muốn xem mẫu. Cờ chuyển từ trắng sang xanh khi đã lưu
+checkpoint; biểu tượng mũ vàng góc phải là mạng còn lại.
+
+## Cài và dựng từ mã nguồn
+
+1. Cài bản Odin cho hệ điều hành đang dùng theo [hướng dẫn chính thức](https://odin-lang.org/docs/install/).
+   Nếu giải nén bản dựng sẵn, giữ nguyên cả thư mục `vendor`, thêm thư mục có
+   trình biên dịch vào PATH và thử `odin version`.
+2. Bản này đã chạy với Odin `dev-2026-11-nightly:9a69916`, dùng binding
+   [vendor:raylib](https://pkg.odin-lang.org/vendor/raylib/) 6.2 đi kèm.
+   Không cần tải sprite hay cài thêm raylib bằng tay trên máy đã kiểm tra.
+   Trên Linux cần linker C, các thư viện phát triển X11/OpenGL tương ứng và
+   driver đồ họa của máy. Bản Raylib cũ có thể khác chữ ký DrawCircleGradient.
+3. Chạy tại thư mục chứa main.odin:
+
+```sh
+odin run .
+# Hoặc dựng bản chạy đã kiểm tra rồi chạy:
+odin build . -o:none -thread-count:1 -out:ghost_ledger
+./ghost_ledger
+```
+
+## Cơ chế và cân bằng
+
+- Mạng là ngân sách **mỗi màn**: Standard 5, Assist 7, Hard 3. Qua cổng nạp
+  lại đầy; checkpoint không nạp mạng. Lần chết cuối vẫn lùi theo đường cũ
+  rồi Game Over, không hồi sinh. Chơi lại từ màn đầu.
+- Mỗi lần chạm gai, laser hoặc đáy vực đều tạo bóng rắn tại đúng tọa độ chết,
+  trừ 1 mạng và lập tức chiếu nhân vật lùi theo đường đã đi trong 5 giây qua.
+  Đoạn lùi tối đa 0,75 giây. Bóng mới và các bóng cũ vẫn ở lại; điểm hồi
+  sinh phải đứng được trong thế giới hiện tại. Màn tập không trừ mạng.
+- Bóng thông thường không rơi, không trượt. Bóng đặt trên phà được đánh dấu
+  ở màn 3 chạy đồng tốc với phà. Chỉ Shift + đi mới dịch bóng được tối đa 12 px
+  so với chỗ cũ, không xuyên địa hình hoặc bóng khác. Bóng tồn tại tới khi qua
+  màn hay chơi lại. Mảng cố định 12 chỗ: nếu tùy chỉnh số mạng cao hơn, bóng
+  cũ nhất mất tính rắn và mờ dần khi hết chỗ. Bục phà không đi qua vùng gai.
+- Vật lý tiến theo bước 1/120 giây, vẽ nhắm 60 FPS. Va chạm AABB tách X và Y,
+  vận tốc rơi tối đa 860 px/s. Giữ được quyền bật nhảy 0,1 giây sau mép vực
+  và đệm phím nhảy sớm trước lúc đáp khoảng 0,1 giây.
+- Nhảy tối đa đo được 108,5 px; mỗi gờ khóa cao 134–142 px. Một bóng cao 48 px
+  làm độ chênh còn 86–94 px. Rào cản đến từ hình học, không phải khóa đếm chết.
+
+| Màn | Thử thách | Số mạng dùng trong replay |
+|---|---|---:|
+| First Light | Tạo bậc đầu tiên, nhảy qua khe | 1 |
+| The Breach | Qua vực, bật E ở trạm xa để mở cầu tắt, tạo bóng leo gờ | 1 |
+| Night Ferry | Canh phà, đặt bóng đè tấm áp lực để mở cổng | 1 |
+| Two Debts | Dưới: hai gờ khóa. Trên: bật E, đi phà vượt gờ thứ hai | 2 dưới / 1 trên |
+| Last Return | Hai bậc bóng, phà, laser theo nhịp và chuỗi bục hẹp | 2 |
+
+## Kiểm tra lại
+
+```sh
+odin check . -vet -warnings-as-errors
+odin run . -- --verify
+./ghost_ledger --demo
+./ghost_ledger --smoke
+```
+
+`--verify` chạy không cần mở cửa sổ. Bot chỉ đưa hướng đi và phím nhảy vào
+vòng vật lý thật. Có kiểm tra 16 pha phà khởi động khác nhau, nhảy thấp/cao,
+đệm phím, mép vực, va sườn phà, nền, tường, trần, đứng trên bóng, đẩy bóng,
+giới hạn số bóng, thua và khởi động lại. `--demo` là bản replay có hình.
+`--smoke` cần display, vẽ 380 khung hình trong cửa sổ ẩn, tua nhanh 20 bước
+vật lý mỗi khung và in FPS trung bình; sai số do GPU, compositor và tải máy.
+Ngoài ra kiểm tra pixel của nhân vật thật trên bốn khung tua ngược, kể cả
+giữa hai đầu đường; không chụp app hoặc cửa sổ khác.
+`--snap` giống smoke nhưng xuất thêm ba ảnh PNG của riêng game vào thư mục
+đang chạy. Ảnh không phải tài nguyên của game.
+
+## Bản đồ mã nguồn
+
+| Tệp | Nội dung |
+|---|---|
+| main.odin | Cửa sổ, input, fixed step và chế độ kiểm thử đồ họa |
+| config.odin | Kích thước, màu, cấu hình vật lý, kiểu Game |
+| game.odin | Máy trạng thái, hồi sinh và camera |
+| player.odin | Nhảy, AABB và hoạt ảnh |
+| corpse.odin | Bóng, đếm thứ tự, đẩy và vẽ |
+| level.odin | Dữ liệu số của 5 màn, gai, phà, cờ và cổng |
+| scenery.odin | Nhật thực, núi, đền, cầu và mặt nước parallax |
+| render.odin | Nền đá, nhân vật, vật cản và hiệu ứng vỡ |
+| glyph.odin, hud.odin | Chữ vẽ bằng hình chữ nhật, menu, HUD |
+| replay.odin | Bot đi mẫu và kiểm tra hồi quy |
+
+**Hướng mở rộng:** thêm phòng bằng các hàng `Row` trong level.odin, lưu
+replay của người chơi, thêm chế độ tính giờ hoặc bảng thành tích ít bóng nhất.
+
+
+## Bản mở rộng 1–20
+
+1. **Tua nhân vật, không tua thế giới.** Mọi lần chết đều tự tua.
+   Vòng lịch sử ghi trạng thái ở 120 Hz và tìm đúng khung 600 bước trước; nếu
+   ngắn, vướng gai, cửa, bóng, laser hoặc mất mặt phà thì chọn khung an toàn
+   gần mốc nhất. Đường lùi vẫn phát đủ đến mốc 5 giây hoặc mẫu cũ nhất
+   đã ghi, kể cả khi mốc cũ không an toàn. Sau đó mới chuyển rõ ràng tới
+   vị trí an toàn hoặc checkpoint. Nếu chưa ghi được đường đi, về cờ ngay
+   và báo NO PAST TRACK, không hiện thanh tua. Trạng thái giữ tốc độ dọc và
+   hướng nhìn; xác nhận lại bề mặt đang đỡ chân trong thế giới hiện tại.
+   **Nhân vật thật lùi ngược theo các vị trí đã ghi**, qua đổi hướng và đỉnh
+   cú nhảy, tối đa 0,75 giây cho đoạn lùi. Chuyển cảnh an toàn nếu cần thêm
+   tối đa 0,16 giây. Camera theo nhân vật.
+   Các khung liên tiếp chỉ đứng yên gộp lại khi chiếu, nhưng không đổi mốc hồi
+   sinh. Hình ảnh đi qua đoạn
+   cũ không kích va chạm; vật lý chỉ chạy lại khi về khung đích an toàn.
+   Nếu phải về cờ, hiện riêng BEACON RETURN. Enter/Space để bỏ hoạt ảnh;
+   bật FX ON trong menu (phím K) nếu muốn xem.
+2. **Đặt bóng và tua cùng lúc.** Cái chết mất đúng 1 mạng và đặt đúng 1 bóng
+   tại chỗ chết. Mọi bóng vẫn còn khi nhân vật lùi. Điểm về được chọn sau khi
+   tính bóng mới, để người chơi không xuất hiện chồng lên bóng.
+3. **Đường đi và đích tua.** Vừa bắt đầu tua, màn chơi hiện đường cũ, bóng ở
+   điểm quay lại và mũi tên tốc độ. Mốc thay thế tô vàng, hiện SAFE POINT
+   hoặc BEACON RETURN.
+4. **Không phải bấm khi chết.** Không có phím kích hoạt hay màn lựa chọn.
+   Enter/Space bỏ qua hiệu ứng đang chạy; K ở menu bỏ qua tự động.
+5. **Mạng tính theo màn.** Chỉ qua màn mới nạp lại. Cờ là nơi quay về khi
+   không còn khung lịch sử an toàn, không nạp mạng.
+6. **Hướng dẫn bằng cảnh.** Màn 1 dùng gai đỏ, cổng vàng, số và viền đỉnh
+   bóng, rồi một đường nhảy chấm vàng đến gờ. Không buộc mở trang hướng dẫn.
+7. **Hai đường thật ở Two Debts (màn 4).** Cả hai đều cần bóng đầu tiên.
+   Đường dưới qua khe và đặt bóng thứ hai. Đường trên: bật E trên gờ đầu,
+   nhảy sang phà khi nó áp sát, đi tới nửa phải và nhảy lên gờ thứ hai. Bot
+   kiểm thử qua cả hai bằng điều khiển, không đặt bóng sẵn.
+8. **Phà độc lập.** Hiệu ứng chỉ tạm ngưng mô phỏng; không
+   hoàn nguyên đồng hồ/phà. Khi chơi lại phà tiếp tục từ pha hiện tại. Lần
+   tua tiếp theo chỉ dùng phần đường đã đi sau khi vừa quay lại. Nếu
+   snapshot đứng trên phà giờ không còn bề mặt đỡ, dùng mốc an toàn khác.
+9. **Cầu tắt.** E trên bệ xa của vực màn 2 mở cầu quay lại và cầu không
+   đóng khi chết, hồi sinh hoặc tua.
+10. **Tập riêng.** Tab chọn màn đã mở. Không giới hạn số lần thử, C về cờ,
+    không ghi kỷ lục, không mở khóa hoặc làm mất tiến độ chiến dịch.
+11. **Tấm áp lực.** Màn 3: bóng nằm đè tấm ở gần gai làm cổng phía trên mở;
+    tấm và bóng đổi dấu báo. Tua giữ nguyên tấm đang đè.
+12. **Laser theo nhịp.** Màn 5: bóng chắn chùm theo vị trí thật. Vệt sáng
+    dừng ở cạnh bóng gần đầu phát nhất, không gây sát thương phía bị che.
+13. **Phà chở bóng.** Phà có dấu ở màn 3: bấm E khi đứng trên phà để hy
+    sinh, mất một mạng, đặt bóng và tự tua theo luật thường. Bóng đó đi cùng
+    phà; bóng thường đứng yên.
+14. **Nhịp vọng.** Bóng ở đĩa 2S màn 5 kích một nhịp ngắt laser và lặp đúng
+    một lần sau 2 giây mô phỏng. Chỉ lặp nhịp, không tua lại toàn bộ phím.
+15. **Bóng dễ đọc.** Viền trên sáng, cạnh ngắt, mắt/hướng và nhãn số; báo
+    bóng giữ tấm áp lực, chở, hoặc đang chờ nhịp.
+16. **Huy hiệu tùy chọn.** Thắng với 1 bóng, luôn quay về một khung lịch sử
+    an toàn thay vì về cờ (NO BEACON), hoặc thắng cả hai đường màn 4 trong
+    cùng chế độ. Huy hiệu không khóa nội dung.
+17. **Bóng kỷ lục cá nhân.** Hiển thị đường chạy tốt nhất của màn/chế độ
+    dưới dạng bóng không va chạm, G để tắt. Chỉ lưu cục bộ, không mạng.
+18. **Xem lại ngắn.** Mỗi lần qua cổng chiếu ~3,25 s, tô nơi ngã và lúc
+    đứng trên bóng. Enter/Space bỏ qua ngay.
+19. **Nhá trước cơ chế.** Tới gần cổng thấy gợi ý ngắn về thử thách kế tiếp.
+    Màn tập có thẻ kết thúc tương ứng.
+20. **Ba chế độ, cùng vật lý.** Assist 7 mạng, Standard 5, Hard 3 mỗi màn.
+    Cùng tốc độ, độ nhảy và bước vật lý.
+
+Tệp kỷ lục nhỏ lưu trong `~/.config/rewind-ghost-ledger/` theo mặc định
+(Linux), dùng thư mục cấu hình của hệ điều hành. Kỷ lục mới ghi vào
+`record-v3-*.bin`; màn đã mở từ bản cũ vẫn mở, còn kỷ lục cũ giữ nguyên
+trong tệp v2 riêng vì luật chơi khác nhau. Nếu không ghi được vẫn chơi bình thường. Chạy với `REWIND_SAVE_DIR=""` để không ghi trong phiên; có thể
+đặt biến này thành đường dẫn tuyệt đối để dùng dữ liệu kiểm thử riêng.
+
+`check_expansion.odin` kiểm hồi quy gameplay qua cả hai đường,
+`rewind.odin` quản lý lịch sử an toàn, `puzzles.odin` quản lý thiết bị,
+`recording.odin` xử lý kỷ lục/huy hiệu/replay, `rewind_ui.odin` trình bày
+trạng thái tự tua, đặt bóng và tập. Gói phát hành vẫn gồm duy nhất game, mã Odin và README.
+
+
+## Bản nâng cấp 30 mục
+
+Luật chính giữ nguyên: mỗi lần chết trừ một mạng, đặt một bóng rắn, rồi nhân
+vật tự đi lùi theo đường đã đi trong tối đa 5 giây trước đó. Đoạn lùi thường
+tối đa 0,75 giây. Tốc độ chuyển động, lực nhảy, 5 màn chính và thứ tự mở màn
+không đổi. Không cần Z/X. Chế độ tập, Annex, Weekly và Workshop không ghi
+chồng kỷ lục chiến dịch.
+
+| Mục | Nội dung | Thử nhanh |
+|---:|---|---|
+| 1 | Gợi ý tùy chọn 3 nấc: vật cần xem, chỗ cần nhìn, động tác có thể thử | H trong màn |
+| 2 | Sửa sượt mép đầu khi nhảy tối đa 4 px; không thêm tầm nhảy hay xuyên vật | Nhảy sượt góc; kiểm thử `verify_tuning` |
+| 3 | Assist vẽ cung nhảy mô phỏng rồi đánh dấu đích nguy hiểm | Chọn Assist bằng M; chỉnh Jump Guide trong F1 |
+| 4 | Viền vùng gai chính xác, tín hiệu laser sắp bắn, chế độ kiểm tra hitbox | F3; phòng Last Return |
+| 5 | Nhãn và biểu tượng nguyên nhân chết trong cảnh tua | Thử chạm gai hoặc rơi vực |
+| 6 | Giữ cùng hướng ở điểm hồi gần bẫy chỉ chặn bước sắp gây chết trong 0,2 giây; nhảy/đổi hướng luôn phản hồi | Thử giữ hướng sau tua |
+| 7 | Camera nhìn theo hướng đi; khi tua giữ cả nhân vật và vị trí bóng cũ trong khung nếu đủ chỗ | Màn dài hoặc lùi trước khi đổi hướng |
+| 8 | Dấu đáp và âm phân biệt đá, bóng và phà | Nhảy thử ở Night Ferry |
+| 9 | Âm tổng hợp khi tua, dừng âm sạch khi bỏ cảnh; tín hiệu sẵn sàng khi tua xong | FX bật; Enter/Space bỏ cảnh |
+| 10 | Đổi phím và nút tay cầm, chỉnh deadzone và mẫu một tay | F1; controller Guide hoặc tổ hợp Start/Select |
+| 11 | Giảm chuyển động nền/hạt, vẫn giữ nhân vật lùi đầy đủ | F1 → Reduced motion, tách khỏi K |
+| 12 | HUD lớn, độ tương phản cao, viền hình khác nhau và letterbox khi đổi kích thước cửa sổ | F1; kéo đổi cỡ cửa sổ |
+| 13 | Bóng làm đối trọng cho thang với nấc một/hai bóng | F4 → Counterweight |
+| 14 | Bóng một chiều: nhảy lên xuyên từ dưới, đứng được trên mặt trên | F4 → Conductive Rail |
+| 15 | Nam châm ray kéo bóng đến vị trí đánh dấu | E cạnh cần gạt trong Conductive Rail |
+| 16 | Một bóng dẫn điện nối đồng thời hai đầu tiếp xúc để mở cổng | Conductive Rail |
+| 17 | Tia phản xạ đi theo đường nhìn thấy được tới đầu nhận | F4 → The Return Signal |
+| 18 | Xem trước bóng sẽ thu hồi, xác nhận lần hai, không hoàn mạng | Shift+E hai lần cạnh bóng trong Annex |
+| 19 | Đệm bật giúp lên vùng thử thách cao | The Return Signal |
+| 20 | Trường đảo trọng lực cục bộ có mũi tên báo hướng | The Return Signal |
+| 21 | Chạm rơ-le rồi đi ngược lại, dùng lại chính bóng cầu trước đó | The Return Signal |
+| 22 | Ba phòng phụ tuyển chọn: dạy một ý, biến thể, rồi phối hợp | F4, trái/phải và Enter |
+| 23 | Weekly ngoại tuyến xoay 4 phòng thủ công đã kiểm thử theo tuần UTC | F7; F8 đổi biến thể để tập |
+| 24 | Chuyện ngắn trong hình khắc; không ngắt điều khiển | N bật/tắt văn khắc màn chính; E ở dấu Archive trong Annex |
+| 25 | Đồng hồ thời gian điều khiển thật và split checkpoint, bỏ thời gian xem hiệu ứng | Khi chạy và F5 sau khi qua cổng |
+| 26 | Bản đồ nhiệt chết/điểm trở về lưu cục bộ | F5 trong phần tổng kết |
+| 27 | So hai đường khác nhau và số bóng/thời gian; không so split khác endpoint | Vượt cả hai đường ở Two Debts, F5 |
+| 28 | Xuất dữ liệu phím và dấu phiên bản, phát lại hoặc kiểm tra ngoại tuyến | F6 sau khi qua màn; lệnh bên dưới |
+| 29 | Workshop lưới để đặt sàn, gai, phà, cờ, điểm đầu/đích và cặp công tắc–cửa | F2, 0–8 chọn cọ, T thử, Z undo |
+| 30 | Kiểm tra điểm đầu/đích và khả năng tiếp cận công tắc khi cửa còn đóng; chứng nhận bằng replay input thắng thật | F2 → Test; qua đích rồi F2/T và Ctrl+S |
+
+**Annex:** bấm E khi đứng sát dấu imprint để đặt bóng; đó là cùng giao dịch
+chết+tua của màn thường. Annex có thử không giới hạn. Phòng ba cần chạm
+rơ-le trên trần, rồi quay về cổng trái trên chính bóng đã dùng để đi sang.
+
+**Workshop:** chuột trái kéo để vẽ, chuột phải kéo để xóa. Công tắc (7) và
+cửa hai ô (8) đi thành một cặp. Trong lượt thử, đứng cạnh công tắc rồi bấm E
+để mở cửa. T vào/ra chạy thử;
+Ctrl+S lưu phòng và chứng nhận nếu có, Ctrl+O mở bản cục bộ. Một phòng vượt
+kiểm tra hình học không có nghĩa đã chắc chắn vượt được; nhãn có proof chỉ
+hiện sau khi chuỗi input thực được phát lại và chạm đích.
+
+**Tổng kết:** sau đoạn phát lại ngắn, ghi chú tự mở; Enter tiếp tục, F5
+chuyển qua lại. K chỉ bỏ phần chuyển động, không bỏ trang tổng kết.
+Các thiết lập hỗ trợ hiện áp dụng trong một phiên chạy.
+
+**Replay:** phím F6 lúc tổng kết chỉ xuất khi có chuỗi input chiến dịch hợp
+lệ; dữ liệu nằm ở thư mục `replays` trong thư mục dữ liệu game. Không chia sẻ
+tự động. Để mở tệp đã chọn:
+
+```sh
+./ghost_ledger --verify-replay /duong-dan/lan-choi.rewind
+./ghost_ledger --replay /duong-dan/lan-choi.rewind
+```
+
+Tệp replay không phải video và không chạy mã trong tệp. Trình phát xác minh
+giới hạn dữ liệu, phiên bản mô phỏng và trạng thái kết thúc. Replays khác phiên
+bản bị từ chối thay vì mô phỏng sai. Set `REWIND_SAVE_DIR=""` khi thử mà
+không muốn ghi profile. `odin run . -- --verify` chạy kiểm thử Annex, Weekly,
+Workshop, nhật ký/replay và toàn bộ chiến dịch; `--smoke` kiểm cửa sổ ẩn.

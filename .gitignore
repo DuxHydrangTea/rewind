@@ -1,0 +1,13 @@
+/rewind
+/ghost_ledger
+/rewind-*.png
+/dist/
+
+# Local compiler, replay and safety artifacts
+/ghost_ledger.next
+/*.o
+/core
+/core.*
+/*.rewind
+/.env
+/.env.*
