@@ -48,6 +48,46 @@ gần bóng xanh số 1, nhảy lên đó rồi nhảy thêm một lần sang g�
 vòng vàng. Bấm V nếu muốn xem mẫu. Cờ chuyển từ trắng sang xanh khi đã lưu
 checkpoint; biểu tượng mũ vàng góc phải là mạng còn lại.
 
+## Tủ bản chơi (Lần 18)
+
+Chạy `python3 scripts/rewind_versions.py list` để xem bản đánh số trong
+`dist`, theo thứ tự số. Lệnh chỉ đọc, không chạy bản nào, không chạm hồ
+sơ. `verified` là khớp dấu kiểm tra đã chốt cục bộ; `consistent` chỉ là
+tự khớp checksum, không phải chữ ký. Khi chạy từ gói đã giải nén, danh
+mục kiểm bản chạy và hai dấu phiên bản/cây nguồn. Dùng
+`sha256sum -c SHA256SUMS` từ thư mục đó để đối chiếu mọi tệp trong gói.
+
+Để dùng thử một bản đã ghim trong hồ sơ mới, hãy chọn tên chưa tồn tại:
+
+```sh
+python3 scripts/rewind_versions.py preview rewind-lan-17 --profile thu-lan-17 --new
+python3 scripts/rewind_versions.py launch rewind-lan-17 --profile thu-lan-17 --new --confirm TOKEN
+```
+
+Thay `TOKEN` bằng `plan_token` của lần xem trước, giữ nguyên bản và hồ
+sơ. Chỉ lệnh thứ hai tạo hồ sơ riêng và mở game, không đổi `./ghost_ledger`
+hay di chuyển dữ liệu. Với hồ sơ đã tạo, bỏ `--new` ở cả hai lệnh; không
+dùng lại hồ sơ đã khóa vào bản khác. Bản chưa ghim (gồm chính LAN18 khi
+đứng riêng) cần thêm `--expect-binary SHA256` từ nguồn đối chiếu bạn đã
+tin cậy vào cả hai lệnh, không lấy mã đo được của tệp lạ làm bằng chứng.
+
+Muốn xem tủ trong game, tạo bản chụp đọc-only theo ý bạn rồi mở **F6 →
+Tủ bản chơi** từ hub hoặc khi tạm dừng:
+
+```sh
+python3 scripts/rewind_versions.py list --ui > /duong/dan/rewind-versions.tsv
+REWIND_VERSION_CATALOGUE=/duong/dan/rewind-versions.tsv ./ghost_ledger
+```
+
+Nếu không cung cấp bản chụp, tủ chỉ báo chưa có dữ liệu. Nó không quét
+máy hay tự mở game/bản khác; nút sao chép chỉ chép lệnh xem trước.
+Xem [ghi chú, báo cáo và dung lượng](docs/VERSIONS.md). Với một tệp do bạn
+chọn, dùng `python3 scripts/workshop_versions.py --help` hoặc
+`python3 scripts/rewind_replay_verify.py --help` để kiểm tra trên bản tương
+thích; các lệnh kiểm không ghi tiến độ.
+
+Bản Linux: `dist/rewind-lan-18`, gói `dist/rewind-lan-18-linux-x86_64.tar.gz`.
+
 ## Vệt & Máy (bảy phòng phối hợp)
 
 Bấm **Ctrl+Shift+F10** ở hub, hoặc chọn thẻ **Vệt & Máy**. **Ctrl+F10**

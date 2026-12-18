@@ -1,3 +1,18 @@
+# Rewind – Lần 18: Tủ bản chơi
+
+- Danh mục offline sắp thứ tự số, phân biệt thiếu từng nửa, sai định dạng,
+  tệp không khớp và checksum chỉ tự khớp. So cả bản ELF và gói trước khi
+  cho chọn bản đã ghim. Không chạy tệp khi quét hay xem trước.
+- Mở một bản đã chọn bằng xác nhận riêng và hồ sơ cục bộ cách ly; hồ sơ
+  mới chỉ được tạo nếu có `--new`. Không đổi bản chạy mặc định hoặc chép
+  dữ liệu người chơi sang phiên bản khác.
+- F6 → Tủ bản chơi đọc báo cáo bạn đã chọn; biểu tượng và chữ phân biệt
+  trạng thái, sao chép lệnh xem trước nhưng không tự mở bản khác.
+- Công cụ Workshop và replay kiểm tệp được chọn trên máy mô phỏng đã
+  xác minh, phân biệt không hỗ trợ/không đủ bằng chứng/tệp sai.
+- Ghi chú, báo cáo gọn và tổng byte cho bản đánh số. Gói Linux có thể tự
+  đối chiếu tệp nhưng không tự chứng nhận danh tính nhà phát hành.
+
 # Rewind – Lần 17: Vệt & Máy
 
 Bảy phòng tùy chọn ghép dấu vọng với cáp, nước, nhịp, gió và băng tải.

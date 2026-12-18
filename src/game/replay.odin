@@ -17,6 +17,7 @@ verify :: proc() {
 	verify_pack_suite()
 	verify_lien_khu_suite()
 	verify_echo_links_suite()
+	verify_version_catalogue()
 	verify_devices_soak()
 	verify_wind_rooms()
 	verify_station_ui()

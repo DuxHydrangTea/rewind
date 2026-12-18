@@ -169,24 +169,44 @@ def procfd(n):
     return f"/proc/self/fd/{n}"
 
 
-def launch(vault, name, build):
+def launch_environment(verified=False):
+    env = os.environ.copy()
+    if verified:
+        env = {k:v for k,v in env.items() if not k.startswith(("LD_","REWIND_"))}
+        if "REWIND_VERSION_CATALOGUE" in os.environ:
+            env["REWIND_VERSION_CATALOGUE"] = os.environ["REWIND_VERSION_CATALOGUE"]
+    env.pop("REWIND_EDITOR_VERIFY_DIR",None)
+    return env
+
+
+def probe_version(executable,build,env):
+    # Version probing cannot access any of the selected profile descriptors.
+    try:
+        found = subprocess.run([procfd(executable),"--version"],pass_fds=(executable,),
+                               env={**env,"REWIND_SAVE_DIR":""},capture_output=True,timeout=5,check=False)
+    except subprocess.TimeoutExpired:
+        raise Refusal("The selected executable did not answer its version check.") from None
+    if found.returncode or found.stdout.split()!=[b"Rewind",build.encode("ascii")]:
+        raise Refusal("The selected executable reports a different build.")
+
+
+def launch(vault, name, build, *, verified_fd=None, profile_guard=None):
+    # The catalogue can provide an already validated immutable descriptor.
+    # This keeps one managed-profile isolation/lock path for both callers.
+    chosen = binary_for(build) if verified_fd is None else contextlib.nullcontext(verified_fd)
     with (shelf(vault, "profiles") as rooms,
           directory(rooms, name, private=True) as root,
           profile_lock(root) as lock, directory(root, "save", private=True) as save,
-          binary_for(build) as executable):
+          chosen as executable):
         meta = profile_meta(root)
+        if profile_guard is not None:
+            profile_guard(root,save,meta)
         if meta["build"] is not None and meta["build"] != build:
             bind_profile(root, meta, build)  # gives the safe, actionable refusal
         scan_tree(save)
-        env = os.environ.copy()
-        env.pop("REWIND_EDITOR_VERIFY_DIR", None)
-        # Version probing has no save access even in older shipped builds.
-        probe_env = {**env, "REWIND_SAVE_DIR": ""}
+        env = launch_environment(verified_fd is not None)
         args = [procfd(executable)]
-        found = subprocess.run(args + ["--version"], pass_fds=(executable,), env=probe_env,
-                               capture_output=True, timeout=5, check=False)
-        if found.returncode or found.stdout.split() != [b"Rewind", build.encode("ascii")]:
-            raise Refusal("The selected executable reports a different build.")
+        probe_version(executable,build,env)
         with directory(root, "xdg", private=True) as custom:
             with contextlib.ExitStack() as stack:
                 copies = {key: stack.enter_context(directory(custom, child, private=True))

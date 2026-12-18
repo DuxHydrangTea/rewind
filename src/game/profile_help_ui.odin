@@ -150,10 +150,16 @@ profile_help_control :: proc(g:^Game,buttons:UI_Buttons) -> bool {
 	v:=&profile_help_state
 	if !profile_help_available(g) {
 		open:=v.controls.open
-		if open { v^={} }
+		if open { v^={}; version_catalogue_view={} }
 		profile_help_open=false
 		return open
 	}
+	if version_catalogue_view.open {
+		if rl.IsKeyPressed(.F6) { v^={}; version_catalogue_view={}; profile_help_open=false }
+		else { version_catalogue_input(buttons) }
+		return true
+	}
+	versions:=v.controls.open && buttons.practice
 	click:=-1
 	toggle:=rl.IsKeyPressed(.F6) || (!v.controls.open && buttons.hint)
 	if rl.IsMouseButtonPressed(.LEFT) {
@@ -161,11 +167,19 @@ profile_help_control :: proc(g:^Game,buttons:UI_Buttons) -> bool {
 		if ok {
 			if !v.controls.open { toggle=toggle || rl.CheckCollisionPointRec(p,profile_help_link_rect(g.mode)) }
 			else {
+				versions=versions || rl.CheckCollisionPointRec(p,VERSION_CATALOGUE_LINK)
 				for r,i in profile_help_buttons {
 					if rl.CheckCollisionPointRec(p,r) { click=i; break }
 				}
 			}
 		}
+	}
+	if versions && !toggle {
+		v.controls.revealed=false
+		v.path,v.name={},{}
+		v.path_len,v.name_len,v.page=0,0,0
+		version_catalogue_begin(v.kind)
+		return true
 	}
 	vertical:=int(buttons.down)-int(buttons.up)
 	long_path:=v.controls.revealed && profile_help_pages(v)>1
@@ -273,6 +287,7 @@ profile_help_footprint_draw :: proc(v:^Profile_Help_View) {
 profile_help_draw :: proc() {
 	v:=&profile_help_state
 	if !v.controls.open { return }
+	if version_catalogue_view.open { draw_version_catalogue(); return }
 	block(0,0,W,H,alpha(INK,237))
 	rw_card({126,44,1028,632},TEAL)
 	ui_label("SAVE PROFILE","HỒ SƠ LƯU",166,70,3.5,GOLD)
@@ -280,6 +295,7 @@ profile_help_draw :: proc() {
 	// Use the regular font to preserve the exact spelling from --version.
 	profile_help_ascii(profile_help_build(),752,78,23,LIGHT)
 	profile_help_copy("Running build","Bản game đang chạy",752,60,15,18,TEAL,350)
+	draw_version_catalogue_link()
 	en,vi:=PROFILE_HELP_KIND_EN,PROFILE_HELP_KIND_VI
 	kind_color:=GOLD if v.kind==.Unknown else TEAL
 	u,vv:=PROFILE_HELP_SCOPE_EN,PROFILE_HELP_SCOPE_VI
