@@ -105,7 +105,11 @@ editor_json_schema :: proc(bytes:[]byte) -> bool {
 	return true
 }
 
-editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=false,metadata:^Editor_Metadata=nil,verify_replay:=true) -> bool {
+// Parsed candidate from an opened document. A claim or raw tape is never
+// returned as an Editor_Proof to ordinary read callers until simulated.
+Editor_Pending_Proof :: struct {proof:Editor_Proof,claim:u64,bad:bool}
+
+editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=false,metadata:^Editor_Metadata=nil,verify_replay:=true,pending:^Editor_Pending_Proof=nil) -> bool {
 	if len(bytes)==0 || len(bytes)>ED_FILE_CAP || !editor_json_depth(bytes) { return false }
 	if strict && !editor_json_schema(bytes) { return false }
 	d:=Editor_Document{spawn=-1,exit=-1,checkpoint=-1,switch_cell=-1,gate_cell=-1,goal_echoes=-1,goal_jumps=-1,goal_ticks=-1}
@@ -143,9 +147,8 @@ editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=f
 	if d.version<5 && (m.notes.len>0 || editor_has_challenge(m.rules) || goal_claim!=0) { return false }
 	if strict && editor_check(&room).problem!="" { return false }
 	proof:Editor_Proof
-	if verify_replay {
+	if verify_replay || pending!=nil {
 		valid:=len(d.inputs)>0 && d.proof_version==ED_PROOF_VERSION
-		outcome:Challenge_Outcome
 		if valid {
 			proof.len=len(d.inputs)
 			proof.checksum=(u64(d.checksum_high)<<32)|u64(d.checksum_low)
@@ -153,15 +156,21 @@ editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=f
 				if v<0 || v>255 || !editor_valid_word(u8(v)) { valid=false; break }
 				proof.tape[i]=u8(v)
 			}
+		}
+		if pending!=nil {
+			pending^={proof=proof,claim=goal_claim,bad=!valid && (len(d.inputs)>0 || goal_claim!=0)}
+			proof={}
+		} else {
+			outcome:Challenge_Outcome
 			if valid { valid=editor_replay(&room,proof.tape[:proof.len],proof.checksum,&m.rules,&outcome) }
+			if strict && !valid && len(d.inputs)>0 { return false }
+			if goal_claim!=0 {
+				verified_goal:=valid && outcome.passed && goal_claim==editor_goal_checksum(&room,m.rules)
+				if strict && !verified_goal { return false }
+				if verified_goal { proof.goal_checksum=goal_claim }
+			}
+			if !valid { proof={} }
 		}
-		if strict && !valid && len(d.inputs)>0 { return false }
-		if goal_claim!=0 {
-			verified_goal:=valid && outcome.passed && goal_claim==editor_goal_checksum(&room,m.rules)
-			if strict && !verified_goal { return false }
-			if verified_goal { proof.goal_checksum=goal_claim }
-		}
-		if !valid { proof={} }
 	}
 	r^=room
 	p^=proof
@@ -169,7 +178,7 @@ editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=f
 	return true
 }
 
-editor_read_file :: proc(path:string,r:^Editor_Room,p:^Editor_Proof,strict:=false,metadata:^Editor_Metadata=nil,verify_replay:=true) -> bool {
+editor_read_file :: proc(path:string,r:^Editor_Room,p:^Editor_Proof,strict:=false,metadata:^Editor_Metadata=nil,verify_replay:=true,pending:^Editor_Pending_Proof=nil) -> bool {
 	info,err:=os.lstat(path,context.allocator)
 	if err!=nil { return false }
 	defer os.file_info_delete(info,context.allocator)
@@ -180,7 +189,7 @@ editor_read_file :: proc(path:string,r:^Editor_Room,p:^Editor_Proof,strict:=fals
 	buffer:=make([]byte,int(info.size))
 	defer delete(buffer)
 	_,read_err:=os.read_full(f,buffer)
-	return read_err==nil && editor_deserialize(buffer,r,p,strict,metadata,verify_replay)
+	return read_err==nil && editor_deserialize(buffer,r,p,strict,metadata,verify_replay,pending)
 }
 
 editor_write_file :: proc(dir,path:string,r:^Editor_Room,tape:[]u8,create_only:=false,metadata:^Editor_Metadata=nil,goal_checksum:u64=0) -> bool {
@@ -192,7 +201,7 @@ editor_write_file :: proc(dir,path:string,r:^Editor_Room,tape:[]u8,create_only:=
 		prior:Editor_Room
 		prior_proof:Editor_Proof
 		// Never replace a foreign, damaged or non-regular file.
-		if !editor_read_file(path,&prior,&prior_proof) { return false }
+		if !editor_read_file(path,&prior,&prior_proof,verify_replay=false) { return false }
 	} else if err!=.Not_Exist { return false }
 	data:=editor_serialize(r,tape,metadata,goal_checksum)
 	if data==nil { return false }

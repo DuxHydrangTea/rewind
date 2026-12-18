@@ -108,6 +108,7 @@ editor_verify_round4 :: proc() {
 		launch_editor_game(&g)
 		assert(g.challenge.id==CHALLENGE_WORKSHOP && g.rec==nil)
 		for word in tape[:n] { step(&g,editor_decode(word)) }
+		editor_job_flush()
 		assert(g.finished_run && editor_has_proof())
 		assert(editor_has_goal_proof()==(run==ok))
 	}

@@ -101,12 +101,8 @@ rec_wind_archive :: proc(r:^Run_Recorder) {
 			old.practice!=t.practice || old.version!=t.version || !rt_replay_verify(old) { return }
 		if old.active<=t.active { return }
 	} else if e!=.Not_Exist { return }
-	contents:=make([]u8,RT_HEAD+t.n)
-	defer delete(contents)
 	h:=rt_header(t)
-	copy(contents[:RT_HEAD],h[:])
-	copy(contents[RT_HEAD:],t.data[:t.n])
-	rs_replace(archive,path,contents)
+	rs_replace(archive,path,h[:],t.data[:t.n])
 }
 rt_device_caption :: proc(e:Device_Event,buf:[]byte) -> string {
 	if e.kind==.Collapse {

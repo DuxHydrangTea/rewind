@@ -34,6 +34,7 @@ verify_run_notes :: proc() {
 	}
 	assert(falls==2 && returns==2)
 	rt_verify_controls(&r.tape)
+	verify_replay_seek_perf()
 	rt_verify_study_tools(r)
 	low:=j.last
 	rn_clear_check(r,&g,true)
@@ -66,7 +67,7 @@ verify_run_notes :: proc() {
 // No view/window/profile functions are needed.
 rt_verify_controls :: proc(t:^RT_Tape) {
 	idx:RT_Index
-	defer { delete(idx.snapshots); delete(idx.marks) }
+	defer rc_index_close(&idx)
 	assert(rt_run(t,&idx) && len(idx.marks)>=2)
 	v:RT_View
 	death:=rt_event_target(&idx,0,1)
@@ -108,10 +109,15 @@ rt_verify_study_tools :: proc(r:^Run_Recorder) {
 	at,ok:=rc_split_end(&r.notes.report,0)
 	assert(ok && rc_open(r,t,at,.Closed))
 	p:=r.rec_panel
-	assert(p.view.g.ticks==at && p.view.g.level.checkpoint>0 && p.view.g.rec==nil)
+	assert(p.mode==.Opening)
+	for p.mode==.Opening { rc_open_tick(r,p) }
+	for rt_is_seeking(&p.view) { _ = rt_seek_batch(t,&p.view,p.view.seek,RT_FRAME_BUDGET) }
+	assert(p.mode==.Replay && p.view.g.ticks==at && p.view.g.level.checkpoint>0 && p.view.g.rec==nil)
 	v:=t.data[0]
 	t.data[0]=0xff
-	assert(!rc_open(r,t,at,.Closed))
+	assert(rc_open(r,t,at,.Closed))
+	for p.mode==.Opening { rc_open_tick(r,p) }
+	assert(p.mode==.Closed && p.error!="")
 	t.data[0]=v
 	rc_panel_close(r)
 	fmt.println("PASS: local bookmarks, UTF-8 CSV escaping, exact stats replay seek")

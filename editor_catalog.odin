@@ -3,6 +3,7 @@ package main
 import "core:fmt"
 import "core:os"
 import "core:strings"
+import "core:time"
 import rl "vendor:raylib"
 
 ED_NAME_CAP :: 32
@@ -20,6 +21,22 @@ editor_room_query:Editor_Name
 editor_selected_room,editor_confirm_room:int
 editor_dialog_note:string
 editor_dirty:bool
+
+Editor_Shelf_Stamp :: struct {
+	modified:time.Time,
+	device:u64,
+	inode:u128,
+	size:i64,
+}
+Editor_Shelf_Cache :: struct {
+	folder:string,
+	list:Editor_List,
+	stamps:[ED_ROOMS_CAP]Editor_Shelf_Stamp,
+	parsed_last:int,
+}
+editor_shelf,editor_shares:Editor_Shelf_Cache
+ED_REFRESH_SHELF :: Rect{703,164,115,36}
+
 
 editor_name_text :: proc(n:^Editor_Name) -> string { return transmute(string)n.bytes[:n.len] }
 editor_name_byte :: proc(c:u8) -> bool {
@@ -54,7 +71,19 @@ editor_catalog_dir_ok :: proc(folder:string) -> bool {
 	defer os.file_info_delete(fi,context.allocator)
 	return fi.type==.Directory
 }
-editor_catalog_list :: proc(folder:string,include_meta:=false) -> (out:Editor_List) {
+editor_catalog_list :: proc(folder:string,include_meta:=false,cache:^Editor_Shelf_Cache=nil,force:=false) -> (out:Editor_List) {
+	stamps:[ED_ROOMS_CAP]Editor_Shelf_Stamp
+	if cache!=nil {
+		cache.parsed_last=0
+		if folder!=cache.folder {
+			delete(cache.folder)
+			cache.folder=strings.clone(folder)
+			cache.list={}
+		}
+	}
+	// On reopen or refresh compare on-disk stamps; typing only refilters
+	// the in-memory result. Forced refresh handles same-stamp changes.
+	defer if cache!=nil { cache.list=out; cache.stamps=stamps }
 	if !editor_catalog_dir_ok(folder) { return }
 	files,e:=os.read_directory_by_path(folder,ED_ROOMS_CAP*4,context.allocator)
 	if e!=nil { return }
@@ -68,19 +97,34 @@ editor_catalog_list :: proc(folder:string,include_meta:=false) -> (out:Editor_Li
 		if !editor_name_valid(name) { continue }
 		at:=out.count
 		for at>0 && name<editor_name_text(&out.names[at-1]) {
-			out.names[at],out.tags[at]=out.names[at-1],out.tags[at-1]
+			out.names[at],out.tags[at],stamps[at]=out.names[at-1],out.tags[at-1],stamps[at-1]
 			at-=1
 		}
 		editor_name_set(&out.names[at],name)
 		out.tags[at]={}
+		stamp:=Editor_Shelf_Stamp{f.modification_time,f.device,f.inode,f.size}
+		stamps[at]=stamp
 		if include_meta && f.size>0 && f.size<=ED_FILE_CAP {
-			path:=editor_named_path(folder,name)
-			defer delete(path)
-			r:Editor_Room
-			p:Editor_Proof
-			m:Editor_Metadata
-			if editor_read_file(path,&r,&p,metadata=&m,verify_replay=false) {
-				out.tags[at]=editor_room_tags(&r,m)
+			found:=false
+			if cache!=nil && !force {
+				for j in 0..<cache.list.count {
+					if stamp==cache.stamps[j] && name==editor_name_text(&cache.list.names[j]) {
+						out.tags[at]=cache.list.tags[j]
+						found=true
+						break
+					}
+				}
+			}
+			if !found {
+				if cache!=nil { cache.parsed_last+=1 }
+				path:=editor_named_path(folder,name)
+				defer delete(path)
+				r:Editor_Room
+				p:Editor_Proof
+				m:Editor_Metadata
+				if editor_read_file(path,&r,&p,metadata=&m,verify_replay=false) {
+					out.tags[at]=editor_room_tags(&r,m)
+				}
 			}
 		}
 		out.count+=1
@@ -117,12 +161,14 @@ editor_new_name_dialog :: proc(duplicate:bool) {
 	editor_dialog=.New_Copy
 }
 editor_store_current :: proc(new_copy:bool) -> bool {
+	// A named draft may be unfinished, but never publish a proof for bad geometry.
+	editor_validate_draft()
 	root:=rec_directory()
 	defer delete(root)
 	folder:=editor_catalog_path(root)
 	defer delete(folder)
 	name:=&editor_name_input if new_copy else &editor_current_name
-	n:=editor_certificate.len if editor_has_proof() else 0
+	n:=editor_certificate.len if editor_validation.problem=="" && editor_has_proof() else 0
 	if !editor_name_valid(editor_name_text(name)) {
 		editor_dialog_note="Use 1-32 letters, digits, spaces, dashes or underscores."
 		return false
@@ -175,26 +221,27 @@ editor_catalog_filter :: proc(input:^Editor_List,query:string) -> (out:Editor_Li
 	}
 	return
 }
-editor_open_room_dialog :: proc(importing:=false) {
+editor_rebuild_shelf :: proc(importing,force:bool) {
 	root:=rec_directory()
 	defer delete(root)
 	folder:=editor_share_path(root) if importing else editor_catalog_path(root)
 	defer delete(folder)
-	editor_full_list=editor_catalog_list(folder,true)
-	editor_room_list=editor_full_list
+	cache:=&editor_shares if importing else &editor_shelf
+	editor_full_list=editor_catalog_list(folder,true,cache,force)
+	editor_room_list=editor_catalog_filter(&editor_full_list,editor_name_text(&editor_room_query))
+	editor_selected_room,editor_confirm_room=0,-1
+}
+editor_open_room_dialog :: proc(importing:=false) {
 	editor_room_query={}
+	editor_rebuild_shelf(importing,false)
 	editor_import_previewed=false
 	editor_dialog=.Import_Picker if importing else .Open_Room
-	editor_selected_room,editor_confirm_room=0,-1
 	editor_dialog_note="Choose a JSON from workshop-share to preview."
 	if !importing { editor_dialog_note="Choose a room. The last row opens the legacy file read-only." }
 }
-
 editor_load_choice :: proc(i:int) -> bool {
 	root:=rec_directory()
 	defer delete(root)
-	room:Editor_Room
-	certificate:Editor_Proof
 	path:string
 	name:Editor_Name
 	if i==editor_room_list.count { path=editor_path(root) }
@@ -207,18 +254,7 @@ editor_load_choice :: proc(i:int) -> bool {
 		}
 	}
 	defer delete(path)
-	if !editor_read_file(path,&room,&certificate) {
-		editor_dialog_note="No valid room at this location. Draft was not changed."
-		return false
-	}
-	editor_draft,editor_certificate,editor_current_name=room,certificate,name
-	editor_undo,editor_redo={},{}
-	editor_selected={}
-	editor_proof_stale=false
-	editor_dirty=false
-	editor_validation=editor_check(&editor_draft)
-	editor_status="Loaded a legacy copy. Its original stays unchanged." if name.len==0 else "Loaded named room."
-	return true
+	return editor_job_read(.Room,path,name)
 }
 
 editor_name_keys :: proc(n:^Editor_Name) -> bool {
@@ -255,6 +291,11 @@ editor_dialog_input :: proc(point:Vec,tap:bool) {
 		}
 		return
 	}
+	if rl.IsKeyPressed(.F5) || tap && editor_hover(point,ED_REFRESH_SHELF) {
+		editor_rebuild_shelf(editor_dialog==.Import_Picker,true)
+		editor_dialog_note="Refreshed from disk. Current draft unchanged."
+		return
+	}
 	if editor_name_keys(&editor_room_query) {
 		editor_room_list=editor_catalog_filter(&editor_full_list,editor_name_text(&editor_room_query))
 		editor_selected_room,editor_confirm_room=0,-1
@@ -281,7 +322,7 @@ editor_dialog_input :: proc(point:Vec,tap:bool) {
 		} else if editor_dirty && editor_confirm_room!=editor_selected_room {
 			editor_confirm_room=editor_selected_room
 			editor_dialog_note="Unsaved changes: press Enter or click this room again to discard."
-		} else if editor_load_choice(editor_selected_room) { editor_dialog=.Closed }
+		} else { _=editor_load_choice(editor_selected_room) }
 	}
 }
 
@@ -308,6 +349,7 @@ editor_dialog_draw :: proc(point:Vec) {
 		rw_text(editor_name_text(&editor_name_input),346,294,22,LIGHT)
 		editor_draw_button({796,366,152,42},label,TEAL,true,point)
 	case .Open_Room,.Import_Picker:
+		editor_draw_button(ED_REFRESH_SHELF,"REFRESH F5",TEAL,false,point)
 		rw_text("OPEN WORKSHOP ROOM" if editor_dialog==.Open_Room else "PREVIEW LOCAL JSON",332,177,25,LIGHT)
 		rw_text("FILTER:",332,220,15,TEAL)
 		q:=editor_name_text(&editor_room_query)

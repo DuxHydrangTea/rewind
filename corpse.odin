@@ -52,7 +52,7 @@ leave_echo :: proc(g: ^Game) {
 	g.serial += 1
 	ride:=-1
 	if g.stage==2 && g.hero.ground==1 && g.wind_id==0 { ride=1 }
-	if belt:=device_belt_rider(g,g.hero); belt!=-1 { ride=belt }
+	if g.devices.layout.belt_count>0 { if belt:=device_belt_rider(g,g.hero); belt!=-1 { ride=belt } }
 	pulse:=g.stage==4 && overlap(b,pulse_pad())
 	g.bodies[g.count]={b,b.x,g.hero.face,g.serial,ride,pulse,0}
 	g.devices.carry_seen[g.count]=0
@@ -65,7 +65,7 @@ nudge :: proc(g: ^Game, id: int, dx: f32) {
 	next := e.box
 	next.x = clamp(next.x+dx*0.28,e.anchor-MAX_PUSH,e.anchor+MAX_PUSH)
 	for t,i in g.level.tiles[:g.level.count] {
-		if device_tile_live(g,i) && overlap(next,t.box) { return }
+		if overlap(next,t.box) && (g.devices.layout.crumble_count==0 || device_tile_live(g,i)) { return }
 	}
 	for other,i in g.bodies[:g.count] {
 		if id != i && overlap(next,other.box) { return }

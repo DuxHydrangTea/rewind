@@ -169,8 +169,8 @@ rb_handle :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View) -> bool {
 		return true
 	}
 	if rl.IsKeyPressed(.J) {
-		rt_seek(t,v,index,int(b.file.marks[b.cursor].frame))
-		v.paused=true
+		rt_request_seek(t,v,index,int(b.file.marks[b.cursor].frame))
+		return true
 	}
 	return false
 }

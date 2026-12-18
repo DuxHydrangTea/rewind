@@ -20,6 +20,50 @@ ALPHABET :: [?][7]u8 {
 	{0,0,0,0,0,0,4}, {0,0,4,0,0,4,0}, {0,4,4,31,4,4,0},
 }
 
+// Precompute contiguous horizontal runs in every 5×7 glyph. For an
+// opaque glyph on the integer pixel grid, coalesce vertically adjacent
+// identical spans too; translucent or fractional geometry keeps exact old runs.
+Glyph_Span :: struct {row,tail,len,height:u8}
+Glyph_Spans :: struct {spans:[21]Glyph_Span,count:int}
+glyph_normal,glyph_opaque:[len(ALPHABET)]Glyph_Spans
+glyph_cached:bool
+
+glyph_init :: proc() {
+	if glyph_cached { return }
+	rows := ALPHABET
+	for font,idx in rows {
+		h:=&glyph_normal[idx]
+		v:=&glyph_opaque[idx]
+		for row,y in font {
+			length:u8
+			for x in 0..<6 {
+				if (row << u32(x)) & 16 != 0 { length+=1 }
+				else if length>0 {
+					h.spans[h.count]={u8(y),u8(x),length,1}
+					h.count+=1
+					length=0
+				}
+			}
+		}
+		used:[21]bool
+		for q,i in h.spans[:h.count] {
+			if used[i] { continue }
+			s:=q
+			for k in i+1..<h.count {
+				b:=h.spans[k]
+				if b.row>s.row+s.height { break }
+				if !used[k] && b.row==s.row+s.height && b.tail==s.tail && b.len==s.len {
+					used[k]=true
+					s.height+=1
+				}
+			}
+			v.spans[v.count]=s
+			v.count+=1
+		}
+	}
+	glyph_cached=true
+}
+
 glyph :: proc(ch: u8, x,y,size:f32, color:rl.Color) {
 	i := -1
 	switch {
@@ -32,6 +76,22 @@ glyph :: proc(ch: u8, x,y,size:f32, color:rl.Color) {
 	case ch=='+': i=40
 	}
 	if i<0 { return }
+	if perf_reference_render { glyph_reference(i,x,y,size,color); return }
+	glyph_init()
+	spans:=&glyph_normal[i]
+	if color.a==255 && size>0 && abs(x)<1_000_000 && abs(y)<1_000_000 &&
+	   x==f32(i32(x)) && y==f32(i32(y)) && size==f32(i32(size)) {
+		spans=&glyph_opaque[i]
+	}
+	widths:[6]f32
+	for j in 1..<len(widths) { widths[j]=widths[j-1]+size }
+	for q in spans.spans[:spans.count] {
+		w:=widths[q.len]
+		rl.DrawRectangleRec({x+f32(q.tail)*size-w,y+f32(q.row)*size,w,size*f32(q.height)},color)
+	}
+}
+
+glyph_reference :: proc(i:int,x,y,size:f32,color:rl.Color) {
 	rows := ALPHABET
 	for row,j in rows[i] {
 		run: f32

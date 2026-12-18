@@ -25,7 +25,7 @@ main :: proc() {
 	ui_frame_init()
 	ui_settings_init()
 	defer ui_frame_close()
-	if !hidden { ui_sound_open() }
+	if !hidden { perf_apply_cap(); ui_sound_open() }
 	defer ui_sound_close()
 	if arg=="--benchmark" { dense_benchmark(); return }
 	editor_init()
@@ -242,24 +242,46 @@ run :: proc(autoplay:bool) {
 	accum:f32
 	selection:=0
 	pending,pending_action:=false,false
+	frame_clock:Frame_Recovery
 	for !rl.WindowShouldClose() {
-		dt:=min(rl.GetFrameTime(),0.1)
+		started_frame:=rl.GetTime() if perf_collecting() else -1
+		frame_dt:=rl.GetFrameTime()
+		perf_frame_begin(f64(frame_dt))
+		dt:=min(frame_dt,0.1)
+		geometry:=rl.IsWindowResized()
 		before_focus:=g.mode
 		unfocused:=ui_focus_gate(&g)
-		if unfocused || (before_focus==.Play && g.mode==.Pause) {
+		blocked:=unfocused || rl.IsWindowMinimized() || (before_focus==.Play && g.mode==.Pause)
+		timing_discard:=frame_discard_time(&frame_clock,rl.GetScreenWidth(),rl.GetScreenHeight(),blocked,geometry)
+		if timing_discard {
+			dt=0
 			pending,pending_action,accum=false,false,0
-			paint(&g,demo,selection,&training,&challenge_menu)
+		}
+		if blocked {
+			pending,pending_action,accum=false,false,0
+			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
 			continue
 		}
-		ui_fullscreen_input()
+		if rl.IsKeyPressed(.F11) {
+			ui_fullscreen_input()
+			frame_clock.discard_next=true
+			pending,pending_action,accum=false,false,0
+			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
+			continue
+		}
+		if perf_control(&g) {
+			pending,pending_action,accum=false,false,0
+			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
+			continue
+		}
 		editor_ok:=(g.challenge.id==0 && g.mode!=.Challenge_Menu) || g.challenge.id==CHALLENGE_WORKSHOP
 		if g.challenge.id==CHALLENGE_WORKSHOP && !editor_open && !ui_settings_open &&
 		   !ui_restart_modal.open && (g.mode==.Play || g.mode==.Pause) &&
 		   (rl.IsKeyPressed(.F2) || rl.IsKeyPressed(.T)) { record_challenge_attempt(g.rec,&g) }
-		if !ui_restart_modal.open && !journey_view.open && (ui_settings_handle(&g) || (editor_ok && editor_menu(&g))) {
+		if !ui_restart_modal.open && !journey_view.open && ((editor_ok && editor_job_busy() && editor_menu(&g)) || ui_settings_handle(&g) || (editor_ok && editor_menu(&g))) {
 			workshop_challenge_recorder(&g,challenge_rec)
 			pending,pending_action,accum=false,false,0
-			paint(&g,demo,selection,&training,&challenge_menu)
+			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
 			continue
 		}
 		cmd,buttons:=ui_controls(&g,demo)
@@ -270,13 +292,13 @@ run :: proc(autoplay:bool) {
 			if used,target:=journey_handle(&g,r,buttons); used {
 				launch_from_journey(&g,&training,r,target)
 				pending,pending_action,accum=false,false,0
-				paint(&g,demo,selection,&training,&challenge_menu)
+				paint(&g,demo,selection,&training,&challenge_menu,started_frame)
 				continue
 			}
 		}
 		if !ui_restart_modal.open && !demo && challenge_ui_input(&challenge_menu,&g,challenge_rec,buttons,dt) {
 			pending,pending_action,accum=false,false,0
-			paint(&g,demo,selection,&training,&challenge_menu)
+			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
 			continue
 		}
 		if used,ok:=ui_restart_handle(&g,buttons); used {
@@ -291,19 +313,19 @@ run :: proc(autoplay:bool) {
 				}
 			}
 			pending,pending_action,accum=false,false,0
-			paint(&g,demo,selection,&training,&challenge_menu)
+			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
 			continue
 		}
 		if a:=ui_hub_request(&g,buttons); a!=.None {
 			dispatch_hub(&g,&training,&demo,r,&selection,a)
 			pending,pending_action,accum=false,false,0
-			paint(&g,demo,selection,&training,&challenge_menu)
+			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
 			continue
 		}
 		training.notice_time=max(0,training.notice_time-dt)
 		if training_input(&g,&training,&selection,&demo,buttons) {
 			pending,pending_action,accum=false,false,0
-			paint(&g,demo,selection,&training,&challenge_menu)
+			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
 			continue
 		}
 		old_mode:=g.mode
@@ -321,8 +343,8 @@ run :: proc(autoplay:bool) {
 		resolve_overlay(&g,dt,buttons.skip)
 		sound_transition(old_mode,&g,buttons.skip || g.skip_fx)
 		ui_hint_tick(&g,buttons.hint,dt)
-		pending=pending || (g.mode==.Play && old_mode==.Play && cmd.jump)
-		pending_action=pending_action || (g.mode==.Play && cmd.action)
+		pending=pending || (!timing_discard && g.mode==.Play && old_mode==.Play && cmd.jump)
+		pending_action=pending_action || (!timing_discard && g.mode==.Play && cmd.action)
 		accum+=training_frame_time(&g,&training,dt)
 		for accum>=STEP {
 			cmd.jump,cmd.action=pending,pending_action
@@ -335,7 +357,7 @@ run :: proc(autoplay:bool) {
 		}
 		if g.mode==.Over && g.challenge.id!=0 { record_challenge_attempt(g.rec,&g) }
 		journey_observe(&g,r,demo,training.kind!=.None || g.challenge.id!=0)
-		paint(&g,demo,selection,&training,&challenge_menu)
+		paint(&g,demo,selection,&training,&challenge_menu,started_frame)
 	}
 }
 
@@ -359,6 +381,7 @@ smoke :: proc(snap:bool) {
 	restart(&g)
 	verify_rewind_framebuffer()
 	verify_station_visuals()
+	verify_perf_pixels()
 	start:=rl.GetTime()
 	touched:[ROOM_COUNT]bool
 	shown_echo, shown_death:=false,false

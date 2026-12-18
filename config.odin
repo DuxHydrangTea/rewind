@@ -77,6 +77,8 @@ Game :: struct {
 	preview: Player,
 	preview_ago, rewind_ago, rewind_count: int,
 	rewind_route: [PAST_CAP+1]i16,
+	rewind_trail:[REWIND_DRAW_POINTS]Vec,
+	rewind_trail_count:int,
 	beacon_notice: f32,
 	preview_exact: bool,
 	mechanisms: Mechanisms,

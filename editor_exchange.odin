@@ -23,7 +23,7 @@ editor_rename_room :: proc(folder,old_name,new_name:string) -> bool {
 	if old=="" || new_path=="" { return false }
 	r:Editor_Room
 	p:Editor_Proof
-	if !editor_read_file(old,&r,&p) { return false }
+	if !editor_read_file(old,&r,&p,verify_replay=false) { return false }
 	// Create the new name without replacement, then remove the old link.
 	// On a filesystem failure at removal, retaining both names is safe.
 	if os.link(old,new_path)!=nil { return false }
@@ -54,6 +54,7 @@ editor_start_exchange :: proc(mode:Editor_Dialog) {
 		editor_status="Save this draft under a name before renaming."
 		return
 	}
+	if mode==.Export { editor_validate_draft() }
 	if mode==.Export && editor_validation.problem!="" {
 		editor_status="Fix the red geometry issue before exporting."
 		return
@@ -93,13 +94,16 @@ editor_commit_exchange :: proc(mode:Editor_Dialog) -> bool {
 		editor_status="Renamed the saved room only. Geometry and proof unchanged."
 	case .Export:
 		n:=editor_certificate.len if editor_has_proof() else 0
-		if !editor_export_room(share,name,&editor_draft,editor_certificate.tape[:n],&editor_meta,editor_certificate.goal_checksum if editor_has_goal_proof() else 0) {
+		// An exact non-stale certificate is already simulated. Do not replay
+		// it synchronously again on an interactive export; recheck geometry.
+		if editor_check(&editor_draft).problem!="" ||
+		   !editor_named_save(share,name,&editor_draft,editor_certificate.tape[:n],true,&editor_meta,editor_certificate.goal_checksum if editor_has_goal_proof() else 0) {
 			editor_dialog_note="Not exported: name exists or room/storage is invalid."
 			return false
 		}
 		editor_status="Offline JSON copy exported to workshop-share. Existing files untouched."
 	case .Import_Copy:
-		if !editor_import_previewed { return false }
+		if !editor_import_previewed || editor_check(&editor_import_room).problem!="" { return false }
 		if !editor_named_save(folder,name,&editor_import_room,editor_import_proof.tape[:editor_import_proof.len],true,&editor_import_meta,editor_import_proof.goal_checksum) {
 			editor_dialog_note="Not imported: name exists, room shelf full or storage unavailable."
 			return false
@@ -118,16 +122,10 @@ editor_preview_choice :: proc(i:int) -> bool {
 	share:=editor_share_path(root)
 	defer delete(share)
 	name:=editor_room_list.names[i]
-	if !editor_preview_file(share,editor_name_text(&name),&editor_import_room,&editor_import_proof,&editor_import_meta) {
-		editor_dialog_note="Rejected: file size, JSON, gate layout or attached replay invalid."
-		return false
-	}
-	editor_import_name=name
-	editor_import_check=editor_check(&editor_import_room)
-	editor_import_previewed=true
-	editor_dialog=.Import_Preview
-	editor_dialog_note="Checked offline. Nothing has been written or loaded into the editor."
-	return true
+	if !editor_catalog_dir_ok(share) { return false }
+	path:=editor_named_path(share,editor_name_text(&name))
+	defer delete(path)
+	return editor_job_read(.Import,path,name)
 }
 editor_preview_draw :: proc(point:Vec) {
 	rw_text("IMPORT PREVIEW ONLY",332,177,25,LIGHT)

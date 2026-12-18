@@ -4,7 +4,8 @@ import "core:fmt"
 import rl "vendor:raylib"
 
 RT_STRIDE :: 3600
-RT_MAX_SEEK :: RT_LIMIT/RT_STRIDE+1
+RT_MAX_SEEK :: 8
+RT_FRAME_BUDGET :: 192
 RT_MAX_MARKS :: RT_LIMIT
 RT_Mark :: struct { frame:int, death,beacon,device:bool, e:Device_Event }
 RT_Snapshot :: struct {frame:int,g:Game}
@@ -12,38 +13,78 @@ RT_Index :: struct {
 	snapshots:[dynamic]RT_Snapshot,
 	marks:[dynamic]RT_Mark,
 }
+RT_Work :: enum {Pending, Good, Bad}
+RT_Validation :: struct {
+	g:Game,
+	frame,stride:int,
+	state:RT_Work,
+}
+RT_Seek :: struct {
+	g:Game,
+	frame,target:int,
+	pending,paused:bool,
+}
 RT_View :: struct {
 	g:Game,
 	frame:int,
 	accum:f32,
 	paused, slow:bool,
+	seek:^RT_Seek,
 }
 
-rt_run :: proc(t:^RT_Tape, index:^RT_Index) -> bool {
+rt_verify_begin :: proc(t:^RT_Tape,job:^RT_Validation,index:^RT_Index,cache:=true) {
+	job.frame,job.state=0,.Bad
 	if t==nil || !t.valid || t.n<=0 || t.n>RT_LIMIT || t.n>len(t.data) ||
 	   t.stage>=ROOM_COUNT || t.mode>=3 || t.wind_id>RT_WIND_COUNT || (t.challenge.id>0 && !rch_id_ok(t.challenge.id)) || (t.wind_id>0 && (!t.practice || t.start!=0)) || t.active<=0 || t.active>t.n ||
-	   !(t.start>=0 && t.start<=86400*7) { return false }
-	g:Game
-	rt_start_room(t,&g)
-	for i in 0..<t.n {
-		if index!=nil && i%RT_STRIDE==0 && len(index.snapshots)<RT_MAX_SEEK {
-			append(&index.snapshots,RT_Snapshot{i,g})
+	   !(t.start>=0 && t.start<=86400*7) { return }
+	rt_start_room(t,&job.g)
+	job.state=.Pending
+	job.stride=max(RT_STRIDE,(t.n+RT_MAX_SEEK-1)/RT_MAX_SEEK)
+	if index!=nil {
+		rc_index_close(index)
+		if cache { index.snapshots=make([dynamic]RT_Snapshot,0,(t.n-1)/job.stride+1) }
+	}
+}
+
+rt_replay_word :: proc(t:^RT_Tape,g:^Game,i:int) -> bool {
+	if g.mode==.Rewinding { finish_rewind(g) }
+	return g.mode==.Play && rt_apply(t,g,i)
+}
+
+rt_verify_batch :: proc(t:^RT_Tape,job:^RT_Validation,index:^RT_Index,budget:int) -> RT_Work {
+	if job.state!=.Pending { return job.state }
+	g:=&job.g
+	stop:=min(t.n,job.frame+budget) // freeze the Odin range bound before advancing job.frame
+	for i in job.frame..<stop {
+		if index!=nil && cap(index.snapshots)>0 && i%job.stride==0 {
+			assert(len(index.snapshots)<RT_MAX_SEEK)
+			append(&index.snapshots,RT_Snapshot{i,g^})
 		}
-		if g.mode==.Rewinding { finish_rewind(&g) }
-		if g.mode!=.Play { return false }
+		if g.mode==.Rewinding { finish_rewind(g) }
 		s,c:=g.serial,g.level.checkpoint
-		if !rt_apply(t,&g,i) { return false }
+		if g.mode!=.Play || !rt_apply(t,g,i) { job.state=.Bad; return .Bad }
 		if index!=nil && (s!=g.serial || c!=g.level.checkpoint) && len(index.marks)<RT_MAX_MARKS {
 			append(&index.marks,RT_Mark{frame=i+1,death=s!=g.serial,beacon=c!=g.level.checkpoint})
 		}
+		job.frame=i+1
 	}
-	ok:=g.mode==.Review && g.ticks==t.active && rt_state_hash(&g)==t.verify && g.rec==nil
+	if job.frame<t.n { return .Pending }
+	ok:=g.mode==.Review && g.ticks==t.active && rt_state_hash(g)==t.verify && g.rec==nil
 	if ok && t.challenge.id>0 {
 		z:=&t.challenge
 		ok=g.challenge.outcome==z.outcome && g.challenge.layout==z.layout && g.challenge.rules==z.rules
-		if ok { ok=challenge_terminal(&g,z.id,challenge_rules_hash(z.rules),z.outcome) }
+		if ok { ok=challenge_terminal(g,z.id,challenge_rules_hash(z.rules),z.outcome) }
 	}
-	if ok && index!=nil && g.wind_id>0 { rt_insert_wind_marks(t,index,&g) }
+	if ok && index!=nil && g.wind_id>0 { rt_insert_wind_marks(t,index,g) }
+	job.state=.Good if ok else .Bad
+	return job.state
+}
+
+rt_run :: proc(t:^RT_Tape,index:^RT_Index,term:^Game=nil) -> bool {
+	job:RT_Validation
+	rt_verify_begin(t,&job,index)
+	ok:=rt_verify_batch(t,&job,index,RT_LIMIT)==.Good
+	if ok && term!=nil { term^=job.g }
 	return ok
 }
 
@@ -87,21 +128,49 @@ rt_apply :: proc(t:^RT_Tape,g:^Game,i:int) -> bool {
 	return true
 }
 
-rt_seek :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index, frame:int) {
+rt_seek_prepare :: proc(t:^RT_Tape,work:^RT_Seek,index:^RT_Index,frame:int,paused:bool) {
 	target:=clamp(frame,0,t.n)
-	if len(index.snapshots)==0 { rt_start_room(t,&v.g); v.frame=0 }
-	else {
-		n:=min(target/RT_STRIDE,len(index.snapshots)-1)
-		p:=&index.snapshots[n]
-		v.g,v.frame=p.g,p.frame
+	work.frame,work.target,work.pending,work.paused=0,target,true,paused
+	if len(index.snapshots)==0 { rt_start_room(t,&work.g); return }
+	n:=len(index.snapshots)-1
+	for n>0 && index.snapshots[n].frame>target { n-=1 }
+	p:=&index.snapshots[n]
+	work.g,work.frame=p.g,p.frame
+}
+
+rt_seek_batch :: proc(t:^RT_Tape,v:^RT_View,work:^RT_Seek,budget:int) -> RT_Work {
+	if !work.pending { return .Bad }
+	stop:=min(work.target,work.frame+budget)
+	for i in work.frame..<stop {
+		if !rt_replay_word(t,&work.g,i) { work.pending=false; return .Bad }
+		work.frame=i+1
 	}
-	for v.frame<target {
-		if v.g.mode==.Rewinding { finish_rewind(&v.g) }
-		if v.g.mode!=.Play { break }
-		rt_apply(t,&v.g,v.frame)
-		v.frame+=1
-	}
-	v.accum=0
+	if work.frame<work.target { return .Pending }
+	v.g,v.frame,v.accum,v.paused=work.g,work.frame,0,work.paused
+	work.pending=false
+	return .Good
+}
+
+rt_seek :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,frame:int) {
+	work:RT_Seek
+	rt_seek_prepare(t,&work,index,frame,v.paused)
+	_ = rt_seek_batch(t,v,&work,RT_LIMIT)
+}
+
+rt_request_seek :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,frame:int,paused:=true) {
+	if v.seek==nil { v.seek=new(RT_Seek) }
+	rt_seek_prepare(t,v.seek,index,frame,paused)
+	// Commit cached/few frames immediately; long targets leave the displayed
+	// Game, clock, pause mode and bookmark label untouched until completed.
+	_ = rt_seek_batch(t,v,v.seek,RT_FRAME_BUDGET)
+}
+
+rt_is_seeking :: proc(v:^RT_View) -> bool { return v.seek!=nil && v.seek.pending }
+rt_cancel_seek :: proc(v:^RT_View) {
+	if rt_is_seeking(v) { v.seek.pending=false }
+}
+rt_view_close :: proc(v:^RT_View) {
+	if v.seek!=nil { free(v.seek); v.seek=nil }
 }
 
 rt_event_target :: proc(index:^RT_Index,frame:int,dir:int) -> int {
@@ -146,18 +215,23 @@ rt_confirm_card :: proc(t:^RT_Tape, hint:string) {
 	difficulty:=[3]string{"STANDARD","ASSIST","HARD"}
 	label:="STATION" if t.wind_id>0 else "PRACTICE" if t.practice else "CAMPAIGN"
 	room:=rt_station_scope(t) if t.wind_id>0 else int(t.stage)+1
-	descr:=fmt.bprintf(buf[:],"ROOM %d / %s / %s / %.2f ACTIVE S",room,label,difficulty[t.mode],f32(t.active)*STEP)
+	descr:=fmt.bprintf(buf[:],"ROOM %d / %s / %s / %d INPUT FRAMES",room,label,difficulty[t.mode],t.n)
+	if t.valid { descr=fmt.bprintf(buf[:],"ROOM %d / %s / %s / %.2f ACTIVE S",room,label,difficulty[t.mode],f32(t.active)*STEP) }
 	if t.challenge.id>0 {
 		z:=&t.challenge
 		status:="CLAIM PASS / RECHECK ON OPEN" if z.outcome.passed else "CLAIM FAIL / RECHECK ON OPEN"
 		descr=fmt.bprintf(buf[:],"%s / %.2f ACTIVE S / RULES %016X",status,f32(t.active)*STEP,challenge_rules_hash(z.rules))
 	}
 	center_text(descr,W/2,292,1.9,LIGHT)
-	version_text:="MATCHED STATION LAYOUT / VERSION" if t.wind_id>0 else "MATCHED SIMULATION VERSION" if t.version==rec_sim_checksum() else "COMPATIBLE EARLIER REPLAY VERSION"
+	version_text:="ACCEPTED STATION VERSION" if t.wind_id>0 else "MATCHED SIMULATION VERSION" if t.version==rec_sim_checksum() else "COMPATIBLE EARLIER REPLAY VERSION"
 	checksum:=fmt.bprintf(buf[:],"%s %016X",version_text,t.version)
-	if t.challenge.id>0 { checksum=fmt.bprintf(buf[:],"EXACT LAYOUT %016X / ENGINE %016X",t.challenge.layout,t.version) }
+	if t.challenge.id>0 {
+		checksum=fmt.bprintf(buf[:],"%s %016X / ENGINE %016X",
+			"EXACT LAYOUT" if t.valid else "CLAIMED LAYOUT",t.challenge.layout,t.version)
+	}
 	center_text(checksum,W/2,350,1.8,GOLD)
-	center_text("CHECKSUM VERIFIED / VIEW ONLY / PROGRESS UNCHANGED",W/2,400,1.7,TEAL)
+	center_text("INPUT CHECKSUM CHECKED / VIEW ONLY / NO SAVE CHANGES" if t.valid else
+		"HEADER AND SIZE CHECKED / INPUTS NOT OPENED",W/2,400,1.7,TEAL)
 	center_text(hint,W/2,472,1.95,LIGHT)
 }
 
@@ -225,8 +299,16 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 	} else {
 		center_text("P / PAUSE    PERIOD / STEP    S / SLOW    ENTER / SKIP REWIND",W/2,H-51,1.85,LIGHT)
 	}
-	center_text("LEFT RIGHT JUMP EVENTS     BACKSPACE RETURN" if inline else "LEFT RIGHT JUMP EVENTS     ESC CLOSE",W/2,H-26,1.65,LIGHT)
+	controls:="LEFT RIGHT JUMP EVENTS     BACKSPACE RETURN" if inline else "LEFT RIGHT JUMP EVENTS     ESC CLOSE"
+	if rt_is_seeking(v) { controls="CANCEL KEEPS THE CURRENT FRAME" }
+	center_text(controls,W/2,H-26,1.65,LIGHT)
 	rb_ui(t,b,track)
+	if rt_is_seeking(v) {
+		block(328,106,624,43,alpha(INK,239))
+		work:=v.seek
+		info:=fmt.bprintf(buf[:],"SEEKING %d / %d FRAMES   ESC / CANCEL",work.frame,work.target)
+		center_text(info,W/2,123,1.55,GOLD)
+	}
 }
 
 rt_advance :: proc(t:^RT_Tape,v:^RT_View,elapsed:f32) {
@@ -239,22 +321,27 @@ rt_advance :: proc(t:^RT_Tape,v:^RT_View,elapsed:f32) {
 }
 
 rt_controls :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View,dt:f32) {
+	if rt_is_seeking(v) {
+		if rl.IsKeyPressed(.ESCAPE) || rl.IsKeyPressed(.BACKSPACE) { rt_cancel_seek(v) }
+		else { _ = rt_seek_batch(t,v,v.seek,RT_FRAME_BUDGET) }
+		return
+	}
 	if rb_handle(t,v,index,b) { return }
 	_, keys:=ui_controls(&v.g,false)
-	if keys.confirm && v.frame==t.n { rt_seek(t,v,index,0); v.paused=false }
+	if keys.confirm && v.frame==t.n { rt_request_seek(t,v,index,0,false) }
 	if rl.IsKeyPressed(.P) { v.paused=!v.paused; v.accum=0 }
 	if rl.IsKeyPressed(.S) { v.slow=!v.slow; v.accum=0 }
 	dir:=int(rl.IsKeyPressed(.RIGHT))-int(rl.IsKeyPressed(.LEFT))
 	if dir!=0 {
 		frame:=rt_event_target(index,v.frame,dir)
-		if frame>=0 { rt_seek(t,v,index,frame); v.paused=true }
+		if frame>=0 { rt_request_seek(t,v,index,frame); return }
 	}
 	if keys.skip && v.g.mode==.Rewinding { finish_rewind(&v.g) }
 	if rl.IsKeyPressed(.PERIOD) { v.paused=true; v.accum=0; rt_fixed_frame(t,v) }
 	rt_advance(t,v,dt)
 }
 
-rt_view :: proc(t:^RT_Tape) {
+rt_view :: proc(t:^RT_Tape,path:string="",preview:^RT_File_Stamp=nil) {
 	rl.SetConfigFlags({.WINDOW_RESIZABLE,.MSAA_4X_HINT})
 	rl.InitWindow(W,H,"REWIND / OFFLINE REPLAY")
 	defer rl.CloseWindow()
@@ -263,19 +350,37 @@ rt_view :: proc(t:^RT_Tape) {
 	defer ui_frame_close()
 	rl.SetTargetFPS(60)
 	if !rt_validate_confirm(t) { return }
+	if preview!=nil {
+		details:=t^
+		if err:=rt_load(path,t,preview); err!="" {
+			fmt.eprintln("Replay rejected:",err)
+			// Keep the preflight labels truthful if the file changed on disk.
+			for !rl.WindowShouldClose() { rt_confirm_card(&details,"REPLAY REJECTED OR CHANGED / ESC / CLOSE") }
+			return
+		}
+	}
 	index:RT_Index
 	defer rc_index_close(&index)
-	if !rt_run(t,&index) {
+	job:=new(RT_Validation)
+	defer free(job)
+	rt_verify_begin(t,job,&index)
+	buf:[96]byte
+	for !rl.WindowShouldClose() && job.state==.Pending {
+		rt_confirm_card(t,fmt.bprintf(buf[:],"CHECKING EXACT FINISH %d / %d   ESC / CLOSE",job.frame,t.n))
+		_ = rt_verify_batch(t,job,&index,RT_FRAME_BUDGET)
+	}
+	if job.state!=.Good {
 		for !rl.WindowShouldClose() { rt_confirm_card(t,"SIMULATION DOES NOT MATCH / ESC / CLOSE") }
 		return
 	}
 	rl.SetExitKey(.KEY_NULL)
 	v:RT_View
+	defer rt_view_close(&v)
 	bookmarks:RB_View
 	rb_load(t,&bookmarks)
 	rt_seek(t,&v,&index,0)
 	for !rl.WindowShouldClose() {
-		if rl.IsKeyPressed(.ESCAPE) && !bookmarks.renaming { break }
+		if rl.IsKeyPressed(.ESCAPE) && !bookmarks.renaming && !rt_is_seeking(&v) { break }
 		rt_controls(t,&v,&index,&bookmarks,rl.GetFrameTime())
 		rt_draw_view(t,&v,&index,&bookmarks)
 	}

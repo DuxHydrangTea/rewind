@@ -11,6 +11,15 @@ spawn :: proc(g: ^Game) {
 	g.mode = .Play
 }
 
+// X resolution cannot change Y; Y resolution cannot change X. This
+// prefilter retains the original enumeration and tests the live other axis.
+x_candidate :: proc(p:^Player,b:Rect) -> bool {
+	return b.height>0 && b.width>0 && b.y<p.body.y+p.body.height && p.body.y<b.y+b.height
+}
+y_candidate :: proc(p:^Player,b:Rect) -> bool {
+	return b.height>0 && b.width>0 && b.x<p.body.x+p.body.width && p.body.x<b.x+b.width
+}
+
 solve_x :: proc(p: ^Player, target: Rect, dx:f32) {
 	if !overlap(p.body,target) { return }
 	if dx>0 { p.body.x = target.x-p.body.width }
@@ -80,17 +89,21 @@ advance_player :: proc(g: ^Game, cmd: Controls) {
 	if cmd.axis != 0 { p.face = cmd.axis }
 	if p.ground != GROUND_AIR { p.stride += abs(cmd.axis)*STEP*16 }
 	dx := cmd.axis*SPEED*STEP
-	if g.devices.layout.wind_count>0 || g.devices.layout.belt_count>0 {
-		dx+=(wind.x+device_belt_speed(g,p^))*STEP
-	}
+	if g.devices.layout.belt_count>0 { dx+=(wind.x+device_belt_speed(g,p^))*STEP }
+	else if g.devices.layout.wind_count>0 { dx+=wind.x*STEP }
 	p.body.x = clamp(p.body.x+dx,0,g.level.width-PW)
-	for tile,i in g.level.tiles[:g.level.count] { if tile_active(g,i) { solve_x(p,tile.box,dx) } }
-	for echo,i in g.bodies[:g.count] {
-		if cmd.push && p.ground>=0 && overlap(p.body,echo.box) { nudge(g,i,dx) }
-		solve_x(p,g.bodies[i].box,dx)
+	if dx!=0 || cmd.push {
+		for tile,i in g.level.tiles[:g.level.count] { if x_candidate(p,tile.box) && tile_active(g,i) { solve_x(p,tile.box,dx) } }
+		for echo,i in g.bodies[:g.count] {
+			if !x_candidate(p,echo.box) { continue }
+			if cmd.push && p.ground>=0 && overlap(p.body,echo.box) { nudge(g,i,dx) }
+			solve_x(p,g.bodies[i].box,dx)
+		}
 	}
+	// Nudge can move an echo off the pressure plate; sample dynamic solids
+	// after that side effect, just as the original ordered solver did.
 	aux := extra_solids(g)
-	for box in aux { solve_x(p,box,dx) }
+	if dx!=0 { for box in aux { if x_candidate(p,box) { solve_x(p,box,dx) } } }
 	p.ground = GROUND_AIR
 	pre_y:=p.body.y
 	p.body.y += p.vy*STEP
@@ -100,8 +113,8 @@ advance_player :: proc(g: ^Game, cmd: Controls) {
 		q.x+=corner_tweak(p^,pre_y,boxes[:])
 		if q.x>=0 && q.x+PW<=g.level.width && hazard_kind(g,q)==.None { p.body.x=q.x }
 	}
-	for tile,i in g.level.tiles[:g.level.count] { if tile_active(g,i) { solve_y(p,tile.box,i) } }
-	for echo,i in g.bodies[:g.count] { solve_y(p,echo.box,ECHO_BASE+i) }
-	for box,i in aux { solve_y(p,box,AUX_BASE+i) }
+	for tile,i in g.level.tiles[:g.level.count] { if y_candidate(p,tile.box) && tile_active(g,i) { solve_y(p,tile.box,i) } }
+	for echo,i in g.bodies[:g.count] { if y_candidate(p,echo.box) { solve_y(p,echo.box,ECHO_BASE+i) } }
+	for box,i in aux { if y_candidate(p,box) { solve_y(p,box,AUX_BASE+i) } }
 	if g.stage==3 && p.ground==3 && g.serial==1 && g.mechanisms.high_power { g.route_high=true }
 }

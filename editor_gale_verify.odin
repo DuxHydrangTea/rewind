@@ -128,6 +128,7 @@ editor_verify_gale_proof :: proc() {
 		if g.mode!=.Play { break }
 		step(&g,{axis=1,jump=i==20,held=true})
 	}
+	editor_job_flush()
 	assert(g.finished_run && editor_has_proof())
 	verified:=editor_certificate
 	before:=editor_draft

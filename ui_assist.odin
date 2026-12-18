@@ -116,7 +116,7 @@ ui_landing_kind :: proc(g:^Game,support:int) -> UI_Feet {
 
 ui_feet: struct {kind:UI_Feet, time, strength, rise:f32, room, annex:int, position:Vec}
 ui_land :: proc(g:^Game, support:int, impact:f32) {
-	if !rl.IsWindowReady() || impact<55 { return }
+	if editor_verifying || !rl.IsWindowReady() || impact<55 { return }
 	b:=g.hero.body
 	inverted:=g.annex_id>0 && g.annex.inverted
 	rise:=f32(1) if inverted else -1

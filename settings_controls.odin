@@ -8,6 +8,7 @@ UI_Bindings :: struct {
 	keys: [UI_Action]rl.KeyboardKey,
 	pad: [UI_Action]rl.GamepadButton,
 	dead_zone: f32,
+	quality:Perf_Quality,
 	master_volume,menu_volume,game_volume:u8,
 	compact_hud,no_flashes:bool,
 	reduce_motion, large_hud, contrast, jump_guide, aliases, vietnamese: bool,
@@ -25,7 +26,7 @@ ui_default_settings :: proc() -> UI_Bindings {
 	return {
 		keys={.Left=.A,.Right=.D,.Jump=.SPACE,.Action=.E,.Push=.LEFT_SHIFT,.Pause=.P,.Confirm=.ENTER,.Practice=.TAB,.Back=.BACKSPACE,.Hint=.H,.Reset=.R},
 		pad={.Left=.LEFT_FACE_LEFT,.Right=.LEFT_FACE_RIGHT,.Jump=.RIGHT_FACE_DOWN,.Action=.RIGHT_FACE_LEFT,.Push=.RIGHT_TRIGGER_1,.Pause=.MIDDLE_RIGHT,.Confirm=.RIGHT_FACE_RIGHT,.Practice=.RIGHT_FACE_UP,.Back=.MIDDLE_LEFT,.Hint=.LEFT_TRIGGER_1,.Reset=.LEFT_THUMB},
-		dead_zone=0.24,jump_guide=true,aliases=true,master_volume=100,menu_volume=100,game_volume=100,
+		dead_zone=0.24,quality=perf_default_quality(),jump_guide=true,aliases=true,master_volume=100,menu_volume=100,game_volume=100,
 	}
 }
 
@@ -138,7 +139,7 @@ ui_controls :: proc(g:^Game, demo:bool) -> (Controls,UI_Buttons) {
 	}
 }
 
-ui_setting_names :: [?]string {"Stick dead zone","Reduced motion","Larger HUD","High contrast","Assist jump guide","One-hand preset","Language","Reset keyboard","Reset controller","Reset accessibility","Reset language","Compact HUD","Disable flashes","Master volume","UI volume","Game SFX volume","Reset audio"}
+ui_setting_names :: [?]string {"Stick dead zone","Reduced motion","Larger HUD","High contrast","Assist jump guide","One-hand preset","Language","Reset keyboard","Reset controller","Reset accessibility","Reset language","Compact HUD","Disable flashes","Master volume","UI volume","Game SFX volume","Reset audio","Frame-time chart","Compare low / full","Window FPS cap","Particle density","Background parallax","Export local frame report"}
 UI_SETTING_ROWS :: len(UI_Action)+len(ui_setting_names)
 ui_settings_handle :: proc(g:^Game) -> bool {
 	pad:=ui_active_pad()
@@ -151,7 +152,12 @@ ui_settings_handle :: proc(g:^Game) -> bool {
 	if !ui_settings_open { return false }
 	s:=ui_settings()
 	before:=s^
-	defer { if before!=s^ { ui_sound_apply_mix(); ui_sound_click(); ui_settings_publish() } }
+	defer {
+		if before!=s^ {
+			if before.quality.cap!=s.quality.cap { perf_apply_cap() }
+			ui_sound_apply_mix(); ui_sound_click(); ui_settings_publish()
+		}
+	}
 	if ui_settings_capture>0 {
 		i:=UI_Action(ui_settings_selected)
 		if ui_settings_capture==1 && ui_bind_key(s,i,rl.GetKeyPressed()) { ui_settings_capture=0 }
@@ -185,6 +191,8 @@ ui_settings_navigate :: proc(s:^UI_Bindings,pad:i32) {
 		case 13: s.master_volume=ui_volume_adjust(s.master_volume,adjust)
 		case 14: s.menu_volume=ui_volume_adjust(s.menu_volume,adjust)
 		case 15: s.game_volume=ui_volume_adjust(s.game_volume,adjust)
+		case 19: s.quality.cap=perf_cap_delta(s.quality.cap,adjust)
+		case 20: s.quality.particles=u8(clamp(int(s.quality.particles)+adjust*25,0,100))
 		}
 	}
 	if !activate { return }
@@ -206,6 +214,12 @@ ui_settings_navigate :: proc(s:^UI_Bindings,pad:i32) {
 	case 14: s.menu_volume=100
 	case 15: s.game_volume=100
 	case 16: ui_reset_category(s,.Audio)
+	case 17: perf_toggle_chart()
+	case 18: perf_preview_start()
+	case 19: s.quality.cap=60
+	case 20: s.quality.particles=100
+	case 21: s.quality.parallax=!s.quality.parallax
+	case 22: perf_export_request()
 	}
 }
 
@@ -257,7 +271,10 @@ ui_settings_draw :: proc(g:^Game) {
 	if ui_settings_capture==1 { msg,vi="Press a keyboard key. A duplicate swaps assignments.","Bấm một phím. Nếu trùng, hai phím sẽ đổi chỗ." }
 	if ui_settings_capture==2 { msg,vi="Press a gamepad button. A duplicate swaps assignments.","Bấm một nút tay cầm. Nếu trùng, hai nút sẽ đổi chỗ." }
 	if ui_disk_warning { msg,vi="Could not save settings. Changes apply this session.","Không lưu được. Thay đổi chỉ áp dụng trong phiên này." }
+	pen,pvi:=perf_report_status()
+	if pen!="" { msg,vi=pen,pvi }
 	ui_copy(msg,vi,184,650,17,GOLD)
+	if perf_file_count>0 { rw_text(string(perf_file[:perf_file_count]),470,650,17,LIGHT) }
 }
 
 ui_settings_row :: proc(s:^UI_Bindings,i,row:int) {
@@ -288,12 +305,20 @@ ui_settings_row :: proc(s:^UI_Bindings,i,row:int) {
 	case 13: choice=fmt.bprintf(buf[:],"%d %%",s.master_volume)
 	case 14: choice=fmt.bprintf(buf[:],"%d %%",s.menu_volume)
 	case 15: choice=fmt.bprintf(buf[:],"%d %%",s.game_volume)
+	case 17: choice="ON" if perf_chart else "OFF"
+	case 18: choice="OPEN"
+	case 19: choice=fmt.bprintf(buf[:],"%d FPS",s.quality.cap)
+	case 20: choice=fmt.bprintf(buf[:],"%d %%",s.quality.particles)
+	case 21: choice="ON" if s.quality.parallax else "OFF"
+	case 22: choice="SAVE LOCAL"
 	}
 	ui_copy(names[j],vi[j],190,i32(y),18,c)
 	local:=choice
 	if choice=="ON" { local="BẬT" }
 	else if choice=="OFF" { local="TẮT" }
 	else if choice=="APPLY" { local="ÁP DỤNG" }
+	else if choice=="OPEN" { local="MỞ" }
+	else if choice=="SAVE LOCAL" { local="LƯU CỤC BỘ" }
 	ui_copy(choice,local,613,i32(y),18,GOLD)
 }
 

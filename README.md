@@ -383,3 +383,20 @@ từ chối kết quả giả hoặc lượt tới cổng nhưng trượt.
 
 Bản Linux lần 4: `dist/rewind-lan-4-linux-x86_64.tar.gz`. Giữ nguyên các bản
 trước và hỗ trợ replay chiến dịch lần 1–3 cùng replay Ga Gió lần 3.
+
+## Lần 5: Kiểm tra hiệu năng
+
+**Ctrl+F12** bật/tắt biểu đồ. **F1** chọn giới hạn khung hình 30/60/120,
+thử cấu hình Thấp/Đầy đủ trên cùng cảnh, chỉnh hạt và nền cuộn riêng, hoặc
+xuất CSV vào thư mục đang chạy sau khi đã lấy mẫu. Các cột là thời gian
+cập nhật, gửi lệnh vẽ và trình bày/chờ giới hạn khung hình; không phải
+phép đo GPU trực tiếp. Không ghi tên, input hay profile vào CSV.
+
+Workshop kiểm replay dài theo từng phần và có thể hủy khi đang kiểm; replay
+mở bằng tệp cũng cho hủy khi tìm đến vị trí xa. **F5** trong danh sách
+Workshop làm mới cache mà không làm mất phòng đã lưu.
+
+Ở chất lượng đầy đủ, gói phát hành so ảnh mặc định lan 4/lan 5 từng pixel.
+Benchmark cố định chạy cùng máy/cảnh, mỗi lần 240 khung sau giai đoạn làm
+ấm, có đồng bộ OpenGL. Xem `PERFORMANCE-LAN5.md` cho số đo và giới hạn;
+không suy từ benchmark này rằng mục tiêu 60 FPS luôn đạt.

@@ -92,6 +92,7 @@ editor_verify :: proc() {
 	editor_verify_round2()
 	editor_verify_gale()
 	editor_verify_round4()
+	editor_verify_round5()
 
 	fmt.println("PASS: workshop grid/geometry, real room clear, versioned JSON and exact checksum input proof")
 }
@@ -155,6 +156,7 @@ editor_verify_switch :: proc() {
 		step(&g,{axis=1,action=press})
 	}
 	assert(g.editor_room==1 && g.practice && g.rec==nil)
+	editor_job_flush()
 	assert(g.mechanisms.shortcut && g.finished_run && editor_has_proof())
 	n:=editor_certificate.len
 	inactive:[600]u8

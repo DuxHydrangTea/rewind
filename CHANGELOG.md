@@ -1,3 +1,41 @@
+# Rewind – Lần 5: Đo và giữ nhịp khung hình
+
+Mặc định vẫn đủ chi tiết, hạt, nền cuộn và giới hạn 60 FPS. Vật lý không đổi
+120 Hz; các cơ chế chơi, profile cũ và luật tua ngược vẫn giữ nguyên.
+
+| Mục | Thay đổi |
+|---:|---|
+| 1 | Biểu đồ thời gian khung hình bật bằng Ctrl+F12 hoặc menu F1. |
+| 2 | Tách thời gian cập nhật, dựng lệnh vẽ và trình bày/chờ giới hạn FPS; không gọi đó là thời gian GPU. |
+| 3 | So cấu hình Đầy đủ/Thấp trên cùng cảnh đứng yên, chỉ lưu khi áp dụng. |
+| 4 | Chọn giới hạn 30/60/120 FPS, không đổi tần số vật lý. |
+| 5 | Chỉnh mật độ hạt từ 0–100%. |
+| 6 | Tắt cuộn nền riêng, không cần tắt chuyển động khác. |
+| 7 | Xuất CSV số đo cục bộ, không có input hay dữ liệu hồ sơ. |
+| 8 | Bỏ vẽ nền đá và thiết bị ngoài khung, giữ mép, đường ray, cờ và gai có thể còn hiện. |
+| 9 | Gộp nét chữ đục sát nhau trên lưới pixel; giữ nét cũ khi nét mờ hoặc tọa độ lẻ. |
+| 10 | Bỏ hạt và bóng ngoài khung, tính cả viền/hào quang/nhãn. |
+| 11 | Dùng lại mẫu nét chữ, bóng đổ và hướng mảnh vỡ bất biến. |
+| 12 | Loại hình va chạm không thể gặp; thứ tự và cách xử lý tiếp xúc vẫn như trước. |
+| 13 | Bỏ truy vấn thiết bị ở phòng không có loại thiết bị tương ứng. |
+| 14 | Giữ mẫu hình đường tua cho đến khi ghi một đường tua mới. |
+| 15 | Bỏ thời gian dồn và xóa nút đệm sau đổi kích thước/focus, không tăng số bước bất ngờ. |
+| 16 | Workshop chỉ tính lại vùng hình học bị sửa khi kéo cọ. |
+| 17 | Kiểm toàn bộ khi thả cọ, lưu hoặc cần dùng bằng chứng. |
+| 18 | Danh sách phòng dùng cache theo tệp, F5 làm mới. |
+| 19 | Kiểm thử replay Workshop dài chia thành các phần qua nhiều khung. |
+| 20 | Hiện tiến độ và giữ cửa sổ phản hồi khi kiểm. |
+| 21 | Hủy xem trước/kiểm chứng không sửa bằng chứng đang có. |
+| 22 | Đọc header và kiểm giới hạn trước; chỉ nạp toàn bộ sau xác nhận. |
+| 23 | Dùng lại vùng nhớ input; không sao chép cả tệp khi so tuyến hay ghi archive. |
+| 24 | Giới hạn tám ảnh chụp trạng thái đầy đủ để nhảy vị trí. |
+| 25 | Chỉ nạp tuyến đã chọn sau xem trước; nhảy tới đoạn xa theo lát có tiến độ. |
+| 26 | Hủy bước tìm kiếm trả về đúng trạng thái đã xem; không đổi digest. |
+| 27 | Đo xen kẽ 3 cặp lan 4/5 cùng cảnh, có p50/p95 và tỷ lệ trên 16,7 ms. |
+| 28 | Thử cửa sổ thật với replay dài và hủy trước khi kiểm xong. |
+| 29 | Lặp chết/tua/chơi lại và đổi kích thước; theo dõi bộ nhớ, file descriptor và luồng. |
+| 30 | So pixel mặc định và mô phỏng lại replay cũ; thử hai lần chết thật sau khi dựng gói. |
+
 # Rewind – Lần 4: Sổ Hành trình và Thử thách
 
 Hai mục đều tùy chọn. Thử thách và Workshop có hồ sơ riêng; chiến dịch,

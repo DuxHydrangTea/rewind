@@ -38,18 +38,27 @@ tar -xzf "$archive" -C "$scratch/extracted"
 if [[ $version == rewind-lan-2 ]]; then
   bash "$scratch/extracted/scripts/verify_release_round_two.sh" "$root" "$tree" "$scratch/standalone/$version" "$scratch"
 fi
-if [[ $version == rewind-lan-[34] ]]; then
+if [[ $version == rewind-lan-[345] ]]; then
   bash "$scratch/extracted/scripts/verify_release_round_three.sh" "$root" "$scratch/standalone/$version" "$scratch"
 fi
-if [[ $version == rewind-lan-4 ]]; then
+if [[ $version == rewind-lan-[45] ]]; then
   bash "$scratch/extracted/scripts/verify_release_round_four.sh" "$root" "$scratch/standalone/$version" "$scratch"
+fi
+if [[ $version == rewind-lan-5 ]]; then
+  bash "$scratch/extracted/scripts/verify_release_round_five.sh" "$root" "$scratch/standalone/$version" "$scratch"
+  if [[ ${REWIND_QA_COMPARE:-0} == 1 ]]; then
+    bash "$scratch/extracted/scripts/compare_perf_round_five.sh" "$root" "$scratch/standalone/$version" "$scratch"
+  fi
 fi
 if [[ -n ${REWIND_QA_XVFB:-} ]]; then
   flags=(--check-drill)
-  if [[ $version == rewind-lan-[234] ]]; then flags+=(--check-training); fi
-  if [[ $version == rewind-lan-[34] ]]; then flags+=(--check-station); fi
-  if [[ $version == rewind-lan-4 ]]; then flags+=(--check-challenge --check-journey); fi
+  if [[ $version == rewind-lan-[2345] ]]; then flags+=(--check-training); fi
+  if [[ $version == rewind-lan-[345] ]]; then flags+=(--check-station); fi
+  if [[ $version == rewind-lan-[45] ]]; then flags+=(--check-challenge --check-journey); fi
   python3 "$scratch/extracted/scripts/verify_frontend.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB" "${flags[@]}"
+  if [[ $version == rewind-lan-5 && ${REWIND_QA_STRESS:-0} == 1 ]]; then
+    python3 "$scratch/extracted/scripts/verify_perf_round_five.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB" --expect-cooperative
+  fi
 fi
 out="$root/dist"
 mkdir -p "$out"

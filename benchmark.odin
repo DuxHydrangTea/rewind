@@ -60,6 +60,9 @@ dense_benchmark :: proc() {
 		}
 	}
 	slice.sort(samples[:])
+	slow:=0
+	for ms in samples { if ms>16.7 { slow+=1 } }
+	fmt.printf("Above 16.7ms: %d/%d (%.2f%%)\n",slow,BENCH_FRAMES,100*f64(slow)/BENCH_FRAMES)
 	fmt.printf("LAST RETURN dense renderer: %d visible echoes + 1 fading, 42 ambient + 32 shatter particles\n",g.count)
 	fmt.printf("%d warmup / %d measured frames, hidden drawing, FPS limiter OFF; GL completion fence: %v\n",BENCH_WARMUP,BENCH_FRAMES,gpu_finish!=nil)
 	fmt.printf("wall ms/frame: p50 %.3f | p95 %.3f | max %.3f | mean %.3f (%.1f uncapped fps)\n",

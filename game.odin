@@ -105,8 +105,8 @@ play_step :: proc(g:^Game,cmd:Controls) {
 	g.time+=STEP
 	move_ferry(g)
 	deaths:=g.serial
-	device_step(g)
-	if device_imprint(g,cmd) { return }
+	if g.devices.layout.crumble_count>0 || g.devices.layout.belt_count>0 { device_step(g) }
+	if cmd.action && g.devices.layout.belt_count>0 && device_imprint(g,cmd) { return }
 	if g.annex_id>0 { annex_tick(g,cmd) }
 	else if g.editor_room>0 { editor_mechanism_step(g,cmd) }
 	else if g.remix_id==0 && g.wind_id==0 { update_mechanisms(g,cmd) }

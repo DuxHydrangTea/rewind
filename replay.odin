@@ -18,6 +18,8 @@ verify :: proc() {
 	verify_challenge_ui()
 	verify_challenge_recording()
 	verify_journey()
+	verify_perf_core()
+	verify_perf_ui()
 	verify_access_round_two()
 	fmt.println("PASS: campaigns in all modes, collisions, input grace, life cycle")
 }

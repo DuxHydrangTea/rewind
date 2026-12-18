@@ -37,7 +37,7 @@ past_clear :: proc(g:^Game,p:Player) -> bool {
 	if b.x<0 || b.x+b.width>g.level.width || b.y+b.height>=H-12-SPIKE_H ||
 	   projected.y+projected.height>=H-12-SPIKE_H { return false }
 	for t,i in g.level.tiles[:g.level.count] {
-		if p.ground==i && !device_tile_live(g,i) { return false }
+		if p.ground==i && g.devices.layout.crumble_count>0 && !device_tile_live(g,i) { return false }
 		if !tile_active(g,i) { continue }
 		if overlap(b,t.box) || overlap(b,spike_rect(t)) || overlap(projected,spike_rect(t)) { return false }
 	}
@@ -122,7 +122,7 @@ landing_hint :: proc(g:^Game,p:Player) -> (Rect,bool) {
 		tmp.time+=STEP
 		tmp.ticks+=1
 		move_ferry(&tmp)
-		device_step(&tmp)
+		if tmp.devices.layout.crumble_count>0 || tmp.devices.layout.belt_count>0 { device_step(&tmp) }
 		if tmp.annex_id>0 { annex_tick(&tmp,{}) }
 		advance_player(&tmp,{})
 		if hazard_kind(&tmp,tmp.hero.body)!=.None { return {},false }
@@ -205,6 +205,7 @@ start_rewind :: proc(g:^Game) {
 	g.preview,g.preview_ago,g.preview_exact=p,sample,exact
 	g.rewind_ago=rewind_path_end(g)
 	build_rewind_route(g)
+	cache_rewind_trail(g)
 	g.restore_ok=past_clear(g,p)
 	g.rewinds+=1
 	if sample<0 { g.beacon_returns+=1 }
@@ -244,6 +245,16 @@ rewind_actor :: proc(g:^Game, progress:f32) -> Player {
 	p.squash=a.squash+(b.squash-a.squash)*t
 	p.stride=a.stride+(b.stride-a.stride)*t
 	return p
+}
+
+REWIND_DRAW_POINTS :: 30
+cache_rewind_trail :: proc(g:^Game) {
+	g.rewind_trail_count=min(REWIND_DRAW_POINTS,g.rewind_count)
+	if g.rewind_ago<0 { g.rewind_trail_count=0 }
+	for i in 0..<g.rewind_trail_count {
+		at:=f32(i)/f32(max(1,g.rewind_trail_count-1))
+		g.rewind_trail[i]=rw_box_center(rewind_actor(g,at).body)
+	}
 }
 
 rewind_pose :: proc(g:^Game) -> Player {

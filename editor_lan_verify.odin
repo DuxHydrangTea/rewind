@@ -101,6 +101,7 @@ editor_verify_template :: proc() {
 		step(&g,c)
 	}
 	if !g.finished_run { fmt.println("Template trace",g.hero.body,g.time,g.mode,g.hero.ground,g.level.tiles[rail].box,boarded,jumped) }
+	editor_job_flush()
 	assert(boarded && jumped && g.mechanisms.shortcut && g.finished_run && editor_has_proof())
 	assert(editor_replay(&room,editor_certificate.tape[:editor_certificate.len],editor_certificate.checksum))
 	// Editing and then undoing all the way to the same checksum cannot

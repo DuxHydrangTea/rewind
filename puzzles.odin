@@ -20,7 +20,7 @@ pulse_pad :: proc() -> Rect { return {1472,435,51,9} }
 shortcut_button :: proc() -> Rect { return {435,476,72,60} }
 high_button :: proc() -> Rect { return {592,417,56,57} }
 tile_active :: proc(g:^Game,i:int) -> bool {
-	return (i!=g.level.high_ferry || g.mechanisms.high_power) && device_tile_live(g,i)
+	return (i!=g.level.high_ferry || g.mechanisms.high_power) && (g.devices.layout.crumble_count==0 || device_tile_live(g,i))
 }
 
 plate_holder :: proc(g:^Game) -> int {

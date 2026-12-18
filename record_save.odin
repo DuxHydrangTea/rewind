@@ -77,14 +77,18 @@ rs_note :: proc(r:^Run_Recorder, status:RS_Recovery) {
 	if status!=.None { r.recovery=status }
 }
 
-rs_temp_write :: proc(dir,pattern:string,bytes:[]u8) -> string {
+rs_temp_write :: proc(dir,pattern:string,parts:..[]u8) -> string {
 	f,e:=os.create_temp_file(dir,pattern)
 	if e!=nil { return "" }
 	path:=strings.clone(os.name(f))
-	n,err:=os.write(f,bytes)
+	ok:=true
+	for bytes in parts {
+		n,err:=os.write(f,bytes)
+		if n!=len(bytes) || err!=nil { ok=false; break }
+	}
 	synced:=os.sync(f)
 	closed:=os.close(f)
-	if n!=len(bytes) || err!=nil || synced!=nil || closed!=nil {
+	if !ok || synced!=nil || closed!=nil {
 		os.remove(path)
 		delete(path)
 		return ""
@@ -101,7 +105,7 @@ rs_quarantine :: proc(dir,path:string) -> bool {
 	name:=fmt.aprintf("%s.corrupt-*",base)
 	defer delete(name)
 	// Only a unique file that we created is replaced, never an older quarantine.
-	old:=rs_temp_write(dir,name,{})
+	old:=rs_temp_write(dir,name)
 	if old=="" { return false }
 	defer delete(old)
 	check,err:=os.lstat(path,context.allocator)
@@ -114,8 +118,8 @@ rs_quarantine :: proc(dir,path:string) -> bool {
 	return false
 }
 
-rs_replace :: proc(dir,path:string,bytes:[]u8) -> bool {
-	tmp:=rs_temp_write(dir,"rewind-save-*.tmp",bytes)
+rs_replace :: proc(dir,path:string,parts:..[]u8) -> bool {
+	tmp:=rs_temp_write(dir,"rewind-save-*.tmp",..parts)
 	if tmp=="" { return false }
 	defer delete(tmp)
 	if os.rename(tmp,path)==nil { return true }

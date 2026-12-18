@@ -111,9 +111,7 @@ editor_marker_clear :: proc(level:^Level, cell:int, ferry_sweep:=false) -> bool 
 	return true
 }
 
-// Stationary cells form horizontal slabs; start/checkpoint anchors get a
-// private split so there can be two independent beacons on a long platform.
-editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
+editor_check_markers :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 	report.level=Level{high_ferry=-1,width=W}
 	l:=&report.level
 	if !editor_cell_valid(r.spawn) || !editor_cell_valid(r.exit) ||
@@ -160,6 +158,37 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 			return
 		}
 	}
+	return
+}
+
+// Drag feedback: preflight unique markers and only inspect touched rows.
+editor_check_dirty :: proc(r:^Editor_Room,rows:u16) -> (report:Editor_Check) {
+	report=editor_check_markers(r)
+	if report.problem!="" { return }
+	for y in 0..<ED_ROWS {
+		if rows&(u16(1)<<u16(y))==0 { continue }
+		for x in 0..<ED_COLS {
+			i:=y*ED_COLS+x
+			v:=r.cells[i]
+			if v>.Belt || !editor_device_tune_valid(v,int(r.device_tune[i])) {
+				report.problem="A device has an invalid setting."
+			} else if v==.Ferry && x+3>ED_COLS || v==.Ferry_Left && x<2 {
+				report.problem="Ferry needs two free cells on its starting travel side."
+			}
+			if report.problem!="" { editor_mark(&report,i); return }
+		}
+	}
+	return
+}
+
+// Stationary cells form horizontal slabs; start/checkpoint anchors get a
+// private split so there can be two independent beacons on a long platform.
+editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
+	report=editor_check_markers(r)
+	if report.problem!="" { return }
+	l:=&report.level
+	has_gate:=r.gate_cell!=-1
+	markers:=[5]int{r.spawn,r.exit,r.checkpoint,r.switch_cell,r.gate_cell}
 	spawn_tile:=-1
 	for y in 0..<ED_ROWS {
 		for x:=0; x<ED_COLS; {
@@ -385,27 +414,15 @@ editor_decode :: proc(b:u8) -> Controls {
 editor_valid_word :: proc(b:u8) -> bool { return b&3!=3 && b&0xc0==0 }
 
 editor_verifying: bool
+// Synchronous API for non-frame verification callers (tests/tooling).
+// The live Workshop, shelf and import preview use the same sliced engine.
 editor_replay :: proc(r:^Editor_Room,tape:[]u8,checksum:u64,rules:^Challenge_Rules=nil,outcome:^Challenge_Outcome=nil) -> bool {
 	if outcome!=nil { outcome^={} }
-	if len(tape)==0 || len(tape)>ED_PROOF_CAP || checksum!=editor_checksum(r) { return false }
-	g:=Game{mode=.Play,practice=true,editor_room=1}
-	if !editor_room_load(&g,r) { return false }
-	if rules!=nil && editor_has_challenge(rules^) &&
-	   (!editor_room_rules_valid(rules^) || !challenge_attach(&g,CHALLENGE_WORKSHOP,rules^)) { return false }
-	prior,feet:=editor_verifying,ui_feet
-	editor_verifying=true
-	defer { editor_verifying=prior; ui_feet=feet }
-	for b,i in tape {
-		if !editor_valid_word(b) || g.mode!=.Play { return false }
-		step(&g,editor_decode(b))
-		if g.finished_run || g.mode==.Won {
-			if i!=len(tape)-1 { return false }
-			if outcome!=nil && rules!=nil && editor_has_challenge(rules^) { outcome^=challenge_outcome(&g) }
-			return true
-		}
-		if g.mode==.Rewinding { finish_rewind(&g) }
-	}
-	return false
+	run:Editor_Replay_Run
+	if !editor_replay_begin(&run,r,len(tape),checksum,rules) { return false }
+	editor_replay_slice(&run,tape,ED_PROOF_CAP,0)
+	if outcome!=nil && run.state==.Passed { outcome^=run.outcome }
+	return run.state==.Passed
 }
 
 editor_challenge_snapshot :: proc() -> []byte {

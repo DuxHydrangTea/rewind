@@ -13,6 +13,9 @@ RT_LAN1_HASH :: u64(0x173879cad38ddc62)
 RT_LAN2_HASH :: u64(0x498fce164051bb27)
 RT_LAN3_HASH :: u64(0x849d28f3790f7245)
 RT_LAN3_STATION_SEED :: u64(0x9173ff9cc6c1dff6)
+RT_LAN4_HASH :: u64(0xb691a986922fd596)
+RT_LAN4_STATION_SEED :: u64(0x77c53f416762c9e1)
+RT_LAN4_CHALLENGE_HASH :: u64(0xc2510fa69dfa97e6)
 RT_MAGIC :: u32(0x31505752) // RWP1
 RT_ABI :: u8(1)
 RT_CUE_RESET :: u8(0x40)
@@ -176,55 +179,131 @@ rt_export :: proc(r:^Run_Recorder) -> string {
 	return "TOO MANY COPIES FOR THIS RUN"
 }
 
-rt_load :: proc(path:string,t:^RT_Tape) -> string {
-	t.valid=false
-	t.challenge.id=0
-	t.challenge.board_n,t.challenge.board_hash=0,0
+// A preview reads at most these fixed bytes. It does not claim a valid body,
+// allocate input, or open a simulation. Binding load to this stamp prevents
+// switching to another replay after the user saw the preview.
+RT_File_Stamp :: struct {
+	size:i64,
+	h:[RT_HEAD]u8,
+	meta:[RCH_META]u8,
+}
+
+rt_open_file :: proc(path:string) -> (^os.File,i64,string) {
 	info,e:=os.lstat(path,context.allocator)
-	if e!=nil { return "cannot read replay file" }
+	if e!=nil { return nil,0,"cannot read replay file" }
 	defer os.file_info_delete(info,context.allocator)
-	if info.type!=.Regular || info.size<=RT_HEAD || info.size>RT_HEAD+RT_LIMIT+RCH_META+RCH_BOARD_CAP { return "not a regular bounded replay" }
+	if info.type!=.Regular || info.size<=RT_HEAD || info.size>RT_HEAD+RT_LIMIT+RCH_META+RCH_BOARD_CAP {
+		return nil,0,"not a regular bounded replay"
+	}
 	f,open_err:=os.open(path,{.Read,.Non_Blocking})
-	if open_err!=nil { return "cannot open replay file" }
+	if open_err!=nil { return nil,0,"cannot open replay file" }
+	fi,ferr:=os.fstat(f,context.allocator)
+	if ferr!=nil { os.close(f); return nil,0,"cannot read replay metadata" }
+	defer os.file_info_delete(fi,context.allocator)
+	if fi.type!=.Regular || !os.same_file(info,fi) || fi.size!=info.size {
+		os.close(f)
+		return nil,0,"file changed while opening"
+	}
+	return f,fi.size,""
+}
+
+rt_read_header :: proc(f:^os.File,size:i64,t:^RT_Tape,p:^RT_File_Stamp) -> string {
+	t.valid,t.active=false,0
+	t.challenge.id,t.challenge.board_n,t.challenge.board_hash=0,0,0
+	p^={}
+	p.size=size
+	h:=p.h[:]
+	if _,err:=os.read_full(f,h); err!=nil { return "unknown replay format" }
+	magic:=rt_get32(h,0)
+	wind:=magic==RT_WIND_MAGIC
+	is_challenge:=magic==RCH_MAGIC
+	if (!wind && !is_challenge && magic!=RT_MAGIC) || h[6]!=RT_ABI || h[7]>1 { return "unknown replay format" }
+	if h[5]>=3 { return "unknown scope, room or difficulty" }
+	n:=int(rt_get32(h,20))
+	start:=transmute(f32)rt_get32(h,16)
+	v:=rt_get64(h,8)
+	if n<=0 || n>RT_LIMIT || !(start>=0 && start<=86400*7) { return "invalid replay bounds" }
+	if is_challenge {
+		id:=200+int(h[4])
+		if h[7]!=1 || rt_get32(h,16)!=0 || !rch_id_ok(id) ||
+		   size<i64(RT_HEAD+RCH_META+n) || size>i64(RT_HEAD+RCH_META+n+RCH_BOARD_CAP) {
+			return "invalid challenge ID or input bounds"
+		}
+		if v!=rch_engine() && v!=RT_LAN4_CHALLENGE_HASH { return "unsupported challenge simulation version" }
+		z:=&t.challenge
+		_,err:=os.read_full(f,p.meta[:])
+		if err!=nil || !rch_decode_meta(z,p.meta[:],id) || i64(RT_HEAD+RCH_META+z.board_n+n)!=size {
+			return "invalid challenge layout, rules, result or size"
+		}
+		if z.outcome.ticks!=n { return "claimed challenge time conflicts with inputs" }
+		t.stage,t.wind_id=0,0
+	} else {
+		if i64(n+RT_HEAD)!=size { return "invalid replay bounds" }
+		if wind {
+			if h[4]==0 || h[4]>RT_WIND_COUNT || h[7]!=1 || start!=0 { return "invalid station scope or start time" }
+			k:=[2]u8{RT_WIND_REV,h[4]}
+			if v!=rt_station_hash(int(h[4])) && v!=hash.fnv64a(k[:],RT_LAN3_STATION_SEED) &&
+			   v!=hash.fnv64a(k[:],RT_LAN4_STATION_SEED) { return "different station layout or simulation version" }
+		} else {
+			if h[4]>=ROOM_COUNT { return "unknown scope, room or difficulty" }
+			if v!=rec_sim_checksum() && v!=RT_LAN1_HASH && v!=RT_LAN2_HASH && v!=RT_LAN3_HASH && v!=RT_LAN4_HASH {
+				return "different room or simulation version"
+			}
+		}
+		t.wind_id=h[4] if wind else 0
+		t.stage=0 if wind else h[4]
+	}
+	t.n,t.mode,t.start,t.practice,t.version,t.verify=n,h[5],start,h[7]==1,v,rt_get64(h,24)
+	// Active time for non-challenge practice requires reading reset words.
+	if is_challenge || !t.practice { t.active=n }
+	return ""
+}
+
+rt_probe :: proc(path:string,t:^RT_Tape,p:^RT_File_Stamp) -> string {
+	t.valid=false
+	f,size,err:=rt_open_file(path)
+	if err!="" { return err }
 	defer os.close(f)
+	return rt_read_header(f,size,t,p)
+}
+
+rt_load :: proc(path:string,t:^RT_Tape,expected:^RT_File_Stamp=nil) -> string {
+	t.valid=false
+	f,size,err:=rt_open_file(path)
+	if err!="" { return err }
+	defer os.close(f)
+	p:RT_File_Stamp
+	if err=rt_read_header(f,size,t,&p); err!="" { return err }
+	if expected!=nil && p!=expected^ { return "selected replay changed; preview it again" }
+	fingerprint:=hash.fnv64a(p.h[:32])
+	if t.challenge.id>0 {
+		z:=&t.challenge
+		fingerprint=hash.fnv64a(p.meta[:],fingerprint)
+		if z.board_n>0 {
+			if _,read_err:=os.read_full(f,z.board[:z.board_n]); read_err!=nil { return "truncated workshop layout" }
+			fingerprint=hash.fnv64a(z.board[:z.board_n],fingerprint)
+		}
+	}
+	// Read straight into the playback backing. There is no blob-to-tape copy.
+	if len(t.data)<t.n { delete(t.data); t.data=make([]u8,t.n) }
+	if _,read_err:=os.read_full(f,t.data[:t.n]); read_err!=nil ||
+		hash.fnv64a(t.data[:t.n],fingerprint)!=rt_get64(p.h[:],32) { return "replay integrity check failed" }
 	fi,ferr:=os.fstat(f,context.allocator)
 	if ferr!=nil { return "cannot read replay metadata" }
 	defer os.file_info_delete(fi,context.allocator)
-	if fi.type!=.Regular || !os.same_file(info,fi) || fi.size!=info.size { return "file changed while opening" }
-	h:[RT_HEAD]u8
-	_,err:=os.read_full(f,h[:])
-	magic:=rt_get32(h[:],0)
-	if err==nil && magic==RCH_MAGIC { return rch_load(f,fi.size,h[:],t) }
-	wind:=magic==RT_WIND_MAGIC
-	if err!=nil || (!wind && magic!=RT_MAGIC) || h[6]!=RT_ABI || h[7]>1 { return "unknown replay format" }
-	if h[5]>=3 || (!wind && h[4]>=ROOM_COUNT) || (wind && (h[4]==0 || h[4]>RT_WIND_COUNT || h[7]!=1)) {
-		return "unknown scope, room or difficulty"
-	}
-	n:=int(rt_get32(h[:],20))
-	start:=transmute(f32)rt_get32(h[:],16)
-	if n<=0 || n>RT_LIMIT || i64(n+RT_HEAD)!=fi.size || !(start>=0 && start<=86400*7) { return "invalid replay bounds" }
-	if wind && start!=0 { return "invalid station start time" }
-	if len(t.data)<n { delete(t.data); t.data=make([]u8,n) }
-	_,err=os.read_full(f,t.data[:n])
-	if err!=nil || hash.fnv64a(t.data[:n],hash.fnv64a(h[:32]))!=rt_get64(h[:],32) { return "replay integrity check failed" }
-	t.practice=h[7]==1
+	if fi.size!=size { return "file size changed while reading" }
 	t.active=0
-	for byte in t.data[:n] {
-		if t.practice && byte==RT_CUE_RESET { continue }
+	for byte in t.data[:t.n] {
+		if t.practice && t.challenge.id==0 && byte==RT_CUE_RESET { continue }
 		if !rec_valid_word(byte) { return "invalid input word" }
 		t.active+=1
 	}
 	if t.active<=0 { return "no play frames in replay" }
-	t.version=rt_get64(h[:],8)
-	if wind {
-		k:=[2]u8{RT_WIND_REV,h[4]}
-		if t.version!=rt_station_hash(int(h[4])) && t.version!=hash.fnv64a(k[:],RT_LAN3_STATION_SEED) { return "different station layout or simulation version" }
-	} else if t.version!=rec_sim_checksum() && t.version!=RT_LAN1_HASH && t.version!=RT_LAN2_HASH && t.version!=RT_LAN3_HASH {
-		return "different room or simulation version"
+	if t.challenge.id>0 {
+		g:=new(Game)
+		defer free(g)
+		if !rch_launch(t,g) { return "challenge room layout or rules do not match" }
 	}
-	t.wind_id=h[4] if wind else 0
-	t.stage=0 if wind else h[4]
-	t.mode,t.n,t.start,t.verify=h[5],n,start,rt_get64(h[:],24)
 	t.valid=true
 	return ""
 }
@@ -271,9 +350,13 @@ replay_file_entry :: proc(args:[]string, visual:bool) {
 	t:=new(RT_Tape)
 	defer free(t)
 	defer delete(t.data)
-	err:=rt_load(args[2],t)
-	if err!="" { fmt.eprintln("Replay rejected:",err); os.exit(2) }
-	if visual { rt_view(t); return }
+	if visual {
+		preview:RT_File_Stamp
+		if err:=rt_probe(args[2],t,&preview); err!="" { fmt.eprintln("Replay rejected:",err); os.exit(2) }
+		rt_view(t,args[2],&preview)
+		return
+	}
+	if err:=rt_load(args[2],t); err!="" { fmt.eprintln("Replay rejected:",err); os.exit(2) }
 	if !rt_replay_verify(t) { fmt.eprintln("Replay rejected: simulation does not reach its stated finish"); os.exit(2) }
 	if t.challenge.id>0 { fmt.println("Reconstructed local challenge",t.challenge.id,"/ room",t.challenge.room,"/ passed",t.challenge.outcome.passed,"/ no profile changes") }
 	else if t.wind_id>0 { fmt.println("Verified Ga Gio replay / Station",rt_station_scope(t),"/",t.n,"frames /",t.active,"active ticks / no profile changes") }

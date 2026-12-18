@@ -4,13 +4,14 @@ import "core:fmt"
 import "core:hash"
 import "core:mem"
 import "core:os"
-import "core:strings"
 import rl "vendor:raylib"
 
 UI_DATA_MAGIC :: u32(0x52570101)
 UI_DATA_NAME :: "interface-v1.bin"
 UI_DATA2_NAME :: "interface-v2.bin"
 UI_DATA2_MAGIC :: u32(0x52570201)
+UI_DATA3_NAME :: "interface-v3.bin"
+UI_DATA3_MAGIC :: u32(0x52570301)
 UI_Data :: struct {
 	magic:u32,
 	keys:[UI_Action]u16,
@@ -22,6 +23,12 @@ UI_Data2 :: struct {
 	magic:u32,
 	base:UI_Data,
 	master,menu,game,flags:u8,
+	checksum:u32,
+}
+UI_Data3 :: struct {
+	magic:u32,
+	base:UI_Data2,
+	cap,particles,flags,reserved:u8,
 	checksum:u32,
 }
 UI_Reset :: enum {Keyboard, Controller, Accessibility, Language, Audio}
@@ -109,8 +116,39 @@ ui_settings_load_file :: proc(path:string,s:^UI_Bindings) -> bool {
 	return read_err==nil && n==size_of(UI_Data) && ui_data_decode(&d,s)
 }
 
+ui_data3_digest :: proc(d:^UI_Data3) -> u32 {
+	return hash.fnv32a(mem.ptr_to_bytes(d)[:offset_of(UI_Data3,checksum)])
+}
+
+ui_data3_encode :: proc(s:UI_Bindings) -> UI_Data3 {
+	q:=s.quality
+	if !perf_valid_quality(q) { q=perf_default_quality() }
+	d:=UI_Data3{magic=UI_DATA3_MAGIC,base=ui_data2_encode(s),
+		cap=q.cap,particles=q.particles,flags=u8(q.parallax)}
+	d.checksum=ui_data3_digest(&d)
+	return d
+}
+
+ui_data3_decode :: proc(d:^UI_Data3,s:^UI_Bindings) -> bool {
+	q:=Perf_Quality{d.cap,d.particles,d.flags&1!=0}
+	if d.magic!=UI_DATA3_MAGIC || d.flags>1 || d.reserved!=0 ||
+		d.checksum!=ui_data3_digest(d) || !perf_valid_quality(q) { return false }
+	if !ui_data2_decode(&d.base,s) { return false }
+	s.quality=q
+	return true
+}
+
+ui_settings_read_3 :: proc(path:string,s:^UI_Bindings) -> RS_Status {
+	d:UI_Data3
+	e:=rs_raw_read(path,mem.ptr_to_bytes(&d))
+	return .Damaged if e==.Good && !ui_data3_decode(&d,s) else e
+}
+
 ui_settings_load_from :: proc(dir:string,s:^UI_Bindings) -> bool {
 	if dir=="" { return false }
+	new_path:=fmt.aprintf("%s/%s",dir,UI_DATA3_NAME)
+	defer delete(new_path)
+	if ui_settings_read_3(new_path,s)==.Good { return true }
 	path:=fmt.aprintf("%s/%s",dir,UI_DATA2_NAME)
 	defer delete(path)
 	if ui_settings_load_file(path,s) { return true }
@@ -122,23 +160,13 @@ ui_settings_load_from :: proc(dir:string,s:^UI_Bindings) -> bool {
 ui_settings_save_to :: proc(dir:string,s:UI_Bindings) -> bool {
 	if dir=="" { return false }
 	if err:=os.mkdir_all(dir); err!=nil && err!=.Exist { return false }
-	path:=fmt.aprintf("%s/%s",dir,UI_DATA2_NAME)
+	path:=fmt.aprintf("%s/%s",dir,UI_DATA3_NAME)
 	defer delete(path)
-	if info,err:=os.lstat(path,context.allocator); err==nil {
-		os.file_info_delete(info,context.allocator)
-		old:UI_Bindings
-		if !ui_settings_load_file(path,&old) { return false }
-	} else if err!=.Not_Exist { return false }
-	d:=ui_data2_encode(s)
-	f,ferr:=os.create_temp_file(dir,"interface-*.tmp")
-	if ferr!=nil { return false }
-	tmp:=strings.clone(os.name(f))
-	defer delete(tmp)
-	n,wr:=os.write(f,mem.ptr_to_bytes(&d))
-	closed:=os.close(f)
-	if wr==nil && n==size_of(UI_Data2) && closed==nil && os.rename(tmp,path)==nil { return true }
-	os.remove(tmp)
-	return false
+	old:UI_Bindings
+	e:=ui_settings_read_3(path,&old)
+	if e!=.Absent && e!=.Good { return false }
+	d:=ui_data3_encode(s)
+	return rs_replace(dir,path,mem.ptr_to_bytes(&d))
 }
 
 ui_settings_init :: proc() { _=ui_settings() }

@@ -17,9 +17,28 @@ line :: proc(ax,ay,bx,by,thickness:f32,color:rl.Color) {
 	rl.DrawLineEx({ax,ay},{bx,by},thickness,color)
 }
 
+Render_Geometry :: struct {
+	shadow:[7]f32,
+	shatter:[32]Vec,
+	ready:bool,
+}
+render_geometry:Render_Geometry
+render_geometry_init :: proc() {
+	if render_geometry.ready { return }
+	for i in -3..=3 { render_geometry.shadow[i+3]=math.sqrt(1-f32(i*i)*0.072) }
+	for &d,i in render_geometry.shatter {
+		a:=f32(i)*2.4
+		v:=f32(i*73%170)+80
+		d={v*math.cos(a),v*math.sin(a)}
+	}
+	render_geometry.ready=true
+}
+
 faint_shadow :: proc(x,y,width:f32) {
+	render_geometry_init()
 	for i in -3..=3 {
-		half := width * math.sqrt(1 - f32(i*i)*0.072)
+		radius:=render_geometry.shadow[i+3] if !perf_reference_render else math.sqrt(1-f32(i*i)*0.072)
+		half := width * radius
 		block(x-half,y+f32(i),half*2,1,alpha(INK,125))
 	}
 }
@@ -134,31 +153,42 @@ gateway :: proc(pos:Vec, clock:f32) {
 	block(pos.x-32,pos.y+50,64,5,GOLD)
 }
 
-shatter :: proc(g:^Game) {
+shatter :: proc(g:^Game,vw:Render_View) {
+	render_geometry_init()
 	b:=g.hero.body
 	elapsed:=rewind_progress(g)*0.5
-	for i in 0..<32 {
-		a:=f32(i)*2.4
-		v:=f32(i*73%170)+80
-		dx:=v*math.cos(a)*elapsed
-		dy:=(v*math.sin(a)-150)*elapsed+350*elapsed*elapsed
+	count:=perf_particles(32)
+	for i in 0..<count {
+		d:=render_geometry.shatter[i]
+		if perf_reference_render {
+			a:=f32(i)*2.4
+			v:=f32(i*73%170)+80
+			d={v*math.cos(a),v*math.sin(a)}
+		}
+		dx:=d.x*elapsed
+		dy:=(d.y-150)*elapsed+350*elapsed*elapsed
 		size:=f32(4+i%7)*(1-0.5*elapsed)
+		x,y:=b.x+PW/2+dx,b.y+PH/2+dy
+		if !render_rect_seen(vw,{x,y,size,size}) { continue }
 		col:=LIGHT if i%3==0 else TEAL
-		block(b.x+PW/2+dx,b.y+PH/2+dy,size,size,alpha(col,max(0,130-260*elapsed)))
+		block(x,y,size,size,alpha(col,max(0,130-260*elapsed)))
 	}
 }
 
 world :: proc(g:^Game,t:^Training=nil) {
-	rl.BeginMode2D({target={ui_room_scroll(g),0},zoom=1})
+	scroll:=ui_room_scroll(g)
+	vw:=render_view_at(scroll)
+	rl.BeginMode2D({target={scroll,0},zoom=1})
 	defer rl.EndMode2D()
+	has_crumble:=g.devices.layout.crumble_count>0
 	for t,i in g.level.tiles[:g.level.count] {
-		if !device_tile_live(g,i) { continue }
+		if has_crumble && !device_tile_live(g,i) { continue }
 		if g.editor_room>0 && t.box.height==0 && t.spikes>0 {
-			spike_belt(t.box.x,t.box.y,t.spikes)
+			if render_x_seen(vw,t.box.x,t.box.x+t.spikes) { spike_belt(t.box.x,t.box.y,t.spikes) }
 			continue
 		}
 		if t.travel>0 {
-			if !tile_active(g,i) { continue }
+			if !tile_active(g,i) || !render_tile_seen(vw,t) { continue }
 			ferry(t,g.time)
 			if g.level.high_ferry==i { center_text("HIGH ROUTE",t.box.x+t.box.width/2,t.box.y+29,1.25,GOLD) }
 			continue
@@ -169,13 +199,16 @@ world :: proc(g:^Game,t:^Training=nil) {
 			if k>=0 {
 				prev:=g.level.tiles[k].box
 				x:=prev.x+prev.width
-				spike_belt(x,H-12,t.box.x-x)
+				if render_x_seen(vw,x,t.box.x) { spike_belt(x,H-12,t.box.x-x) }
 			}
 		}
-		cliff(t)
-		if t.flag { flag(t,i<=g.level.checkpoint,g.time) }
+		if render_tile_seen(vw,t) { cliff(t) }
+		if t.flag {
+			x:=beacon(t)
+			if render_x_seen(vw,x-30,x+30) { flag(t,i<=g.level.checkpoint,g.time) }
+		}
 	}
-	if g.level.portal.x>=0 { gateway(g.level.portal,g.time) }
+	if g.level.portal.x>=0 && render_x_seen(vw,g.level.portal.x-104,g.level.portal.x+104) { gateway(g.level.portal,g.time) }
 	if t!=nil { training_draw_marks(g,t) }
 	if g.editor_room>0 { editor_mechanism_draw(g) }
 	if g.annex_id>0 { annex_draw(g) }
@@ -188,16 +221,18 @@ world :: proc(g:^Game,t:^Training=nil) {
 	if g.devices.layout.wind_count>0 || g.devices.layout.crumble_count>0 || g.devices.layout.belt_count>0 { draw_station_devices(g) }
 	if g.rec!=nil && g.ghost_enabled { draw_best_ghost(g.rec,g) }
 	if g.mode==.Rewinding { draw_past(g) }
-	if g.fade>0 { draw_echo(g.fading,g.time,g.fade/0.48) }
+	if g.fade>0 && render_echo_seen(vw,g.fading) { draw_echo(g.fading,g.time,g.fade/0.48) }
+	holder:=plate_holder(g)
 	for e,i in g.bodies[:g.count] {
+		if !render_echo_seen(vw,e) { continue }
 		draw_echo(e,g.time,1)
 		if ui_high_contrast() { ui_high_rail(e.box,true) }
-		if i==plate_holder(g) { center_text("PLATE",e.box.x+PW/2,e.box.y-48,1.25,GOLD) }
+		if i==holder { center_text("PLATE",e.box.x+PW/2,e.box.y-48,1.25,GOLD) }
 		if e.pulse_due>0 { center_text("CHARGING",e.box.x+PW/2,e.box.y-47,1.25,GOLD) }
 	}
 	ui_assist_world(g)
 	if g.mode==.Rewinding {
-		if ui_flash_enabled() && !ui_reduce_motion() && rewind_progress(g)<0.40 { shatter(g) }
+		if ui_flash_enabled() && !ui_reduce_motion() && rewind_progress(g)<0.40 { shatter(g,vw) }
 		p:=rewind_pose(g)
 		if ui_flash_enabled() && rewind_transfer(g)>0 && g.timer<REWIND_TRANSFER {
 			center:=Vec{p.body.x+PW/2,p.body.y+PH/2}

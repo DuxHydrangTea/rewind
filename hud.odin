@@ -88,13 +88,24 @@ overlay :: proc(title, action:string, c:rl.Color) {
 	center_text("ESC / EXIT",W/2,459,2,TEAL)
 }
 
-paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI=nil) {
+paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI=nil, frame_started:f64=-1) {
+	draw_start:=rl.GetTime() if frame_started>=0 else 0
+	if frame_started>=0 { perf_set_update(draw_start-frame_started) }
 	ui_frame_begin()
-	defer ui_frame_end()
+	defer {
+		before_present:=rl.GetTime() if frame_started>=0 else 0
+		if frame_started>=0 { perf_set_draw(before_present-draw_start) }
+		ui_frame_end()
+		if frame_started>=0 {
+			perf_set_present(rl.GetTime()-before_present)
+			perf_frame_commit()
+		}
+	}
 	rl.ClearBackground(INK)
 	motion:=!ui_reduce_motion()
-	draw_scenery(g.time if motion else 0,ui_room_scroll(g) if motion else 0,g.stage)
-	for i in 0..<(42 if motion else 0) {
+	draw_scenery(g.time if motion else 0,ui_room_scroll(g) if motion && perf_parallax_enabled() else 0,g.stage)
+	motes:=perf_particles(42) if motion else 0
+	for i in 0..<motes {
 		x:=f32(i*127%W)+14*math.sin(f32(i)+g.time*0.44)
 		y:=f32(i*31%340+248)+9*math.sin(f32(i)*2+g.time*0.65)
 		a:=90+73*math.sin(f32(i)+g.time*1.2)
@@ -145,4 +156,5 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 	editor_draw(g)
 	ui_settings_draw(g)
 	ui_restart_draw(g)
+	if c!=nil && perf_collecting() { perf_draw_overlay(g) }
 }

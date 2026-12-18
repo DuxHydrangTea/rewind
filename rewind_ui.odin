@@ -79,10 +79,10 @@ rw_trail :: proc(g: ^Game, ago: int) {
 		rw_march(a,b,1.3,alpha(GOLD,145))
 		return
 	}
-	samples:=min(30,g.rewind_count)
+	samples:=g.rewind_trail_count
 	for i in 0..<samples {
 		t:=f32(i)/f32(max(1,samples-1))
-		p:=rw_box_center(rewind_actor(g,t).body)
+		p:=g.rewind_trail[i] if !perf_reference_render else rw_box_center(rewind_actor(g,t).body)
 		rl.DrawLineEx(a,p,1.5,alpha(TEAL,72+t*85))
 		rl.DrawCircle(i32(p.x),i32(p.y),1.7+t*2.4,alpha(TEAL,115+t*109))
 		a=p
