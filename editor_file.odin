@@ -20,6 +20,8 @@ Editor_Document :: struct {
 	water_valves:[]int `json:"water_valves,omitempty"`,
 	rhythm_groups:[]int `json:"rhythm_groups,omitempty"`,
 	rhythm_parts:[]int `json:"rhythm_parts,omitempty"`,
+	cable_rails:[]int `json:"cable_rails,omitempty"`,
+	cable_links:[]int `json:"cable_links,omitempty"`,
 }
 
 // The cap applies before parsing. Bound recursion too, including unknown keys.
@@ -87,7 +89,20 @@ editor_serialize :: proc(r:^Editor_Room,tape:[]u8,metadata:^Editor_Metadata=nil,
 				at+=3
 			}
 		}
-		d.version,d.rhythm_groups,d.rhythm_parts=ED_VERSION,groups[:],parts[:]
+		d.version,d.rhythm_groups,d.rhythm_parts=ED_RHYTHM_VERSION,groups[:],parts[:]
+	}
+	rails:[ED_CABLE_RAIL_FIELDS]int
+	links:[ED_CABLE_LINK_FIELDS]int
+	if editor_cable_present(r) {
+		for rail,i in r.cable_rails {
+			if !editor_cable_rail_shape(rail) { return nil }
+			rails[i*5],rails[i*5+1],rails[i*5+2],rails[i*5+3],rails[i*5+4]=int(rail.start),int(rail.main),int(rail.alt),int(rail.group),int(rail.ticks)
+		}
+		for c,i in r.cable_switch {
+			if !editor_cable_coord(c) || !editor_cable_coord(r.cable_echo[i]) { return nil }
+			links[i*2],links[i*2+1]=int(c),int(r.cable_echo[i])
+		}
+		d.version,d.cable_rails,d.cable_links=ED_VERSION,rails[:],links[:]
 	}
 	output,err:=json.marshal(d)
 	if err!=nil || len(output)>ED_FILE_CAP { delete(output); return nil }
@@ -126,6 +141,13 @@ editor_json_schema :: proc(bytes:[]byte) -> bool {
 				n,integer:=item.(json.Integer)
 				if !integer || n<0 || n>(1200 if key=="rhythm_groups" else 255) { return false }
 			}
+		case "cable_rails","cable_links":
+			items,ok:=v.(json.Array)
+			if !ok || len(items)!=(ED_CABLE_RAIL_FIELDS if key=="cable_rails" else ED_CABLE_LINK_FIELDS) { return false }
+			for item in items {
+				n,integer:=item.(json.Integer)
+				if !integer || n<0 || n>ED_CABLE_MAX { return false }
+			}
 		case "author_notes":
 			notes,ok:=v.(json.String)
 			if !ok || len(notes)>ED_NOTE_CAP { return false }
@@ -146,7 +168,10 @@ editor_json_schema :: proc(bytes:[]byte) -> bool {
 	if has_basins!=has_valves || (has_basins && obj["version"].(json.Integer)<ED_TIDE_VERSION) { return false }
 	has_groups:="rhythm_groups" in obj
 	has_parts:="rhythm_parts" in obj
-	if has_groups!=has_parts || (has_groups && obj["version"].(json.Integer)<ED_VERSION) { return false }
+	if has_groups!=has_parts || (has_groups && obj["version"].(json.Integer)<ED_RHYTHM_VERSION) { return false }
+	has_rails:="cable_rails" in obj
+	has_links:="cable_links" in obj
+	if has_rails!=has_links || (has_rails && obj["version"].(json.Integer)<ED_VERSION) { return false }
 	if obj["version"].(json.Integer)>1 {
 		if "switch_cell" not_in obj || "gate_cell" not_in obj { return false }
 	} else {
@@ -174,6 +199,8 @@ editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=f
 	defer delete(d.water_valves)
 	defer delete(d.rhythm_groups)
 	defer delete(d.rhythm_parts)
+	defer delete(d.cable_rails)
+	defer delete(d.cable_links)
 	if err!=nil || d.version<1 || d.version>ED_VERSION || len(d.cells)!=ED_SIZE || len(d.inputs)>ED_PROOF_CAP { return false }
 	if d.version==1 { d.switch_cell,d.gate_cell=-1,-1 }
 	if d.version>=4 && len(d.devices)!=ED_SIZE { return false }
@@ -207,7 +234,7 @@ editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=f
 		}
 	}
 	if len(d.rhythm_groups)>0 || len(d.rhythm_parts)>0 {
-		if d.version!=ED_VERSION || len(d.rhythm_groups)!=ED_BEAT_GROUP_FIELDS || len(d.rhythm_parts)!=ED_BEAT_PART_FIELDS { return false }
+		if d.version<ED_RHYTHM_VERSION || len(d.rhythm_groups)!=ED_BEAT_GROUP_FIELDS || len(d.rhythm_parts)!=ED_BEAT_PART_FIELDS { return false }
 		for n in d.rhythm_groups { if n<0 || n>1200 { return false } }
 		for n in d.rhythm_parts { if n<0 || n>255 { return false } }
 		for i in 0..<ED_BEAT_GROUPS {
@@ -223,6 +250,22 @@ editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=f
 				p=value
 				at+=3
 			}
+		}
+	}
+	if len(d.cable_rails)>0 || len(d.cable_links)>0 {
+		if d.version!=ED_VERSION || len(d.cable_rails)!=ED_CABLE_RAIL_FIELDS || len(d.cable_links)!=ED_CABLE_LINK_FIELDS { return false }
+		for i in 0..<ED_CABLE_RAILS {
+			a:=d.cable_rails[i*5:i*5+5]
+			for k in a[:4] { if k<0 || k>255 { return false } }
+			if a[4]<0 || a[4]>ED_CABLE_MAX { return false }
+			rail:=Editor_Cable_Rail{u8(a[0]),u8(a[1]),u8(a[2]),u8(a[3]),u16(a[4])}
+			if !editor_cable_rail_shape(rail) { return false }
+			room.cable_rails[i]=rail
+		}
+		for i in 0..<ED_CABLE_GROUPS {
+			a,b:=d.cable_links[i*2],d.cable_links[i*2+1]
+			if a<0 || a>ED_SIZE || b<0 || b>ED_SIZE { return false }
+			room.cable_switch[i],room.cable_echo[i]=u8(a),u8(b)
 		}
 	}
 	m:=editor_default_metadata()

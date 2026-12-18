@@ -6,14 +6,15 @@ ED_SIZE :: ED_COLS*ED_ROWS
 ED_WORLD_CELL :: 64
 ED_FERRY_TRAVEL :: 2*ED_WORLD_CELL
 ED_PROOF_CAP :: 120*90
-ED_VERSION :: 7
+ED_VERSION :: 8
+ED_RHYTHM_VERSION :: 7
 ED_TIDE_VERSION :: 6
 ED_DRY_VERSION :: 5
 ED_GEOMETRY_VERSION :: 1
 ED_PROOF_VERSION :: 1
 
 Editor_Cell :: enum u8 { Empty, Solid, Thorns, Ferry, Ferry_Left, Wind, Crumble, Belt }
-Editor_Brush :: enum u8 { Erase, Solid, Thorns, Ferry, Spawn, Exit, Checkpoint, Switch, Gate, Ferry_Left, Wind, Crumble, Belt, Water, Valve, Shutter, Phase, Brake }
+Editor_Brush :: enum u8 { Erase, Solid, Thorns, Ferry, Spawn, Exit, Checkpoint, Switch, Gate, Ferry_Left, Wind, Crumble, Belt, Water, Valve, Shutter, Phase, Brake, Cable }
 Editor_Room :: struct {
 	cells: [ED_SIZE]Editor_Cell,
 	device_tune: [ED_SIZE]u8,
@@ -23,12 +24,15 @@ Editor_Room :: struct {
 	beat_groups:[ED_BEAT_GROUPS]Editor_Beat_Group,
 	shutters,phases:[ED_BEAT_BLOCKS]Editor_Beat_Part,
 	brakes:[ED_BEAT_BRAKES]Editor_Beat_Part,
+	cable_rails:[ED_CABLE_RAILS]Editor_Cable_Rail,
+	cable_switch,cable_echo:[ED_CABLE_GROUPS]u8,
 }
 Editor_Check :: struct {
 	level: Level,
 	devices: Device_Layout,
 	water: Water_Layout,
 	rhythm: Rhythm_Layout,
+	cable: Cable_Layout,
 	marked:[ED_SIZE]bool,
 	problem, caution: string,
 }
@@ -309,7 +313,7 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 			}
 		}
 	}
-	if !editor_tide_check(r,&report) || !editor_beat_check(r,&report) { return }
+	if !editor_tide_check(r,&report) || !editor_beat_check(r,&report) || !editor_cable_check(r,&report) { return }
 	// Only flag obvious geometry. Echoes and ferry timing can make a route
 	// possible that a conventional static jump simulation would reject.
 	spawn,exit:=editor_actor_box(r.spawn),editor_actor_box(r.exit)
@@ -332,6 +336,7 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 	editor_warning_gale_markers(r,&report)
 	editor_tide_warn_restart(r,&report)
 	editor_beat_warn_restart(r,&report)
+	editor_cable_warn(r,&report)
 	return
 }
 
@@ -387,6 +392,8 @@ editor_room_load :: proc(g:^Game,r:^Editor_Room) -> bool {
 	spawn(g)
 	if result.water.basin_count>0 { water_init(g) }
 	if result.rhythm.group_count>0 { rhythm_init(g) }
+	g.cable={}
+	if result.cable.rail_count>0 { cable_init(g,result.cable) }
 	return true
 }
 
@@ -434,6 +441,18 @@ editor_checksum :: proc(r:^Editor_Room) -> u64 {
 			for p in editor_beat_parts(r,b) {
 				for n in ([3]u8{p.cell,p.group,p.half}) { h=(h~u64(n))*0x100000001b3 }
 			}
+		}
+	}
+	if editor_cable_present(r) {
+		h=(h~u64(0xCD))*0x100000001b3
+		for rail in r.cable_rails {
+			for n in ([6]u8{rail.start,rail.main,rail.alt,rail.group,u8(rail.ticks),u8(rail.ticks>>8)}) {
+				h=(h~u64(n))*0x100000001b3
+			}
+		}
+		for c,i in r.cable_switch {
+			h=(h~u64(c))*0x100000001b3
+			h=(h~u64(r.cable_echo[i]))*0x100000001b3
 		}
 	}
 	return h

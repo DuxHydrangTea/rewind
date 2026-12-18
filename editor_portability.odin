@@ -80,6 +80,18 @@ editor_portable_identity :: proc(r:^Editor_Room,m:^Editor_Metadata,p:^Editor_Pro
 			}
 		}
 	}
+	if editor_cable_present(r) {
+		editor_digest_text(&c,"Workshop cable rails/v1")
+		for rail in r.cable_rails {
+			packed:=[4]u8{rail.start,rail.main,rail.alt,rail.group}
+			sha2.update(&c,packed[:])
+			editor_digest_num(&c,int(rail.ticks))
+		}
+		for link,i in r.cable_switch {
+			pair:=[2]u8{link,r.cable_echo[i]}
+			sha2.update(&c,pair[:])
+		}
+	}
 	sha2.final(&c,out.layout[:])
 
 	sha2.init_256(&c)

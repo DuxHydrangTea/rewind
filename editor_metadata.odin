@@ -7,7 +7,7 @@ ED_NOTE_LINES :: 8
 
 Editor_Notes :: struct {bytes:[ED_NOTE_CAP]u8,len:int}
 Editor_Metadata :: struct {notes:Editor_Notes,rules:Challenge_Rules}
-Editor_Tag :: enum {Thorns,Ferry,Checkpoint,Switch,Wind,Crumble,Belt,Challenge,Water,Valve,Rhythm,Brake}
+Editor_Tag :: enum {Thorns,Ferry,Checkpoint,Switch,Wind,Crumble,Belt,Challenge,Water,Valve,Rhythm,Brake,Cable}
 Editor_Tags :: bit_set[Editor_Tag]
 editor_default_metadata :: proc() -> Editor_Metadata { return {rules=CHALLENGE_OPEN} }
 editor_notes_text :: proc(n:^Editor_Notes) -> string {
@@ -78,6 +78,7 @@ editor_room_tags :: proc(r:^Editor_Room,m:Editor_Metadata) -> (tags:Editor_Tags)
 	if r.switch_cell>=0 || r.gate_cell>=0 { tags+={.Switch} }
 	if editor_has_challenge(m.rules) { tags+={.Challenge} }
 	if editor_beat_present(r) { tags+={.Rhythm} }
+	if editor_cable_present(r) { tags+={.Cable} }
 	for b in r.brakes { if b.cell!=0 { tags+={.Brake} } }
 	for z,i in r.tide {
 		if z.first>0 { tags+={.Water} }
@@ -108,6 +109,7 @@ editor_tag_text :: proc(tag:Editor_Tag) -> (string,string) {
 	case .Valve: return "Valve","van nuoc control"
 	case .Rhythm: return "Rhythm","nhip pha phase shutter"
 	case .Brake: return "Echo brake","phanh bong echo"
+	case .Cable: return "Cable","cap ray nhanh"
 	}
 	return "",""
 }

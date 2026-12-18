@@ -19,7 +19,7 @@ rpa_replay :: proc(src:[]byte, expected:string) -> RPA_Status {
 	copy(p.h[:],src[:RT_HEAD])
 	pos:=RT_HEAD
 	magic:=rt_get32(p.h[:],0)
-	if magic==RCH_MAGIC || magic==RT_RHYTHM_MAGIC {
+	if magic==RCH_MAGIC || magic==RT_RHYTHM_MAGIC || magic==RT_CABLE_MAGIC {
 		if len(src)<RT_HEAD+len(p.meta) { return .MALFORMED }
 		copy(p.meta[:],src[RT_HEAD:RT_HEAD+len(p.meta)])
 		pos+=len(p.meta)
@@ -33,7 +33,7 @@ rpa_replay :: proc(src:[]byte, expected:string) -> RPA_Status {
 		pos+=n
 	}
 	fingerprint:=hash.fnv64a(p.h[:32])
-	if t.rhythm_id>0 { fingerprint=hash.fnv64a(p.meta[:],fingerprint) }
+	if t.rhythm_id>0 || t.cable_id>0 { fingerprint=hash.fnv64a(p.meta[:],fingerprint) }
 	if t.challenge.id>0 {
 		fingerprint=hash.fnv64a(p.meta[:],fingerprint)
 		fingerprint=hash.fnv64a(t.challenge.board[:t.challenge.board_n],fingerprint)
@@ -79,6 +79,7 @@ rpa_scope :: proc(t:^RT_Tape,expected:string) -> (int,bool) {
 	if t.wind_id>0 { scope,room="s",rt_station_scope(t) }
 	if t.water_id>0 { scope,room="t",rt_tide_scope(t) }
 	if t.rhythm_id>0 { scope,room="r",rt_rhythm_scope(t) }
+	if t.cable_id>0 { scope,room="l",rt_cable_scope(t) }
 	if t.challenge.id>0 { scope,room="h",t.challenge.id }
 	id,ok:=strconv.parse_int(slots[1])
 	if !ok || id!=room || slots[0]!=scope { return -1,false }

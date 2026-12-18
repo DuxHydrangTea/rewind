@@ -161,6 +161,7 @@ world :: proc(g:^Game,t:^Training=nil) {
 	defer rl.EndMode2D()
 	if g.water_id>0 { draw_water_backdrop(g) }
 	if g.rhythm_id>0 { draw_rhythm_backdrop(g) }
+	if g.cable_id>0 && g.mode!=.Cable_Menu { draw_cable_backdrop(g) }
 	if g.pack!=nil && g.mode!=.Pack_Menu { draw_pack_room_backdrop(g) }
 	has_crumble:=g.devices.layout.crumble_count>0
 	rest_index:=beacon_rest_index(g)
@@ -196,11 +197,12 @@ world :: proc(g:^Game,t:^Training=nil) {
 	}
 	if g.water.layout.basin_count>0 { draw_water_volumes(g) }
 	if g.rhythm.layout.group_count>0 { draw_rhythm_world(g) }
+	if cable_station(g) { draw_cable_devices(g) }
 	if g.level.portal.x>=0 && render_x_seen(vw,g.level.portal.x-104,g.level.portal.x+104) { gateway(g.level.portal,g.time) }
 	if t!=nil { training_draw_marks(g,t) }
 	if custom_physics(g) { editor_mechanism_draw(g) }
 	if g.annex_id>0 { annex_draw(g) }
-	else if g.remix_id==0 && !custom_physics(g) && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 {
+	else if g.remix_id==0 && !custom_physics(g) && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 {
 		draw_mechanisms(g)
 		if t==nil || t.kind==.None || t.kind==.Echo { draw_clue(g) }
 		draw_etchings(g)
@@ -229,7 +231,11 @@ world :: proc(g:^Game,t:^Training=nil) {
 		}
 		duration:=f32(max(0,g.rewind_count-1))*STEP
 		prev:=rewind_actor(g,max(0,rewind_progress(g)-0.018))
-		actor(p,g.time-duration*rewind_progress(g),abs(p.stride-prev.stride)>0.001,true)
+		j:Cable_Trip
+		if cable_station(g) { j=cable_rewind_trip(g) }
+		if j.active && j.rail>=0 && j.rail<g.cable.layout.rail_count {
+			draw_cable_rider_pose(p,g.cable.layout.rails[j.rail],j,true)
+		} else { actor(p,g.time-duration*rewind_progress(g),abs(p.stride-prev.stride)>0.001,true) }
 		x:=g.hero.body.x+PW/2
 		if x<g.scroll+35 || x>g.scroll+W-35 {
 			mark:=clamp(x,g.scroll+62,g.scroll+W-62)
@@ -238,7 +244,10 @@ world :: proc(g:^Game,t:^Training=nil) {
 		}
 	} else if g.mode!=.Over {
 		moving:=g.history_count>0 && abs(g.hero.stride-history_ago(g,0).stride)>0.001
-		actor(g.hero,g.time,moving,turn=hero_turn_live(g),at_beacon=hero_at_rest_beacon(g,rest_index))
+		if cable_rider(g) { draw_cable_avatar(g) }
+		else if j,age:=cable_release_trip(g); cable_station(g) && j.active && j.rail>=0 && j.rail<g.cable.layout.rail_count {
+			draw_cable_release_pose(g.hero,g.cable.layout.rails[j.rail],j,age)
+		} else { actor(g.hero,g.time,moving,turn=hero_turn_live(g),at_beacon=hero_at_rest_beacon(g,rest_index)) }
 	}
 }
 

@@ -3,19 +3,21 @@ package main
 import "core:fmt"
 import rl "vendor:raylib"
 
-UI_Hub_Action :: enum {None,Campaign,Practice,Workshop,Annex,Weekly,Wind,Water}
-UI_HUB_COUNT :: 7
+UI_Hub_Action :: enum {None,Campaign,Practice,Workshop,Annex,Weekly,Wind,Water,Cable}
+UI_HUB_COUNT :: 8
 UI_HUB_WIND :: 5
 UI_HUB_WATER :: 6
-UI_HUB_TITLES :: [UI_HUB_COUNT]string{"CAMPAIGN","PRACTICE","WORKSHOP","ANNEX","WEEKLY","WIND STATION","TIDE STATION"}
-UI_HUB_TITLES_VI :: [UI_HUB_COUNT]string{"CHIẾN DỊCH","LUYỆN TẬP","XƯỞNG MÀN CHƠI","PHÒNG PHỤ","HẰNG TUẦN","GA GIÓ","TRẠM THỦY TRIỀU"}
-UI_HUB_TAGS :: [UI_HUB_COUNT]string{"FIVE STORY ROOMS","NO LIFE LIMIT","BUILD A ROOM","THREE EXPERIMENTS","ROTATING TIMER","SEVEN NEW ROOMS","SEVEN WATER ROOMS"}
-UI_HUB_TAGS_VI :: [UI_HUB_COUNT]string{"NĂM MÀN CHÍNH","KHÔNG GIỚI HẠN MẠNG","TẠO MÀN CHƠI","BA PHÒNG THỬ","TÍNH GIỜ RIÊNG","BẢY PHÒNG MỚI","BẢY PHÒNG DƯỚI NƯỚC"}
-UI_HUB_HINTS :: [UI_HUB_COUNT]string{"Five rooms. Every fall leaves an echo.","Revisit an unlocked room. No life limit.","Build and test your own rooms.","Try three experimental puzzle rooms.","One rotating challenge with its own time.","Chapter two: learn gusts, crumbling ledges and echo belts.","Chapter three: currents, floating echoes and the rising tide."}
-UI_HUB_HINTS_VI :: [UI_HUB_COUNT]string{"Năm màn. Mỗi cú ngã để lại một bóng.","Chơi lại màn đã mở. Không giới hạn mạng.","Tạo và thử màn chơi của chính bạn.","Thử ba phòng có cơ chế riêng.","Thử thách luân phiên, tính giờ riêng.","Chương hai: gió, bậc tự sụp và băng chuyền chở bóng.","Chương ba: dòng chảy, bóng nổi và nước dâng."}
+UI_HUB_CABLE :: 7
+UI_HUB_TITLES :: [UI_HUB_COUNT]string{"CAMPAIGN","PRACTICE","WORKSHOP","ANNEX","WEEKLY","WIND STATION","TIDE STATION","CABLE STATION"}
+UI_HUB_TITLES_VI :: [UI_HUB_COUNT]string{"CHIẾN DỊCH","LUYỆN TẬP","XƯỞNG MÀN CHƠI","PHÒNG PHỤ","HẰNG TUẦN","GA GIÓ","TRẠM THỦY TRIỀU","GA CÁP"}
+UI_HUB_TAGS :: [UI_HUB_COUNT]string{"FIVE STORY ROOMS","NO LIFE LIMIT","BUILD A ROOM","THREE EXPERIMENTS","ROTATING TIMER","SEVEN NEW ROOMS","SEVEN WATER ROOMS","SEVEN CABLE ROOMS"}
+UI_HUB_TAGS_VI :: [UI_HUB_COUNT]string{"NĂM MÀN CHÍNH","KHÔNG GIỚI HẠN MẠNG","TẠO MÀN CHƠI","BA PHÒNG THỬ","TÍNH GIỜ RIÊNG","BẢY PHÒNG MỚI","BẢY PHÒNG DƯỚI NƯỚC","BẢY PHÒNG CÁP"}
+UI_HUB_HINTS :: [UI_HUB_COUNT]string{"Five rooms. Every fall leaves an echo.","Revisit an unlocked room. No life limit.","Build and test your own rooms.","Try three experimental puzzle rooms.","One rotating challenge with its own time.","Chapter two: learn gusts, crumbling ledges and echo belts.","Chapter three: currents, floating echoes and the rising tide.","Chapter five: grip lines, read the fork and land the next ride."}
+UI_HUB_HINTS_VI :: [UI_HUB_COUNT]string{"Năm màn. Mỗi cú ngã để lại một bóng.","Chơi lại màn đã mở. Không giới hạn mạng.","Tạo và thử màn chơi của chính bạn.","Thử ba phòng có cơ chế riêng.","Thử thách luân phiên, tính giờ riêng.","Chương hai: gió, bậc tự sụp và băng chuyền chở bóng.","Chương ba: dòng chảy, bóng nổi và nước dâng.","Chương năm: bám cáp, đọc nhánh và đáp sang tuyến kế."}
 ui_hub_selection:int
 
 ui_hub_card_rect :: proc(i:int) -> Rect {
+	if i==UI_HUB_CABLE { return CABLE_HUB_RECT }
 	if i==UI_HUB_WIND { return {755,90,449,99} }
 	if i==UI_HUB_WATER { return {755,199,449,104} }
 	return {76+f32(i)*228,316,216,148}
@@ -31,7 +33,7 @@ ui_hub_hit :: proc(p:Vec) -> int {
 
 ui_hub_step :: proc(i,delta:int) -> int {
 	// Keep the old Campaign↔Wind wrap. Water is the previous card.
-	order:=[UI_HUB_COUNT]int{0,1,2,3,4,UI_HUB_WATER,UI_HUB_WIND}
+	order:=[UI_HUB_COUNT]int{0,1,2,3,4,UI_HUB_CABLE,UI_HUB_WATER,UI_HUB_WIND}
 	for card,j in order {
 		if card==clamp(i,0,UI_HUB_COUNT-1) { return order[(j+clamp(delta,-1,1)+UI_HUB_COUNT)%UI_HUB_COUNT] }
 	}
@@ -40,6 +42,11 @@ ui_hub_step :: proc(i,delta:int) -> int {
 
 ui_hub_request :: proc(g:^Game,buttons:UI_Buttons) -> UI_Hub_Action {
 	if g.mode!=.Menu { return .None }
+	if cable_shortcut() {
+		ui_hub_selection=UI_HUB_CABLE
+		ui_sound_click()
+		return .Cable
+	}
 	if water_shortcut() {
 		ui_hub_selection=UI_HUB_WATER
 		ui_sound_click()
@@ -94,6 +101,7 @@ ui_hub_card :: proc(i:int) {
 	if valid && ui_hub_hit(p)==i { c=LIGHT }
 	rw_card(r,c)
 	if i==UI_HUB_WATER { water_hub_card(r,c); return }
+	if i==UI_HUB_CABLE { cable_hub_card(r,c); return }
 	if i==UI_HUB_WIND {
 		ui_label("WIND STATION","GA GIÓ",r.x+18,r.y+21,1.7,LIGHT)
 		ui_copy("Seven rooms  |  Chapter two","Bảy phòng  |  Chương hai",i32(r.x)+18,i32(r.y)+45,18,c)

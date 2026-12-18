@@ -113,6 +113,7 @@ UI_GENERIC_HINTS_VI :: [3]string{
 ui_hint_vi :: proc(g:^Game,depth:int) -> string {
 	if g.wind_id>0 { return station_hint_tier(g.wind_id,depth,true) }
 	if g.water_id>0 { return water_hint_tier(depth,true) }
+	if g.cable_id>0 { hints:=CABLE_HINT_VI; return hints[clamp(g.cable_id,1,CABLE_ROOMS)-1] }
 	if g.rhythm_id>0 { hints:=RHYTHM_HINT_VI; return hints[clamp(g.rhythm_id,1,RHYTHM_COUNT)-1] }
 	i:=clamp(depth-1,0,2)
 	if g.annex_id>0 && g.annex_id<=len(UI_ANNEX_HINTS_VI) {
@@ -137,6 +138,7 @@ ui_cause_vi :: proc(kind:Death_Kind) -> string {
 	case .Drown:return "HẾT DƯỠNG KHÍ"
 	case .Water:return "BÓNG NỔI"
 	case .Rhythm:return "BÓNG HÃM"
+	case .Cable:return "BÓNG GIỮ NHÁNH"
 	case .Annex:return "BẪY PHÒNG PHỤ"
 	case .None:return "ĐỂ LẠI BÓNG"
 	}

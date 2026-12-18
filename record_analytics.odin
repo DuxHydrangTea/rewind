@@ -279,7 +279,8 @@ rn_heat_draw :: proc(r:^Run_Recorder) {
 draw_run_notes :: proc(r:^Run_Recorder) {
 	block(0,0,W,H,INK)
 	title:="RUN NOTES"
-	if r.rhythm_id>0 { title=rt_rhythm_name(r.rhythm_id) }
+	if r.cable_id>0 { title=rt_cable_name(r.cable_id) }
+	else if r.rhythm_id>0 { title=rt_rhythm_name(r.rhythm_id) }
 	else if r.water_id>0 { title=rt_tide_name(r.water_id) }
 	else if r.wind_id>0 { title=rt_scope_name(r.wind_id) }
 	else if r.practice { title="PRACTICE NOTES / SEPARATE PROFILE" }
@@ -290,7 +291,8 @@ draw_run_notes :: proc(r:^Run_Recorder) {
 	if rec_station_scope(r) { keys="UP DOWN SELECT SPLIT    F8 INSPECT    F9 CSV" }
 	center_text(keys,W/2,98,1.55,GOLD)
 	rn_splits_draw(&r.notes)
-	if r.rhythm_id>0 { rn_rhythm_panel(r) }
+	if r.cable_id>0 { rn_cable_panel(r) }
+	else if r.rhythm_id>0 { rn_rhythm_panel(r) }
 	else if r.water_id>0 { rn_tide_panel(r) }
 	else if r.wind_id>0 { rn_wind_panel(r) }
 	else { rn_compare_draw(r) }

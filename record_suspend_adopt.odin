@@ -17,7 +17,7 @@ suspend_adopt :: proc(r,scratch:^Run_Recorder,stage:int) -> bool {
 	rc_panel_close(r)
 	delete(r.tape.data)
 	r.tape,scratch.tape=scratch.tape,RT_Tape{}
-	r.stage,r.mode,r.practice,r.wind_id,r.water_id,r.rhythm_id=stage,scratch.mode,false,0,0,0
+	r.stage,r.mode,r.practice,r.wind_id,r.water_id,r.rhythm_id,r.cable_id=stage,scratch.mode,false,0,0,0,0
 	r.current,r.rolling,r.placed,r.cut=scratch.current,scratch.rolling,scratch.placed,scratch.cut
 	r.level,r.high_power=scratch.level,scratch.high_power
 	r.flags,r.elapsed,r.showcase,r.improved,r.review_block=0,0,false,false,false

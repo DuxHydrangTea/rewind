@@ -16,6 +16,9 @@ rt_write_tape :: proc(t:^RT_Tape,path:string) -> os.Error {
 		x,er:=os.write(f,m[:])
 		y,er2:=os.write(f,t.challenge.board[:t.challenge.board_n])
 		meta_ok=x==RCH_META && y==t.challenge.board_n && er==nil && er2==nil
+	} else if t.cable_id>0 {
+		n,err:=os.write(f,t.cable_meta[:])
+		meta_ok=n==RL_META && err==nil
 	} else if t.rhythm_id>0 {
 		n,err:=os.write(f,t.rhythm_meta[:])
 		meta_ok=n==RR_META && err==nil

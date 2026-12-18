@@ -23,6 +23,11 @@ rt_rhythm_hash :: proc(id:int) -> u64 {
 	return hash.fnv64a(tag[:],h)
 }
 
+rt_rhythm_version_ok :: proc(id:int,v:u64) -> bool {
+	tag:=[2]u8{RT_RHYTHM_REV,u8(id)}
+	return v==rt_rhythm_hash(id) || v==hash.fnv64a(tag[:],RT_LAN10_RHYTHM_SEED)
+}
+
 rt_rhythm_scope :: proc(t:^RT_Tape) -> int { return 400+int(t.rhythm_id) }
 rt_rhythm_name :: proc(id:int) -> string { return fmt.tprintf("DAI NHIP %d / %s",400+id,rhythm_title(id)) }
 

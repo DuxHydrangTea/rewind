@@ -179,16 +179,16 @@ draw_mode_hud :: proc(g: ^Game) {
 
 rw_small_status :: proc(g:^Game) {
 	rw_card({36,68,442,31},TEAL,231)
-	label("CHALLENGE" if g.challenge.id!=0 else ("TIDE" if g.water_id>0 else ("STATION" if g.wind_id>0 else ("PRACTICE" if g.practice else rw_difficulty(g.difficulty)))),49,77,1.4,TEAL)
+	label(("PRACTICE" if g.cable_practice else "CABLE") if g.cable_id>0 else ("CHALLENGE" if g.challenge.id!=0 else ("TIDE" if g.water_id>0 else ("STATION" if g.wind_id>0 else ("PRACTICE" if g.practice else rw_difficulty(g.difficulty))))),49,77,1.4,TEAL)
 	label("ECHO + REWIND",166,77,1.4,LIGHT)
 	label("FX OFF" if g.skip_fx else "FX ON",296,77,1.25,LIGHT)
-	if g.practice && g.pack==nil && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.challenge.id==0 { label("C / BEACON",368,77,1.25,GOLD) }
+	if g.practice && g.pack==nil && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && g.challenge.id==0 { label("C / BEACON",368,77,1.25,GOLD) }
 	else if g.stage==2 && plate_holder(g)>=0 { label("PLATE OPEN",368,77,1.25,TEAL) }
 }
 
 rw_large_status :: proc(g:^Game) {
 	rw_card({36,68,635,49},TEAL,250)
-	mode:=("TIDE" if g.water_id>0 else "PRACTICE") if g.practice else rw_difficulty(g.difficulty)
+	mode:=("PRACTICE" if g.cable_practice else "CABLE") if g.cable_id>0 else (("TIDE" if g.water_id>0 else "PRACTICE") if g.practice else rw_difficulty(g.difficulty))
 	rw_text(mode,48,82,24,TEAL)
 	rw_text("Echo + rewind",230,82,24,LIGHT)
 	rw_text("FX OFF" if g.skip_fx else "FX ON",420,82,24,LIGHT)

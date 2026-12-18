@@ -35,9 +35,9 @@ editor_drag_active: bool
 editor_brush: Editor_Brush
 editor_status: string
 
-editor_brush_names :: [18]string{"ERASE","SOLID","THORNS","FERRY >","SPAWN","EXIT","CHECKPOINT","SWITCH","GATE","FERRY <","W WIND","C CRUMBLE","G BELT","U WATER","V VALVE","H SHUTTER","Y PHASE","X BRAKE"}
-editor_brush_colors := [18]rl.Color{
-	LIGHT, rl.Color{130,169,212,255}, HOT, TEAL, rl.Color{178,242,180,255}, GOLD, rl.Color{204,172,251,255}, rl.Color{135,214,249,255}, rl.Color{249,147,148,255}, TEAL, rl.Color{107,219,235,255}, GOLD, rl.Color{204,172,251,255}, ED_TIDE_COLOR, ED_VALVE_COLOR, ED_SHUTTER_COLOR, ED_PHASE_COLOR, ED_BRAKE_COLOR,
+editor_brush_names :: [19]string{"ERASE","SOLID","THORNS","FERRY >","SPAWN","EXIT","CHECKPOINT","SWITCH","GATE","FERRY <","W WIND","C CRUMBLE","G BELT","U WATER","V VALVE","H SHUTTER","Y PHASE","X BRAKE","K CABLE"}
+editor_brush_colors := [19]rl.Color{
+	LIGHT, rl.Color{130,169,212,255}, HOT, TEAL, rl.Color{178,242,180,255}, GOLD, rl.Color{204,172,251,255}, rl.Color{135,214,249,255}, rl.Color{249,147,148,255}, TEAL, rl.Color{107,219,235,255}, GOLD, rl.Color{204,172,251,255}, ED_TIDE_COLOR, ED_VALVE_COLOR, ED_SHUTTER_COLOR, ED_PHASE_COLOR, ED_BRAKE_COLOR, ED_CABLE_COLOR,
 }
 
 editor_init :: proc() {
@@ -212,7 +212,7 @@ editor_grid_box :: proc(i:int) -> Rect {
 	return {ED_GRID_X+f32(i%ED_COLS*ED_UI_CELL), ED_GRID_Y+f32(i/ED_COLS*ED_UI_CELL), ED_UI_CELL,ED_UI_CELL}
 }
 editor_palette_box :: proc(i:int) -> Rect {
-	return {ED_PANEL_X+f32(i%2)*128,135+f32(i/2)*23,120,22}
+	return {ED_PANEL_X+f32(i%2)*128,136+f32(i/2)*21,120,20}
 }
 editor_button_box :: proc(i:int) -> Rect {
 	return {ED_PANEL_X+f32(i%2)*128,355+f32(i/2)*43,120,36}
@@ -308,17 +308,22 @@ editor_menu :: proc(g:^Game) -> bool {
 		}
 		return true
 	}
-	keys := [18]rl.KeyboardKey{.ZERO,.ONE,.TWO,.THREE,.FOUR,.FIVE,.SIX,.SEVEN,.EIGHT,.NINE,.W,.C,.G,.U,.V,.H,.Y,.X}
+	keys := [19]rl.KeyboardKey{.ZERO,.ONE,.TWO,.THREE,.FOUR,.FIVE,.SIX,.SEVEN,.EIGHT,.NINE,.W,.C,.G,.U,.V,.H,.Y,.X,.K}
 	for key,i in keys {
 		if !ctrl && rl.IsKeyPressed(key) || tap && editor_hover(point,editor_palette_box(i)) {
 			editor_brush=Editor_Brush(i)
 			if editor_beat_is_brush(editor_brush) { editor_beat_select_group(editor_beat_id) }
+			if editor_brush==.Cable { editor_cable_focus(editor_cable_slot) }
 			editor_select_mode=false
 			editor_drag_active,editor_line_live,editor_tide_live=false,false,false
 			return true
 		}
 	}
-	for key in ([10]rl.KeyboardKey{.LEFT,.RIGHT,.UP,.DOWN,.LEFT_BRACKET,.RIGHT_BRACKET,.COMMA,.PERIOD,.P,.F}) {
+	for key in ([11]rl.KeyboardKey{.LEFT,.RIGHT,.UP,.DOWN,.LEFT_BRACKET,.RIGHT_BRACKET,.COMMA,.PERIOD,.P,.F,.J}) {
+		if !ctrl && rl.IsKeyPressed(key) && editor_brush==.Cable && editor_cable_preset(key) {
+			editor_status="Cable tool settings updated. Test after changing a placed route."
+			return true
+		}
 		if !ctrl && rl.IsKeyPressed(key) && (editor_tide_preset(editor_brush,key) || editor_device_preset(editor_brush,key) || editor_beat_preset(editor_brush,key)) {
 			editor_status="Brush setting changed. Paint to apply it to the room."
 			if editor_beat_is_brush(editor_brush) && editor_draft.beat_groups[editor_beat_id].period>0 &&
@@ -334,6 +339,10 @@ editor_menu :: proc(g:^Game) -> bool {
 		return true
 	}
 	if !ctrl && rl.IsKeyPressed(.I) || rl.IsMouseButtonPressed(.MIDDLE) {
+		if editor_brush==.Cable {
+			editor_status="Picked cable marker, rail or branch." if editor_cable_pick(hit) else "Point at a cable marker."
+			return true
+		}
 		if editor_beat_is_brush(editor_brush) {
 			editor_status="Picked the rhythm device, group and solid half." if editor_beat_sample(hit) else "Point at a rhythm device."
 			return true
@@ -365,6 +374,10 @@ editor_menu :: proc(g:^Game) -> bool {
 			editor_commit(before)
 			editor_status="Pasted. Included unique markers moved here."
 		} else { editor_status="Paste needs a copied region that fits at the pointer." }
+		return true
+	}
+	if !editor_select_mode && editor_brush==.Cable {
+		editor_cable_click(hit,tap,right_tap)
 		return true
 	}
 	if !editor_select_mode && editor_beat_is_brush(editor_brush) {
@@ -444,6 +457,7 @@ editor_draw :: proc(g:^Game) {
 	block(ED_GRID_X,ED_GRID_Y,ED_GRID_W,ED_GRID_H,rl.Color{17,33,53,255})
 	editor_draw_tide_layout(&editor_draft,ED_GRID_X,ED_GRID_Y,ED_UI_CELL,ED_UI_CELL,false)
 	editor_draw_beat_layout(&editor_draft,ED_GRID_X,ED_GRID_Y,ED_UI_CELL,ED_UI_CELL,false)
+	editor_draw_cable_layout(&editor_draft,ED_GRID_X,ED_GRID_Y,ED_UI_CELL,ED_UI_CELL,false)
 	point:=editor_mouse_position()
 	for cell,i in editor_draft.cells {
 		b:=editor_grid_box(i)

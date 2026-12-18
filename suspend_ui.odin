@@ -88,7 +88,7 @@ suspend_ui_input :: proc(g:^Game,buttons:UI_Buttons,v:Suspend_UI_View) -> Suspen
 	clicked:=ok && rl.IsMouseButtonPressed(.LEFT)
 	if g.mode==.Pause {
 		if !suspend_campaign(g) { return .None }
-		if rl.IsKeyPressed(.F8) || (clicked && rl.CheckCollisionPointRec(p,SUSPEND_AUTO_BOX)) { return .Toggle_Auto }
+		if (rl.IsKeyPressed(.F8) && !cable_shortcut()) || (clicked && rl.CheckCollisionPointRec(p,SUSPEND_AUTO_BOX)) { return .Toggle_Auto }
 		pad_save:=buttons.practice && ui_device_pad && ui_active_pad()>=0
 		if suspend_save_requested(v.eligible,rl.IsKeyPressed(.F10),clicked && rl.CheckCollisionPointRec(p,SUSPEND_SAVE_BOX),pad_save) { return .Save_Exit }
 		return .None

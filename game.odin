@@ -81,13 +81,14 @@ kill :: proc(g:^Game, kind: Death_Kind=.None) {
 	// Commit world changes before checking where the survivor can return.
 	leave_echo(g)
 	if g.annex_id>0 { annex_echo(g) }
+	if cable_station(g) { cable_refresh(g) }
 	if g.rec!=nil { record_death(g.rec,g) }
 	if !g.practice { g.lives=max(0,g.lives-1) }
 	start_rewind(g)
 }
 
 step :: proc(g: ^Game, cmd: Controls) {
-	if g.mode==.Pause || g.mode==.Practice_Menu || g.mode==.Annex_Menu || g.mode==.Wind_Menu || g.mode==.Water_Menu || g.mode==.Pack_Menu || g.mode==.Rhythm_Menu || g.mode==.Review || g.mode==.Challenge_Menu || g.mode==.Challenge_Countdown { return }
+	if g.mode==.Pause || g.mode==.Practice_Menu || g.mode==.Annex_Menu || g.mode==.Wind_Menu || g.mode==.Water_Menu || g.mode==.Pack_Menu || g.mode==.Rhythm_Menu || g.mode==.Cable_Menu || g.mode==.Review || g.mode==.Challenge_Menu || g.mode==.Challenge_Countdown { return }
 	if g.mode==.Menu { g.time+=STEP }
 	g.fade=max(0,g.fade-STEP)
 	g.beacon_notice=max(0,g.beacon_notice-STEP)
@@ -99,7 +100,7 @@ step :: proc(g: ^Game, cmd: Controls) {
 		if g.timer<=0 { finish_rewind(g) }
 	case .Play:
 		play_step(g,cmd)
-	case .Menu,.Pause,.Over,.Won,.Practice_Menu,.Annex_Menu,.Review,.Wind_Menu,.Challenge_Menu,.Challenge_Countdown,.Water_Menu,.Pack_Menu,.Rhythm_Menu:
+	case .Menu,.Pause,.Over,.Won,.Practice_Menu,.Annex_Menu,.Review,.Wind_Menu,.Challenge_Menu,.Challenge_Countdown,.Water_Menu,.Pack_Menu,.Rhythm_Menu,.Cable_Menu:
 	}
 	update_camera(g)
 }
@@ -122,12 +123,19 @@ play_step :: proc(g:^Game,input:Controls) {
 	if g.water.layout.basin_count>0 { water_step(g,cmd); if g.mode!=.Play || g.serial!=deaths { return } }
 	if g.devices.layout.crumble_count>0 || g.devices.layout.belt_count>0 { device_step(g) }
 	if cmd.action && g.devices.layout.belt_count>0 && device_imprint(g,cmd) { return }
+	cable_moved:=false
+	if cable_station(g) {
+		used,moved:=cable_step(g,cmd)
+		if used { cmd.action=false }
+		cable_moved=moved
+		if g.mode!=.Play || g.serial!=deaths { return }
+	}
 	if g.annex_id>0 { annex_tick(g,cmd) }
 	else if custom_physics(g) { editor_mechanism_step(g,cmd) }
-	else if g.remix_id==0 && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 { update_mechanisms(g,cmd) }
+	else if g.remix_id==0 && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 { update_mechanisms(g,cmd) }
 	if g.mode!=.Play || g.serial!=deaths { return }
 	before,impact:=g.hero.ground,abs(g.hero.vy)
-	advance_player(g,return_command(g,cmd))
+	if !cable_moved { advance_player(g,return_command(g,cmd)) }
 	if g.hero.ground>=0 {
 		g.return_landing_time=0
 		if before<0 { ui_land(g,g.hero.ground,impact) }

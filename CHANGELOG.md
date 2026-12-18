@@ -1,3 +1,41 @@
+# Rewind – Lần 11: Ga Cáp
+
+Ctrl+F8 ở hub mở bảy phòng cáp tùy chọn. Nhịp vật lý 120 Hz, đường tua
+và cơ chế của các phòng chiến dịch không có cáp giữ nguyên.
+
+| Mục | Thay đổi |
+|---:|---|
+| 1 | Bám bằng E khi đứng đúng tầm; quét cả thân người và không bám qua vật cản. |
+| 2 | Đi trên đoạn cáp theo số bước nguyên, tốc độ có giới hạn. |
+| 3 | Buông hoặc nhảy có vận tốc rõ ràng; vật cản thật chặn, không lọt qua. |
+| 4 | Công tắc đổi nhóm nhánh; một lượt đã bám giữ đúng tuyến đã chọn. |
+| 5 | Bóng đặc trên bệ chỉ giữ nhánh được nối với bệ đó. |
+| 6 | Tua cả đường đang bám; giữ nguyên thế giới, chỉ khôi phục điểm cũ còn an toàn. |
+| 7 | First Board: dùng E lên cáp và buông ở bờ thật. |
+| 8 | The Release: nhảy từ cáp tới mép cao, có khoảng thời gian đáp an toàn. |
+| 9 | Switchyard: công tắc chọn hai nhánh có chỗ đáp thật. |
+| 10 | Hold the Lever: bóng trên bệ giữ nhánh lên khu trên. |
+| 11 | Bridge or Cable: cả đường đi bộ qua cầu và đường cáp đều qua đích. |
+| 12 | Second Landing: dùng bóng để lại ở lần đáp hụt làm bậc. |
+| 13 | Last Connection: nối nhiều cáp; đón hụt có đường trở lại bằng trạm thấp. |
+| 14 | Tay, thân và chân đổi tư thế theo bám/thả thật, kể cả khi tua; va chạm không đổi. |
+| 15 | Ga cáp có trụ, giàn, ròng rọc và nền máy vẽ tại chỗ. |
+| 16 | Mũi tên, nét đứt và hình A/B phân biệt tuyến không cần màu/tiếng. |
+| 17 | Thẻ riêng và bảy ô xem trước, Anh/Việt, phím đã đổi và chế độ luyện không ghi. |
+| 18 | Workshop đặt điểm đầu/cuối của tuyến cáp. |
+| 19 | Điều chỉnh thời lượng tuyến bằng bước nguyên và đánh dấu chỗ đáp. |
+| 20 | Gắn nhánh và cần gạt với một nhóm cụ thể. |
+| 21 | Đặt bệ bóng cho nhóm nhánh tương ứng. |
+| 22 | Kiểm hình học, nhánh và điểm đáp; thay tuyến/nhịp cần kiểm chứng lại. |
+| 23 | JSON v8 chỉ cho phòng có cáp, với dữ liệu và hồ sơ cũ giữ riêng. |
+| 24 | Replay có mốc bám, chọn nhánh và buông từ input thật, tua xem được đúng vị trí. |
+| 25 | Thành tích Ga Cáp riêng theo phòng/bố cục, không ghi từ chế độ luyện. |
+| 26 | RWL1 lấy đúng bố cục, engine và dấu đóng/mở nhánh, từ chối dữ liệu giả. |
+| 27 | Chết khi bỏ nhánh không hoàn giờ hay cấp thành tích; điểm hồi được kiểm va chạm. |
+| 28 | Hai lượt 33.600 bước lặp bám/thả kiểm vòng lịch sử và sự kiện. |
+| 29 | Tái hiện 15 lượt chiến dịch và replay cũ; tệp tạm lưu lần 10 vẫn khớp với chính bản lần 10. |
+| 30 | Chạy gói giải nén riêng, qua Ga Cáp bằng input thật và kiểm hai lần chết gai cổ điển. |
+
 # Rewind – Lần 10: Tạm lưu chiến dịch
 
 Lưu và quay lại đúng trạng thái của lượt đang chơi, không ghi vào kỷ lục,

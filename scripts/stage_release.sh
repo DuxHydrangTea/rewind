@@ -70,6 +70,9 @@ fi
 if (( round >= 10 )); then
   bash "$scratch/extracted/scripts/verify_release_round_ten.sh" "$root" "$scratch/standalone/$version" "$scratch"
 fi
+if (( round >= 11 )); then
+  bash "$scratch/extracted/scripts/verify_release_round_eleven.sh" "$root" "$scratch/standalone/$version" "$scratch"
+fi
 if [[ -n ${REWIND_QA_XVFB:-} ]]; then
   flags=(--check-drill)
   if (( round >= 2 )); then flags+=(--check-training); fi
@@ -91,6 +94,9 @@ if [[ -n ${REWIND_QA_XVFB:-} ]]; then
   if [[ $version == rewind-lan-10 ]]; then
     PYTHONDONTWRITEBYTECODE=1 python3 "$scratch/extracted/scripts/verify_resume_round_ten.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB"
     PYTHONDONTWRITEBYTECODE=1 python3 "$scratch/extracted/scripts/verify_suspend_mismatch_frontend.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB"
+  fi
+  if [[ $version == rewind-lan-11 ]]; then
+    PYTHONDONTWRITEBYTECODE=1 python3 "$scratch/extracted/scripts/verify_cable_frontend.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB"
   fi
   if [[ $version == rewind-lan-5 && ${REWIND_QA_STRESS:-0} == 1 ]]; then
     python3 "$scratch/extracted/scripts/verify_perf_round_five.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB" --expect-cooperative

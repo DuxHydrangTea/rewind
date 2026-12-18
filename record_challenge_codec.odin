@@ -29,6 +29,7 @@ rch_engine :: proc() -> u64 {
 	h:=hash.fnv64a(#load("devices.odin"),rec_sim_checksum())
 	h=hash.fnv64a(#load("station_rooms.odin"),h)
 	h=hash.fnv64a(#load("editor_checks.odin"),h)
+	h=cable_code_hash(h)
 	return hash.fnv64a(#load("challenge.odin"),h)
 }
 rch_scope :: proc(g:^Game) -> (int,int) {

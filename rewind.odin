@@ -13,6 +13,7 @@ activate_checkpoint :: proc(g:^Game, i:int) {
 
 add_past :: proc(g:^Game) {
 	g.history[g.history_at]={g.hero,g.ticks}
+	if cable_station(g) { cable_capture(g) }
 	if g.water.layout.basin_count>0 { g.water.air_history[g.history_at]=u16(g.water.air) }
 	g.history_at=(g.history_at+1)%PAST_CAP
 	g.history_count=min(g.history_count+1,PAST_CAP)
@@ -147,10 +148,11 @@ choose_past :: proc(g:^Game) -> (Player,int,bool) {
 	for sample in 0..<g.history_count {
 		f:=past_frame(g,sample)
 		age:=g.ticks-f.tick
-		if g.water.layout.basin_count>0 && age>REWIND_TICKS { break }
+		if (g.water.layout.basin_count>0 || cable_station(g)) && age>REWIND_TICKS { break }
 		distance:=abs(REWIND_TICKS-age)
 		if distance==0 { exact_sample=sample }
-		if distance<best_distance && past_clear(g,f.player) && water_restore_clear(g,f.player,sample) {
+		if distance<best_distance && past_clear(g,f.player) && water_restore_clear(g,f.player,sample) &&
+		   (!cable_station(g) || cable_restore_clear(g,f.player,sample)) {
 			best_sample,best_distance=sample,distance
 		}
 	}
@@ -212,7 +214,8 @@ start_rewind :: proc(g:^Game) {
 	g.rewind_ago=rewind_path_end(g)
 	build_rewind_route(g)
 	cache_rewind_trail(g)
-	g.restore_ok=past_clear(g,p) && water_restore_clear(g,p,sample)
+	g.restore_ok=past_clear(g,p) && water_restore_clear(g,p,sample) &&
+		(!cable_station(g) || cable_restore_clear(g,p,sample))
 	g.rewinds+=1
 	if sample<0 { g.beacon_returns+=1 }
 	if g.rewind_count<=1 {
@@ -304,6 +307,7 @@ finish_rewind :: proc(g:^Game) {
 	if p.ground<0 && old_ground>=0 { p.grace=0 }
 	g.hero,g.mode=p,.Play
 	water_restore_air(g)
+	if cable_station(g) { cable_restore(g) }
 	g.return_landing_time=0.85 if p.ground==GROUND_AIR else 0
 	g.return_timer=RETURN_HINT if g.return_axis!=0 else 0
 	if p.body.x<g.scroll || p.body.x+p.body.width>g.scroll+W {

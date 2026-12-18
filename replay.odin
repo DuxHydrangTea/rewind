@@ -12,6 +12,7 @@ verify :: proc() {
 	verify_device_rules()
 	verify_water_suite()
 	verify_rhythm_suite()
+	verify_cable_suite()
 	verify_pack_suite()
 	verify_devices_soak()
 	verify_wind_rooms()

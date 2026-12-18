@@ -105,6 +105,7 @@ advance_player :: proc(g: ^Game, cmd: Controls) {
 	if factor!=1 { dx*=factor; dx+=water_force.x*STEP }
 	if g.devices.layout.belt_count>0 { dx+=(wind.x+device_belt_speed(g,p^))*STEP }
 	else if g.devices.layout.wind_count>0 { dx+=wind.x*STEP }
+	if cable_station(g) && g.cable.drift_ticks>0 { dx=cable_horizontal(g,dx) }
 	p.body.x = clamp(p.body.x+dx,0,g.level.width-PW)
 	if dx!=0 || cmd.push {
 		for tile,i in g.level.tiles[:g.level.count] { if x_candidate(p,tile.box) && tile_active(g,i) { solve_x(p,tile.box,dx) } }

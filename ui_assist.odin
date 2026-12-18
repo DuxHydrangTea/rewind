@@ -29,6 +29,7 @@ ui_register_room_hints :: proc(annex_id:int, hints:[3]string) {
 ui_hint_text :: proc(g:^Game, depth:int) -> string {
 	if g.wind_id>0 { return station_hint_tier(g.wind_id,depth,false) }
 	if g.water_id>0 { return water_hint_tier(depth,false) }
+	if g.cable_id>0 { hints:=CABLE_HINT_EN; return hints[clamp(g.cable_id,1,CABLE_ROOMS)-1] }
 	if g.rhythm_id>0 { hints:=RHYTHM_HINT_EN; return hints[clamp(g.rhythm_id,1,RHYTHM_COUNT)-1] }
 	if depth<1 { return "" }
 	i:=clamp(depth-1,0,2)
@@ -45,11 +46,11 @@ ui_hint_text :: proc(g:^Game, depth:int) -> string {
 	return hints[g.stage][i]
 }
 
-ui_hint_depth,ui_hint_room,ui_hint_annex,ui_hint_remix,ui_hint_wind,ui_hint_water,ui_hint_rhythm: int
+ui_hint_depth,ui_hint_room,ui_hint_annex,ui_hint_remix,ui_hint_wind,ui_hint_water,ui_hint_rhythm,ui_hint_cable: int
 ui_hint_time: f32
 ui_hint_tick :: proc(g:^Game, pressed:bool, dt:f32) {
-	if g.stage!=ui_hint_room || g.annex_id!=ui_hint_annex || g.remix_id!=ui_hint_remix || g.wind_id!=ui_hint_wind || g.water_id!=ui_hint_water || g.rhythm_id!=ui_hint_rhythm {
-		ui_hint_room,ui_hint_annex,ui_hint_remix,ui_hint_wind,ui_hint_water,ui_hint_rhythm=g.stage,g.annex_id,g.remix_id,g.wind_id,g.water_id,g.rhythm_id
+	if g.stage!=ui_hint_room || g.annex_id!=ui_hint_annex || g.remix_id!=ui_hint_remix || g.wind_id!=ui_hint_wind || g.water_id!=ui_hint_water || g.rhythm_id!=ui_hint_rhythm || g.cable_id!=ui_hint_cable {
+		ui_hint_room,ui_hint_annex,ui_hint_remix,ui_hint_wind,ui_hint_water,ui_hint_rhythm,ui_hint_cable=g.stage,g.annex_id,g.remix_id,g.wind_id,g.water_id,g.rhythm_id,g.cable_id
 		ui_hint_depth,ui_hint_time=0,0
 	}
 	if pressed && g.mode==.Play {
@@ -160,6 +161,7 @@ ui_cause_text :: proc(kind:Death_Kind) -> string {
 	case .Drown: return "OUT OF AIR"
 	case .Water: return "FLOATING ECHO"
 	case .Rhythm: return "BRAKE ECHO"
+	case .Cable: return "SELECTOR ECHO"
 	case .Annex: return "CHAMBER TRAP"
 	}
 	return "ECHO LEFT"
@@ -190,7 +192,7 @@ ui_cause_draw :: proc(g:^Game) {
 	case .Thorns: rl.DrawTriangle({x-9,y+8},{x+9,y+8},{x,y-9},HOT)
 	case .Laser: line(x-10,y,x+10,y,3,HOT); line(x-9,y+5,x+9,y+5,1,LIGHT)
 	case .Void: line(x-7,y,x,y+7,2,HOT); line(x,y+7,x+7,y,2,HOT); line(x,y-8,x,y+7,2,HOT)
-	case .Ferry,.Belt,.Water,.Rhythm: block(x-10,y-8,20,5,GOLD); line(x-10,y+5,x+10,y+5,2,TEAL)
+	case .Ferry,.Belt,.Water,.Rhythm,.Cable: block(x-10,y-8,20,5,GOLD); line(x-10,y+5,x+10,y+5,2,TEAL)
 	case .Drown: rl.DrawRing({x,y},4,8,0,360,16,HOT); line(x-7,y+7,x+7,y-7,2,LIGHT)
 	case .Annex: rw_brackets({x-8,y-8,16,16},HOT)
 	case .None: rl.DrawRing({x,y},5,8,0,360,16,HOT)

@@ -22,6 +22,7 @@ _PACK_SUMMARY = re.compile(r"route-(0[1-9]|[1-9]\d)\.rewind")
 _STATION = re.compile(r"room-(10[1-7])")
 _TIDE = re.compile(r"room-(30[1-7])")
 _RHYTHM = re.compile(r"room-(40[1-7])")
+_CABLE = re.compile(r"room-(50[1-7])")
 _CHALLENGE = re.compile(r"id-(201|202|203|299)")
 _SET = re.compile(r"interface-v([1-3])\.bin")
 CATEGORIES = ("archives", "replays", "settings", "stats")
@@ -75,9 +76,11 @@ def _scope(rel: str) -> Scope | None:
     elif parts[0] == "ga-gio" and len(parts) >= 3 and (room := _STATION.fullmatch(parts[1])):
         station = room[1]
         parts = parts[2:]
-    elif parts[0] in ("tram-thuy-trieu", "dai-nhip") and len(parts) >= 4:
-        station_scope = "t" if parts[0] == "tram-thuy-trieu" else "r"
-        room = (_TIDE if station_scope == "t" else _RHYTHM).fullmatch(parts[1])
+    elif parts[0] in ("tram-thuy-trieu", "dai-nhip", "ga-cap") and len(parts) >= 4:
+        station_scope, allowed = {"tram-thuy-trieu": ("t", _TIDE),
+                                  "dai-nhip": ("r", _RHYTHM),
+                                  "ga-cap": ("l", _CABLE)}[parts[0]]
+        room = allowed.fullmatch(parts[1])
         layout = re.fullmatch(r"layout-(" + _HEX + r")", parts[2])
         if not room or not layout:
             return None

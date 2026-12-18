@@ -499,3 +499,32 @@ kiểm theo định dạng riêng.
 
 `dist/rewind-lan-10` và `dist/rewind-lan-10-linux-x86_64.tar.gz` là bản
 Linux x86-64; xem [CHANGELOG.md](CHANGELOG.md) cho toàn bộ 30 mục.
+
+## Lần 11: Ga Cáp
+
+**Ctrl+F8** hoặc thẻ **Ga Cáp** ở hub mở bảy phòng 501–507. Chọn phòng
+rồi **Enter** để chơi; **Tab** để luyện không ghi hồ sơ. Trong phòng, tới
+gần đầu cáp rồi nhấn **E** để bám. **Space** nhảy khỏi cáp; **E** buông
+sớm; tới cuối tuyến sẽ tự buông. Cả ba cách có quán tính thật, nên nhìn
+chỗ đáp. Giữ phím đi không tự bám cáp hay luồn qua vật cản.
+
+**E** ở cần gạt đổi nhánh cho lượt bám tiếp theo. Ở bệ có đánh dấu,
+một bóng đặc giữ đúng nhánh được nối với bệ đó. Khi chết, chân tay và
+tư thế bám trong đoạn tua đi ngược theo đường thật; công tắc và bóng
+không tua theo. Nếu nhánh cũ không còn an toàn, game chỉ thử trả về tư
+thế đã đi qua và còn an toàn, hoặc về mốc khi không có tư thế phù hợp.
+
+Trong **F2 Workshop**, **K** chọn cáp, **J** đổi loại điểm (đầu, cuối chính,
+cuối phụ, cần gạt, bệ bóng), **, / .** chọn đường cáp, **↑ / ↓** đổi nhóm
+nhánh, **[ / ]** chỉnh thời gian đi. Chỉ phòng có cáp dùng JSON v8. Sửa
+tuyến/nhánh/thời gian đòi kiểm lại đường đi; cảnh báo điểm đáp không thay
+được một lần chơi thử.
+
+**F6** ở phần xem kết quả lưu replay Ga Cáp cục bộ; kết quả và replay
+ở phạm vi `ga-cap/room-50X`, riêng với chiến dịch. Replay RWL1 kiểm lại
+tuyến, bố cục, input, nhánh được chọn và mốc buông. Các replay cũ đã thử
+vẫn chạy. Tệp tạm lưu chiến dịch lần 10 giữ nguyên và cần chạy đúng bản
+lần 10 để mở; không tự chuyển đổi hoặc xóa nó.
+
+Bản chạy Linux x86-64: `dist/rewind-lan-11`, gói đầy đủ
+`dist/rewind-lan-11-linux-x86_64.tar.gz`.
