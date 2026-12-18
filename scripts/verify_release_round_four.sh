@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Historical source tree IDs are independent of commit author and timestamps.
 ulimit -c 0
 root=$1 new=$2 scratch=$3
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-old=d6b0777e153c07b588b407d88e32d6a1f11f5a00
+old=ca446affa0fc5fbf87d084d2032ed8f2aa4aa1a9
 src="$scratch/lan3-source"
 profile="$scratch/lan3-profile"
 mkdir "$src" "$profile"

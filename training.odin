@@ -27,7 +27,7 @@ training_clean :: proc(t:^Training) {
 }
 
 training_regular :: proc(g:^Game) -> bool {
-	return g.practice && g.editor_room==0 && g.annex_id==0 && g.remix_id==0 && g.wind_id==0 && g.challenge.id==0
+	return g.practice && g.editor_room==0 && g.annex_id==0 && g.remix_id==0 && g.wind_id==0 && g.water_id==0 && g.challenge.id==0
 }
 
 training_frame_time :: proc(g:^Game,t:^Training,dt:f32) -> f32 {

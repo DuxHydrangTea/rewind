@@ -16,6 +16,8 @@ Editor_Document :: struct {
 	author_notes:string,
 	goal_echoes,goal_jumps,goal_ticks:int,
 	goal_checksum_high,goal_checksum_low:u32,
+	water_basins:[]int `json:"water_basins,omitempty"`,
+	water_valves:[]int `json:"water_valves,omitempty"`,
 }
 
 // The cap applies before parsing. Bound recursion too, including unknown keys.
@@ -50,12 +52,23 @@ editor_serialize :: proc(r:^Editor_Room,tape:[]u8,metadata:^Editor_Metadata=nil,
 	if !editor_room_rules_valid(m.rules) { return nil }
 	claim:=goal_checksum if len(tape)>0 && goal_checksum==editor_goal_checksum(r,m.rules) else 0
 	d:=Editor_Document{
-		version=ED_VERSION,cells=cells[:],devices=devices[:],spawn=r.spawn,exit=r.exit,checkpoint=r.checkpoint,switch_cell=r.switch_cell,gate_cell=r.gate_cell,
+		version=ED_DRY_VERSION,cells=cells[:],devices=devices[:],spawn=r.spawn,exit=r.exit,checkpoint=r.checkpoint,switch_cell=r.switch_cell,gate_cell=r.gate_cell,
 		proof_version=ED_PROOF_VERSION,checksum_high=u32(checksum>>32),checksum_low=u32(checksum),
 		inputs=recording,
 		author_notes=editor_notes_text(&m.notes),
 		goal_echoes=m.rules.max_echoes,goal_jumps=m.rules.max_jumps,goal_ticks=m.rules.max_ticks,
 		goal_checksum_high=u32(claim>>32),goal_checksum_low=u32(claim),
+	}
+	basins:[ED_TIDE_LAYOUT_FIELDS]int
+	valves:[ED_TIDE_VALVE_FIELDS]int
+	if editor_tide_present(r) {
+		for z,i in r.tide {
+			v:=r.valves[i]
+			if !editor_tide_box_valid(z) || !editor_tide_valve_valid(v) { return nil }
+			basins[i*3],basins[i*3+1],basins[i*3+2]=int(z.first),int(z.last),int(z.tune)
+			valves[i*2],valves[i*2+1]=int(v.cell),int(v.depth)
+		}
+		d.version,d.water_basins,d.water_valves=ED_VERSION,basins[:],valves[:]
 	}
 	output,err:=json.marshal(d)
 	if err!=nil || len(output)>ED_FILE_CAP { delete(output); return nil }
@@ -80,6 +93,13 @@ editor_json_schema :: proc(bytes:[]byte) -> bool {
 			for element in items {
 				if _,integer:=element.(json.Integer); !integer { return false }
 			}
+		case "water_basins","water_valves":
+			items,ok:=v.(json.Array)
+			if !ok || len(items)!=(ED_TIDE_LAYOUT_FIELDS if key=="water_basins" else ED_TIDE_VALVE_FIELDS) { return false }
+			for item in items {
+				n,integer:=item.(json.Integer)
+				if !integer || n<0 || n>255 { return false }
+			}
 		case "author_notes":
 			notes,ok:=v.(json.String)
 			if !ok || len(notes)>ED_NOTE_CAP { return false }
@@ -95,6 +115,9 @@ editor_json_schema :: proc(bytes:[]byte) -> bool {
 		if key not_in obj { return false }
 	}
 	if obj["version"].(json.Integer)>=4 && "devices" not_in obj { return false }
+	has_basins:="water_basins" in obj
+	has_valves:="water_valves" in obj
+	if has_basins!=has_valves || (has_basins && obj["version"].(json.Integer)<ED_VERSION) { return false }
 	if obj["version"].(json.Integer)>1 {
 		if "switch_cell" not_in obj || "gate_cell" not_in obj { return false }
 	} else {
@@ -118,6 +141,8 @@ editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=f
 	defer delete(d.devices)
 	defer delete(d.inputs)
 	defer delete(d.author_notes)
+	defer delete(d.water_basins)
+	defer delete(d.water_valves)
 	if err!=nil || d.version<1 || d.version>ED_VERSION || len(d.cells)!=ED_SIZE || len(d.inputs)>ED_PROOF_CAP { return false }
 	if d.version==1 { d.switch_cell,d.gate_cell=-1,-1 }
 	if d.version>=4 && len(d.devices)!=ED_SIZE { return false }
@@ -137,6 +162,17 @@ editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=f
 			tune:=d.devices[i]
 			if !editor_device_tune_valid(room.cells[i],tune) { return false }
 			room.device_tune[i]=u8(tune)
+		}
+	}
+	if len(d.water_basins)>0 || len(d.water_valves)>0 {
+		if d.version!=ED_VERSION || len(d.water_basins)!=ED_TIDE_LAYOUT_FIELDS || len(d.water_valves)!=ED_TIDE_VALVE_FIELDS { return false }
+		for n in d.water_basins { if n<0 || n>255 { return false } }
+		for n in d.water_valves { if n<0 || n>255 { return false } }
+		for i in 0..<ED_TIDE_CAP {
+			z:=Editor_Tide_Box{u8(d.water_basins[i*3]),u8(d.water_basins[i*3+1]),u8(d.water_basins[i*3+2])}
+			v:=Editor_Tide_Valve{u8(d.water_valves[i*2]),u8(d.water_valves[i*2+1])}
+			if !editor_tide_box_valid(z) || !editor_tide_valve_valid(v) { return false }
+			room.tide[i],room.valves[i]=z,v
 		}
 	}
 	m:=editor_default_metadata()

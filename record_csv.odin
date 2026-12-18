@@ -26,7 +26,7 @@ rc_csv_text :: proc(out:^strings.Builder,s:string) {
 
 rt_active_frame :: proc(t:^RT_Tape,active:int) -> (int,bool) {
 	if t==nil || !t.valid || active<0 || active>t.active { return 0,false }
-	if active==0 || !t.practice { return active,active<=t.n }
+	if active==0 || !rt_has_reset(t) { return active,active<=t.n }
 	n:=0
 	for byte,i in t.data[:t.n] {
 		if byte==RT_CUE_RESET { continue }
@@ -37,7 +37,7 @@ rt_active_frame :: proc(t:^RT_Tape,active:int) -> (int,bool) {
 }
 
 rt_frame_active :: proc(t:^RT_Tape,frame:int) -> int {
-	if !t.practice { return frame }
+	if !rt_has_reset(t) { return frame }
 	total:=0
 	for c in t.data[:clamp(frame,0,t.n)] { if c!=RT_CUE_RESET { total+=1 } }
 	return total
@@ -55,8 +55,8 @@ rc_build_csv :: proc(r:^Run_Recorder,bookmarks:^RB_File,out:^strings.Builder) {
 	strings.write_string(out,"room,profile,difficulty,segment,checkpoint_from,checkpoint_to,active_ticks,active_seconds,end_active_tick,echoes,rewinds,bookmark_labels\r\n")
 	sum:=0
 	buf:[200]byte
-	profile:="ga-gio" if r.wind_id>0 else "practice" if r.practice else "campaign"
-	room:=100+r.wind_id if r.wind_id>0 else r.stage+1
+	profile:="tram-thuy-trieu" if r.water_id>0 else "ga-gio" if r.wind_id>0 else "practice" if r.practice else "campaign"
+	room:=rec_run_room(r)
 	a:=&r.notes.report
 	for i in 0..<a.splits_n {
 		end:=sum+int(a.splits[i])
@@ -97,7 +97,7 @@ rc_export_csv :: proc(r:^Run_Recorder) -> string {
 	rc_build_csv(r,&marks.file,&out)
 	bytes:=transmute([]u8)strings.to_string(out)
 	for n in 1..=99 {
-		room:=100+r.wind_id if r.wind_id>0 else r.stage+1
+		room:=rec_run_room(r)
 		path:=fmt.aprintf("%s/room-%d-splits-%02d.csv",folder,room,n)
 		defer delete(path)
 		f,e:=os.open(path,{.Write,.Create,.Excl},{.Read_User,.Write_User})

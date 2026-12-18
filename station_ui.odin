@@ -39,7 +39,7 @@ station_picker_move :: proc(selected:int,buttons:UI_Buttons) -> int {
 	return 1+(i-1+d+STATION_SELECT_COUNT)%STATION_SELECT_COUNT
 }
 
-station_hub_select :: proc() { ui_hub_selection=UI_HUB_COUNT-1 }
+station_hub_select :: proc() { ui_hub_selection=UI_HUB_WIND }
 
 station_back_requested :: proc(buttons:UI_Buttons) -> bool {
 	back:=buttons.back || rl.IsKeyPressed(.F12)

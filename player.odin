@@ -84,11 +84,21 @@ advance_player :: proc(g: ^Game, cmd: Controls) {
 	if !cmd.held && p.vy < -255 { p.vy = -255 }
 	wind:=Vec{}
 	if g.devices.layout.wind_count>0 && p.ground==GROUND_AIR { wind=device_wind(g,p.body) }
-	p.vy = min(p.vy+(GRAVITY+wind.y)*STEP,FALL_LIMIT)
+	factor:=f32(1)
+	water_force:Vec
+	deep:=false
+	if g.water.layout.basin_count>0 { factor,water_force,deep=water_motion(g,p.body) }
+	if deep {
+		lift:=f32(-700) if cmd.held else 0
+		p.vy=clamp((p.vy+(260+water_force.y+lift)*STEP)*0.985,-180,195)
+	} else {
+		p.vy = min(p.vy+(GRAVITY+wind.y)*STEP,FALL_LIMIT)
+	}
 	p.squash *= 0.91
 	if cmd.axis != 0 { p.face = cmd.axis }
 	if p.ground != GROUND_AIR { p.stride += abs(cmd.axis)*STEP*16 }
 	dx := cmd.axis*SPEED*STEP
+	if factor!=1 { dx*=factor; dx+=water_force.x*STEP }
 	if g.devices.layout.belt_count>0 { dx+=(wind.x+device_belt_speed(g,p^))*STEP }
 	else if g.devices.layout.wind_count>0 { dx+=wind.x*STEP }
 	p.body.x = clamp(p.body.x+dx,0,g.level.width-PW)

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Compare full native simulation outcomes, not only header or file checksums.
 set -euo pipefail
+# Historical source tree IDs are independent of commit author and timestamps.
 ulimit -c 0
 root=$1 new=$2 scratch=$3
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-revisions=(15d6a9fcd4a8f010b87f47fc1fc1e21f464b4bec e0746ff1c29e8eb04cdde4b639f422c6e0318189)
+revisions=(95596ea5d3f92722b969ff47293ecfbba7412d6c ae97bdb948e1d41fc85195b3c47b29f9ede8f079)
 for suffix in 1 2; do
   src="$scratch/lan$suffix-src"
   profile="$scratch/lan$suffix-profile"

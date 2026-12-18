@@ -58,8 +58,8 @@ verify_rewind_path :: proc() {
 }
 
 // Checks the actual framebuffer, not just the math used to choose a frame.
-// The fully opaque actor draws its signature solid gold belt. The stationary
-// destination marker/trail never draw this belt at the intermediate points.
+// The opaque hero has a wide gold belt below its light padded torso.
+// The stationary destination/teal trail cannot yield this paired signature.
 verify_rewind_framebuffer :: proc() {
 	g:Game
 	path_fixture(&g)
@@ -72,10 +72,16 @@ verify_rewind_framebuffer :: proc() {
 		paint(&g,false)
 		paint(&g,false)
 		i:=rl.LoadImageFromScreen()
-		pixel:=rl.GetImageColor(i,i32(expected.x+PW/2-g.scroll),i32(expected.y+27))
+		x:=i32(expected.x+PW/2-g.scroll)
+		y:=i32(expected.y)
+		belt,torso:=0,0
+		for offset in i32(-4)..=4 {
+			belt+=int(rl.GetImageColor(i,x+offset,y+32)==GOLD)
+			torso+=int(rl.GetImageColor(i,x+offset,y+26)==LIGHT)
+		}
 		rl.UnloadImage(i)
-		if pixel != GOLD { fmt.println("Expected avatar pixels at age",age,"got",pixel) }
-		assert(pixel==GOLD)
+		if belt<7 || torso<4 { fmt.println("Expected solid avatar at age",age,"gold belt / light torso",belt,torso) }
+		assert(belt>=7 && torso>=4)
 	}
 	fmt.println("PASS: four hidden framebuffer checkpoints show the solid actor retracing the route")
 }

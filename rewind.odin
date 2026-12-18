@@ -13,6 +13,7 @@ activate_checkpoint :: proc(g:^Game, i:int) {
 
 add_past :: proc(g:^Game) {
 	g.history[g.history_at]={g.hero,g.ticks}
+	if g.water.layout.basin_count>0 { g.water.air_history[g.history_at]=u16(g.water.air) }
 	g.history_at=(g.history_at+1)%PAST_CAP
 	g.history_count=min(g.history_count+1,PAST_CAP)
 }
@@ -72,7 +73,7 @@ beacon_slot :: proc(g:^Game, i:int) -> (Player,bool) {
 	left,right:=t.box.x,t.box.x+t.box.width-PW
 	anchor:=clamp(beacon(t)-PW/2,left,right)
 	p.body.x=anchor
-	if past_clear(g,p) { return p,true }
+	if past_clear(g,p) && water_restore_clear(g,p,-1) { return p,true }
 	best:=p
 	distance:=max(f32)
 	// Touching a boundary is legal. Check exact obstacle edges, not a grid
@@ -94,7 +95,7 @@ beacon_slot :: proc(g:^Game, i:int) -> (Player,bool) {
 			d:=abs(x-anchor)
 			if d>=distance { continue }
 			p.body.x=x
-			if past_clear(g,p) { best,distance=p,d }
+			if past_clear(g,p) && water_restore_clear(g,p,-1) { best,distance=p,d }
 		}
 	}
 	return best,distance<max(f32)
@@ -124,8 +125,10 @@ landing_hint :: proc(g:^Game,p:Player) -> (Rect,bool) {
 		move_ferry(&tmp)
 		if tmp.devices.layout.crumble_count>0 || tmp.devices.layout.belt_count>0 { device_step(&tmp) }
 		if tmp.annex_id>0 { annex_tick(&tmp,{}) }
+		if tmp.water.layout.basin_count>0 { water_step(&tmp,{}) }
 		advance_player(&tmp,{})
-		if hazard_kind(&tmp,tmp.hero.body)!=.None { return {},false }
+		if tmp.water.layout.basin_count>0 { water_air_step(&tmp) }
+		if tmp.mode!=.Play || hazard_kind(&tmp,tmp.hero.body)!=.None { return {},false }
 		if tmp.hero.ground>=0 {
 			b:=tmp.hero.body
 			y:=b.y+b.height if !(tmp.annex_id>0 && annex_inversion_for(&tmp,b)) else b.y
@@ -142,9 +145,10 @@ choose_past :: proc(g:^Game) -> (Player,int,bool) {
 	for sample in 0..<g.history_count {
 		f:=past_frame(g,sample)
 		age:=g.ticks-f.tick
+		if g.water.layout.basin_count>0 && age>REWIND_TICKS { break }
 		distance:=abs(REWIND_TICKS-age)
 		if distance==0 { exact_sample=sample }
-		if distance<best_distance && past_clear(g,f.player) {
+		if distance<best_distance && past_clear(g,f.player) && water_restore_clear(g,f.player,sample) {
 			best_sample,best_distance=sample,distance
 		}
 	}
@@ -206,7 +210,7 @@ start_rewind :: proc(g:^Game) {
 	g.rewind_ago=rewind_path_end(g)
 	build_rewind_route(g)
 	cache_rewind_trail(g)
-	g.restore_ok=past_clear(g,p)
+	g.restore_ok=past_clear(g,p) && water_restore_clear(g,p,sample)
 	g.rewinds+=1
 	if sample<0 { g.beacon_returns+=1 }
 	if g.rewind_count<=1 {
@@ -294,6 +298,7 @@ finish_rewind :: proc(g:^Game) {
 	}
 	if p.ground<0 && old_ground>=0 { p.grace=0 }
 	g.hero,g.mode=p,.Play
+	water_restore_air(g)
 	g.return_landing_time=0.85 if p.ground==GROUND_AIR else 0
 	g.return_timer=RETURN_HINT if g.return_axis!=0 else 0
 	if p.body.x<g.scroll || p.body.x+p.body.width>g.scroll+W {

@@ -194,6 +194,7 @@ editor_preview_draw :: proc(point:Vec) {
 			rw_text(glyph,i32(x+6),i32(y+1),13,INK)
 		}
 	}
+	editor_draw_tide_layout(&editor_import_room,332,249,20,14,true)
 	for marker,j in ([5]int{editor_import_room.spawn,editor_import_room.exit,
 		editor_import_room.checkpoint,editor_import_room.switch_cell,editor_import_room.gate_cell}) {
 		if !editor_cell_valid(marker) { continue }

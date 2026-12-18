@@ -6,20 +6,24 @@ ED_SIZE :: ED_COLS*ED_ROWS
 ED_WORLD_CELL :: 64
 ED_FERRY_TRAVEL :: 2*ED_WORLD_CELL
 ED_PROOF_CAP :: 120*90
-ED_VERSION :: 5
+ED_VERSION :: 6
+ED_DRY_VERSION :: 5
 ED_GEOMETRY_VERSION :: 1
 ED_PROOF_VERSION :: 1
 
 Editor_Cell :: enum u8 { Empty, Solid, Thorns, Ferry, Ferry_Left, Wind, Crumble, Belt }
-Editor_Brush :: enum u8 { Erase, Solid, Thorns, Ferry, Spawn, Exit, Checkpoint, Switch, Gate, Ferry_Left, Wind, Crumble, Belt }
+Editor_Brush :: enum u8 { Erase, Solid, Thorns, Ferry, Spawn, Exit, Checkpoint, Switch, Gate, Ferry_Left, Wind, Crumble, Belt, Water, Valve }
 Editor_Room :: struct {
 	cells: [ED_SIZE]Editor_Cell,
 	device_tune: [ED_SIZE]u8,
 	spawn, exit, checkpoint, switch_cell, gate_cell: int,
+	tide:[ED_TIDE_CAP]Editor_Tide_Box,
+	valves:[ED_TIDE_CAP]Editor_Tide_Valve,
 }
 Editor_Check :: struct {
 	level: Level,
 	devices: Device_Layout,
+	water: Water_Layout,
 	marked:[ED_SIZE]bool,
 	problem, caution: string,
 }
@@ -41,7 +45,7 @@ editor_actor_box :: proc(i:int) -> Rect {
 	return {editor_x(i)-PW*0.5,editor_y(i)+ED_WORLD_CELL-PH,PW,PH}
 }
 editor_place :: proc(r:^Editor_Room, brush:Editor_Brush, i:int, tune:u8=0) {
-	if !editor_cell_valid(i) { return }
+	if !editor_cell_valid(i) || brush>.Belt { return }
 	if r.spawn==i { r.spawn=-1 }
 	if r.exit==i { r.exit=-1 }
 	if r.checkpoint==i { r.checkpoint=-1 }
@@ -300,6 +304,7 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 			}
 		}
 	}
+	if !editor_tide_check(r,&report) { return }
 	// Only flag obvious geometry. Echoes and ferry timing can make a route
 	// possible that a conventional static jump simulation would reject.
 	spawn,exit:=editor_actor_box(r.spawn),editor_actor_box(r.exit)
@@ -320,6 +325,7 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 		editor_mark(&report,r.switch_cell,r.gate_cell)
 	}
 	editor_warning_gale_markers(r,&report)
+	editor_tide_warn_restart(r,&report)
 	return
 }
 
@@ -370,7 +376,9 @@ editor_room_load :: proc(g:^Game,r:^Editor_Room) -> bool {
 	g.level=result.level
 	g.devices={layout=result.devices}
 	g.time=0 // Same ferry phase and first history sample in play and replay.
+	g.water={layout=result.water}
 	spawn(g)
+	if result.water.basin_count>0 { water_init(g) }
 	return true
 }
 
@@ -398,6 +406,13 @@ editor_checksum :: proc(r:^Editor_Room) -> u64 {
 		for n in ([2]int{r.switch_cell,r.gate_cell}) {
 			v:=u64(n+1)
 			for shift in 0..<4 { h=(h~((v>>u64(8*shift)) & 255))*0x100000001b3 }
+		}
+	}
+	if editor_tide_present(r) {
+		h=(h~u64(0xA7))*0x100000001b3
+		for z,i in r.tide {
+			v:=r.valves[i]
+			for n in ([5]u8{z.first,z.last,z.tune,v.cell,v.depth}) { h=(h~u64(n))*0x100000001b3 }
 		}
 	}
 	return h

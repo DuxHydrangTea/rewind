@@ -53,7 +53,7 @@ rn_outcome_ok :: proc(a:^Rec_Outcome) -> bool {
 }
 
 rn_journal :: proc(r:^Run_Recorder) -> ^Rec_Journal {
-	if r.wind_id>0 { return &r.wind_notes }
+	if rec_station_scope(r) { return &r.wind_notes }
 	return &r.notes.practice_levels[r.stage][r.mode] if r.practice else &r.notes.levels[r.stage][r.mode]
 }
 
@@ -147,12 +147,12 @@ rn_finish :: proc(r:^Run_Recorder,g:^Game) {
 	n.report.ticks,n.report.echoes,n.report.rewinds=n.active,u32(g.serial),u32(g.rewinds)
 	n.report.high=u8(g.route_high)
 	rn_split(n,MAX_TILES)
-	if r.wind_id==0 && r.stage==3 { n.alternative=j.low if g.route_high else j.high }
+	if !rec_station_scope(r) && r.stage==3 { n.alternative=j.low if g.route_high else j.high }
 	if n.alternative.ticks==0 { n.alternative=n.previous }
 	if n.active==0 { return }
 	j.last=n.report
 	if j.best.ticks==0 || n.active<j.best.ticks { j.best=n.report }
-	if r.wind_id==0 && r.stage==3 {
+	if !rec_station_scope(r) && r.stage==3 {
 		target:=&j.high if g.route_high else &j.low
 		if target.ticks==0 || n.active<target.ticks { target^=n.report }
 	}
@@ -168,19 +168,19 @@ rn_delta :: proc(last:^Rec_Outcome, from,to:u8) -> (f32,bool) {
 	return 0,false
 }
 
-draw_record_clock :: proc(r:^Run_Recorder) {
+draw_record_clock :: proc(r:^Run_Recorder,offset:f32=0) {
 	if r==nil { return }
 	n:=&r.notes
 	if n.active==0 { return }
 	buf:[80]byte
 	t:=fmt.bprintf(buf[:],"ACTIVE %.2f S",rn_seconds(n.active))
-	block(31,75,186,32,alpha(INK,220))
-	center_text(t,124,84,1.65,LIGHT)
+	block(31,75+offset,186,32,alpha(INK,220))
+	center_text(t,124,84+offset,1.65,LIGHT)
 	if n.report.splits_n>0 && n.active-n.turn_notice<300 {
 		i:=n.report.splits_n-1
 		line:=fmt.bprintf(buf[:],"SPLIT %.2f S",rn_seconds(n.report.splits[i]))
-		block(31,109,186,26,alpha(INK,220))
-		center_text(line,124,116,1.5,TEAL)
+		block(31,109+offset,186,26,alpha(INK,220))
+		center_text(line,124,116+offset,1.5,TEAL)
 	}
 }
 
@@ -279,16 +279,19 @@ rn_heat_draw :: proc(r:^Run_Recorder) {
 draw_run_notes :: proc(r:^Run_Recorder) {
 	block(0,0,W,H,INK)
 	title:="RUN NOTES"
-	if r.wind_id>0 { title=rt_scope_name(r.wind_id) }
+	if r.water_id>0 { title=rt_tide_name(r.water_id) }
+	else if r.wind_id>0 { title=rt_scope_name(r.wind_id) }
 	else if r.practice { title="PRACTICE NOTES / SEPARATE PROFILE" }
 	center_text(title,W/2,27,4,LIGHT)
 	hint:="F5 / HIGHLIGHT       ENTER / NEXT       F6 / EXPORT OFFLINE REPLAY"
 	center_text(hint,W/2,72,1.55,TEAL)
 	keys:="UP DOWN SELECT SPLIT    F8 INSPECT    F9 CSV    F10 ROUTE TIMELINES"
-	if r.wind_id>0 { keys="UP DOWN SELECT SPLIT    F8 INSPECT    F9 CSV" }
+	if rec_station_scope(r) { keys="UP DOWN SELECT SPLIT    F8 INSPECT    F9 CSV" }
 	center_text(keys,W/2,98,1.55,GOLD)
 	rn_splits_draw(&r.notes)
-	if r.wind_id>0 { rn_wind_panel(r) } else { rn_compare_draw(r) }
+	if r.water_id>0 { rn_tide_panel(r) }
+	else if r.wind_id>0 { rn_wind_panel(r) }
+	else { rn_compare_draw(r) }
 	rn_heat_draw(r)
 	if r.notes.export_label!="" { center_text(r.notes.export_label,W/2,680,1.6,GOLD) }
 }

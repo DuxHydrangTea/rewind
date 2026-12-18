@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Historical source tree IDs are independent of commit author and timestamps.
 ulimit -c 0
 root=$1 newer=$2 scratch=$3
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 old_source="$scratch/lan4-compat-source"
 profile="$scratch/lan4-compat-profile"
 mkdir "$old_source" "$profile"
-git -C "$root" archive d448edf721f42f8f54b6392978ab35cf541716c2 | tar -x -C "$old_source"
+git -C "$root" archive d2322701ada162f5c2bbc41d821485d8e87c2076 | tar -x -C "$old_source"
 (
   cd "$old_source"
   cp "$here/fixture_legacy_replays.odin" "$here/fixture_legacy_station.odin" .

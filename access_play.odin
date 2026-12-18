@@ -3,18 +3,21 @@ package main
 import "core:fmt"
 import rl "vendor:raylib"
 
-UI_Hub_Action :: enum {None,Campaign,Practice,Workshop,Annex,Weekly,Wind}
-UI_HUB_COUNT :: 6
-UI_HUB_TITLES :: [UI_HUB_COUNT]string{"CAMPAIGN","PRACTICE","WORKSHOP","ANNEX","WEEKLY","WIND STATION"}
-UI_HUB_TITLES_VI :: [UI_HUB_COUNT]string{"CHIẾN DỊCH","LUYỆN TẬP","XƯỞNG MÀN CHƠI","PHÒNG PHỤ","HẰNG TUẦN","GA GIÓ"}
-UI_HUB_TAGS :: [UI_HUB_COUNT]string{"FIVE STORY ROOMS","NO LIFE LIMIT","BUILD A ROOM","THREE EXPERIMENTS","ROTATING TIMER","SEVEN NEW ROOMS"}
-UI_HUB_TAGS_VI :: [UI_HUB_COUNT]string{"NĂM MÀN CHÍNH","KHÔNG GIỚI HẠN MẠNG","TẠO MÀN CHƠI","BA PHÒNG THỬ","TÍNH GIỜ RIÊNG","BẢY PHÒNG MỚI"}
-UI_HUB_HINTS :: [UI_HUB_COUNT]string{"Five rooms. Every fall leaves an echo.","Revisit an unlocked room. No life limit.","Build and test your own rooms.","Try three experimental puzzle rooms.","One rotating challenge with its own time.","Chapter two: learn gusts, crumbling ledges and echo belts."}
-UI_HUB_HINTS_VI :: [UI_HUB_COUNT]string{"Năm màn. Mỗi cú ngã để lại một bóng.","Chơi lại màn đã mở. Không giới hạn mạng.","Tạo và thử màn chơi của chính bạn.","Thử ba phòng có cơ chế riêng.","Thử thách luân phiên, tính giờ riêng.","Chương hai: gió, bậc tự sụp và băng chuyền chở bóng."}
+UI_Hub_Action :: enum {None,Campaign,Practice,Workshop,Annex,Weekly,Wind,Water}
+UI_HUB_COUNT :: 7
+UI_HUB_WIND :: 5
+UI_HUB_WATER :: 6
+UI_HUB_TITLES :: [UI_HUB_COUNT]string{"CAMPAIGN","PRACTICE","WORKSHOP","ANNEX","WEEKLY","WIND STATION","TIDE STATION"}
+UI_HUB_TITLES_VI :: [UI_HUB_COUNT]string{"CHIẾN DỊCH","LUYỆN TẬP","XƯỞNG MÀN CHƠI","PHÒNG PHỤ","HẰNG TUẦN","GA GIÓ","TRẠM THỦY TRIỀU"}
+UI_HUB_TAGS :: [UI_HUB_COUNT]string{"FIVE STORY ROOMS","NO LIFE LIMIT","BUILD A ROOM","THREE EXPERIMENTS","ROTATING TIMER","SEVEN NEW ROOMS","SEVEN WATER ROOMS"}
+UI_HUB_TAGS_VI :: [UI_HUB_COUNT]string{"NĂM MÀN CHÍNH","KHÔNG GIỚI HẠN MẠNG","TẠO MÀN CHƠI","BA PHÒNG THỬ","TÍNH GIỜ RIÊNG","BẢY PHÒNG MỚI","BẢY PHÒNG DƯỚI NƯỚC"}
+UI_HUB_HINTS :: [UI_HUB_COUNT]string{"Five rooms. Every fall leaves an echo.","Revisit an unlocked room. No life limit.","Build and test your own rooms.","Try three experimental puzzle rooms.","One rotating challenge with its own time.","Chapter two: learn gusts, crumbling ledges and echo belts.","Chapter three: currents, floating echoes and the rising tide."}
+UI_HUB_HINTS_VI :: [UI_HUB_COUNT]string{"Năm màn. Mỗi cú ngã để lại một bóng.","Chơi lại màn đã mở. Không giới hạn mạng.","Tạo và thử màn chơi của chính bạn.","Thử ba phòng có cơ chế riêng.","Thử thách luân phiên, tính giờ riêng.","Chương hai: gió, bậc tự sụp và băng chuyền chở bóng.","Chương ba: dòng chảy, bóng nổi và nước dâng."}
 ui_hub_selection:int
 
 ui_hub_card_rect :: proc(i:int) -> Rect {
-	if i==UI_HUB_COUNT-1 { return {755,105,449,149} }
+	if i==UI_HUB_WIND { return {755,90,449,99} }
+	if i==UI_HUB_WATER { return {755,199,449,104} }
 	return {76+f32(i)*228,316,216,148}
 }
 
@@ -27,11 +30,21 @@ ui_hub_hit :: proc(p:Vec) -> int {
 }
 
 ui_hub_step :: proc(i,delta:int) -> int {
-	return (clamp(i,0,UI_HUB_COUNT-1)+clamp(delta,-1,1)+UI_HUB_COUNT)%UI_HUB_COUNT
+	// Keep the old Campaign↔Wind wrap. Water is the previous card.
+	order:=[UI_HUB_COUNT]int{0,1,2,3,4,UI_HUB_WATER,UI_HUB_WIND}
+	for card,j in order {
+		if card==clamp(i,0,UI_HUB_COUNT-1) { return order[(j+clamp(delta,-1,1)+UI_HUB_COUNT)%UI_HUB_COUNT] }
+	}
+	return 0
 }
 
 ui_hub_request :: proc(g:^Game,buttons:UI_Buttons) -> UI_Hub_Action {
 	if g.mode!=.Menu { return .None }
+	if water_shortcut() {
+		ui_hub_selection=UI_HUB_WATER
+		ui_sound_click()
+		return .Water
+	}
 	delta:=int(buttons.right || buttons.down)-int(buttons.left || buttons.up)
 	if delta!=0 {
 		ui_hub_selection=ui_hub_step(ui_hub_selection,delta)
@@ -78,6 +91,15 @@ ui_hub_card :: proc(i:int) {
 	c:=GOLD if i==ui_hub_selection else TEAL
 	if valid && ui_hub_hit(p)==i { c=LIGHT }
 	rw_card(r,c)
+	if i==UI_HUB_WATER { water_hub_card(r,c); return }
+	if i==UI_HUB_WIND {
+		ui_label("WIND STATION","GA GIÓ",r.x+18,r.y+21,1.7,LIGHT)
+		ui_copy("Seven rooms  |  Chapter two","Bảy phòng  |  Chương hai",i32(r.x)+18,i32(r.y)+45,18,c)
+		ui_label("F12","F12",r.x+18,r.y+73,1.1,GOLD)
+		station_arrow({r.x+333,r.y+41},{1,0},64,c)
+		station_arrow({r.x+351,r.y+57},{1,0},44,c)
+		return
+	}
 	texts,vi:=UI_HUB_TITLES,UI_HUB_TITLES_VI
 	number(i+1,r.x+22,r.y+18,2.1,c)
 	ui_label(texts[i],vi[i],r.x+17,r.y+55,1.55,LIGHT)
@@ -88,11 +110,6 @@ ui_hub_card :: proc(i:int) {
 	key:=shortcuts[i]
 	if i==0 { key=ui_input_label(.Confirm,b[:]) }
 	if i==1 { key=ui_input_label(.Practice,b[:]) }
-	if i==UI_HUB_COUNT-1 {
-		station_arrow({r.x+333,r.y+44},{1,0},64,c)
-		station_arrow({r.x+343,r.y+57},{1,0},44,c)
-		ui_label("CHAPTER TWO","CHƯƠNG HAI",r.x+152,r.y+117,1.45,c)
-	}
 	rw_key(key,r.x+17,r.y+104,91,c)
 }
 
@@ -197,9 +214,9 @@ ui_pause_draw :: proc(g:^Game) {
 	ui_copy(s,s,388,40,21,LIGHT)
 	s=fmt.bprintf(b[:],"%s / %s",ui_input_label(.Reset,b2[:]),ui_words("Restart room","Chơi lại màn"))
 	ui_copy(s,s,694,40,21,LIGHT)
-	if g.checkpoint_drill || (!g.practice && g.annex_id==0 && g.remix_id==0) {
+	if g.checkpoint_drill || water_drill_available(g) || (!g.practice && g.annex_id==0 && g.remix_id==0) {
 		s=fmt.bprintf(b[:],"%s / %s",ui_input_label(.Confirm,b3[:]),
-			ui_words("Checkpoint drill","Tập ở điểm lưu") if !g.checkpoint_drill else ui_words("Return to campaign","Về chiến dịch"))
+			(ui_words("Valve checkpoint drill","Tập ở van đã lưu") if g.water_id>0 else ui_words("Checkpoint drill","Tập ở điểm lưu")) if !g.checkpoint_drill else ui_words("Return to prior run","Về lượt chơi trước"))
 		ui_copy(s,s,41,75,17,TEAL)
 	}
 	s=fmt.bprintf(b[:],"%s / %s: %s",ui_input_label(.Left,b4[:]),ui_input_label(.Right,b5[:]),ui_words("Look around","Xem quanh màn"))
@@ -242,7 +259,7 @@ ui_compact_value :: proc(g:^Game,buf:[]u8) -> string {
 
 ui_compact_status :: proc(g:^Game) {
 	rw_card({22,16,445,38},TEAL,246)
-	ix:=g.wind_id if g.wind_id>0 else (g.annex_id if g.annex_id>0 else g.stage+1)
+	ix:=g.water_id if g.water_id>0 else (g.wind_id if g.wind_id>0 else (g.annex_id if g.annex_id>0 else g.stage+1))
 	ui_label("ROOM","MÀN",36,29,1.36,TEAL)
 	number(ix,89,28,1.6,TEAL)
 	buf:[86]u8

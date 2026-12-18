@@ -58,13 +58,14 @@ editor_draw_gale_brush_hint :: proc() {
 		labels:=[3]string{"0.4 s DELAY","0.8 s DELAY","1.2 s DELAY"}
 		rw_text(labels[editor_tune_crumble],ED_PANEL_X,555,18,LIGHT)
 		rw_text("[ / ] changes delay",ED_PANEL_X,606,13,LIGHT)
+	case .Water,.Valve: editor_draw_tide_hint()
 	case .Belt:
 		rw_text("BELT / MARKED ECHOES ONLY",ED_PANEL_X,535,13,TEAL)
 		rw_text("RIGHT >" if editor_tune_belt==1 else "< LEFT",ED_PANEL_X,555,18,LIGHT)
 		rw_text("LEFT/RIGHT aim; test E marks",ED_PANEL_X,606,13,LIGHT)
 	case:
 		rw_text("L line / I pick / M mirror",ED_PANEL_X,535,14,LIGHT)
-		rw_text("W wind / C crumble / G belt",ED_PANEL_X,554,14,TEAL)
+		rw_text("U water / V valve / W C G devices",ED_PANEL_X,554,14,TEAL)
 		rw_text("Ctrl+R rename / E export / I import",ED_PANEL_X,606,13,LIGHT)
 	}
 }

@@ -30,9 +30,9 @@ REWIND_TICKS :: 600
 PAST_CAP :: 720
 REWIND_TIME :: f32(0.75)
 REWIND_TRANSFER :: f32(0.16)
-Death_Kind :: enum {None, Thorns, Laser, Void, Ferry, Annex, Belt}
+Death_Kind :: enum {None, Thorns, Laser, Void, Ferry, Annex, Belt, Drown, Water}
 Difficulty :: enum {Standard, Assist, Hard}
-Mode :: enum {Menu, Play, Rewinding, Over, Won, Pause, Practice_Menu, Annex_Menu, Review, Wind_Menu, Challenge_Menu, Challenge_Countdown}
+Mode :: enum {Menu, Play, Rewinding, Over, Won, Pause, Practice_Menu, Annex_Menu, Review, Wind_Menu, Challenge_Menu, Challenge_Countdown, Water_Menu}
 Past_Frame :: struct {player: Player, tick: int}
 
 INK   :: rl.Color{10, 20, 36, 255}
@@ -66,7 +66,8 @@ Game :: struct {
 	death_kind: Death_Kind,
 	last_axis, return_axis, return_timer, camera_look: f32,
 	return_blocked: bool,
-	remix_id, editor_room, annex_id, wind_id: int,
+	remix_id, editor_room, annex_id, wind_id, water_id: int,
+	water: Water_State,
 	devices: Devices,
 	challenge: Challenge_State,
 	annex: Annex_State,

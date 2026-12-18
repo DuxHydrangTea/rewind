@@ -21,10 +21,11 @@ verify_wind_recorder :: proc() {
 	assert(rt_run(t,&index))
 	collapse,carry:=0,0
 	for m in index.marks {
-		if !m.device { continue }
-		if m.e.kind==.Collapse { collapse+=1 }
-		else if m.e.kind==.First_Carry { carry+=1 }
-		assert(m.e.index>=0 && m.e.tick>0 && m.frame>=m.e.tick)
+		e,ok:=m.event.(Device_Event)
+		if !ok { continue }
+		if e.kind==.Collapse { collapse+=1 }
+		else if e.kind==.First_Carry { carry+=1 }
+		assert(e.index>=0 && e.tick>0 && m.frame>=e.tick)
 	}
 	assert(collapse==1 && carry==1 && r.wind_proof.n==2)
 	h:=rt_header(t)

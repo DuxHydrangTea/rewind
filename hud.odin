@@ -26,16 +26,17 @@ hud :: proc(g:^Game, demo:bool,t:^Training=nil) {
 	rl.DrawRectangleGradientV(0,0,W,125,alpha(INK,217),alpha(INK,0))
 	rewind_icon(42,46,11,TEAL)
 	label("0",80,39,2,TEAL)
-	number(g.wind_id if g.wind_id>0 else (g.annex_id if g.annex_id>0 else g.stage+1),92,39,2,TEAL)
+	number(g.water_id if g.water_id>0 else (g.wind_id if g.wind_id>0 else (g.annex_id if g.annex_id>0 else g.stage+1)),92,39,2,TEAL)
 	total:="/ 03" if g.annex_id>0 else "/ 05"
 	if g.editor_room>0 || g.remix_id>0 { total="/ 01" }
-	if g.wind_id>0 { total="/ 07" }
+	if g.wind_id>0 || g.water_id>0 { total="/ 07" }
 	label(total,118,39,2,alpha(LIGHT,150))
 	block(185,40,2,12,SLATE)
 	if g.remix_id>0 {
 		label("WEEKLY / ",208,39,2,TEAL)
 		label(weekly_name(g),316,39,2,LIGHT)
 	} else if g.wind_id>0 { label(wind_title(g.wind_id),208,39,2,LIGHT) }
+	else if g.water_id>0 { label(water_title(g.water_id),208,39,2,LIGHT) }
 	else if g.annex_id>0 { label(annex_title(g.annex_id),208,39,2,LIGHT) }
 	else if g.editor_room>0 { label("WORKSHOP TEST",208,39,2,LIGHT) }
 	else if t!=nil && t.kind!=.None {
@@ -68,7 +69,7 @@ hud :: proc(g:^Game, demo:bool,t:^Training=nil) {
 	}
 	if demo {
 		center_text("REPLAY / ENTER TO PLAY",W/2,39,2,TEAL)
-	} else if g.mode==.Play && g.stage==0 && g.remix_id==0 && g.annex_id==0 && g.editor_room==0 && g.wind_id==0 {
+	} else if g.mode==.Play && g.stage==0 && g.remix_id==0 && g.annex_id==0 && g.editor_room==0 && g.wind_id==0 && g.water_id==0 {
 		if g.count==0 { prompt("THORNS LEAVE A SOLID ECHO. THEN TIME REWINDS.") }
 	} else if g.stage==2 && g.level.checkpoint==0 {
 		prompt("RIDE THE FERRY. JUMP NEAR THE FAR EDGE.")
@@ -120,10 +121,11 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 			draw_mode_hud(g)
 			ui_assist_hud(g)
 			if g.wind_id>0 { draw_station_hud(g) }
+			if g.water.layout.basin_count>0 { draw_water_hud(g) }
 			if t!=nil { training_draw_hud(g,t) }
 			ui_context_controls(g)
 			if g.challenge.id!=0 { challenge_ui_meter(g) }
-			if g.mode==.Play && g.rec!=nil { draw_record_clock(g.rec) }
+			if g.mode==.Play && g.rec!=nil { draw_record_clock(g.rec,49 if g.water_id>0 else 0) }
 		}
 	case .Practice_Menu:
 		if t!=nil && t.picker { training_draw_picker(t,selected) }
@@ -133,6 +135,7 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 		}
 	case .Annex_Menu: annex_picker(g,selected)
 	case .Wind_Menu: draw_station_picker(g,selected)
+	case .Water_Menu: draw_water_picker(g,selected)
 	case .Challenge_Menu: if c!=nil { challenge_ui_board(c) }
 	case .Challenge_Countdown: if c!=nil { challenge_ui_countdown(c) }
 	case .Review: if g.rec!=nil { draw_highlight(g.rec) }
@@ -144,6 +147,7 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 		if g.challenge.id!=0 { challenge_ui_result(g); record_challenge_result_footer(g.rec) }
 		else if t!=nil && t.kind!=.None { overlay("EXERCISE CLEAR","ENTER / AGAIN     BACKSPACE / EXERCISES",TEAL) }
 		else if g.checkpoint_drill { overlay("DRILL COMPLETE","ENTER / AGAIN     BACKSPACE / RETURN TO CAMPAIGN",TEAL) }
+		else if g.water_id>0 { overlay("TIDE CLEAR","ENTER / AGAIN     CTRL+F5 / TIDE ROOMS",TEAL) }
 		else if g.wind_id>0 { overlay("STATION CLEAR","ENTER / AGAIN     F12 / STATION ROOMS",TEAL) }
 		else if g.remix_id>0 { overlay("WEEKLY CLEAR","ENTER / AGAIN     F8 / NEXT VARIANT",TEAL) }
 		else if g.annex_id>0 { overlay("ANNEX CLEAR","ENTER / AGAIN     F4 / CHOOSE ROOM",TEAL) }

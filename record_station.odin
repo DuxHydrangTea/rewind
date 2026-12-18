@@ -30,14 +30,21 @@ rs_scope_dir :: proc(wind:int,practice:bool) -> string {
 	if base=="" { return "" }
 	return fmt.aprintf("%s/ga-gio/room-%d",base,100+wind)
 }
-rec_run_dir :: proc(r:^Run_Recorder) -> string { return rs_scope_dir(r.wind_id,r.practice) }
+rec_station_scope :: proc(r:^Run_Recorder) -> bool { return r.wind_id>0 || r.water_id>0 }
+rec_run_dir :: proc(r:^Run_Recorder) -> string {
+	if r.water_id>0 { return rs_tide_dir(r.water_id) }
+	return rs_scope_dir(r.wind_id,r.practice)
+}
 rec_run_slot :: proc(r:^Run_Recorder) -> int {
-	return r.mode if r.wind_id>0 else r.stage*3+r.mode
+	return r.mode if rec_station_scope(r) else r.stage*3+r.mode
+}
+rec_run_room :: proc(r:^Run_Recorder) -> int {
+	return 300+r.water_id if r.water_id>0 else 100+r.wind_id if r.wind_id>0 else r.stage+1
 }
 
-rec_wind_reset :: proc(r:^Run_Recorder,fresh:bool) {
-	r.wind_proof={}
-	if r.wind_id==0 || !fresh { return }
+rec_station_reset :: proc(r:^Run_Recorder,fresh:bool) {
+	r.wind_proof,r.tide_proof={},{}
+	if !rec_station_scope(r) || !fresh { return }
 	mem.zero_item(&r.wind_best)
 	mem.zero_item(&r.wind_notes)
 	if !r.persist { return }
@@ -80,9 +87,9 @@ rt_wind_finish_hash :: proc(g:^Game,seed:u64) -> u64 {
 	}
 	return h
 }
-rec_wind_archive :: proc(r:^Run_Recorder) {
+rec_station_archive :: proc(r:^Run_Recorder) {
 	t:=&r.tape
-	if r.wind_id==0 || !r.persist || !t.valid || !r.improved { return }
+	if !rec_station_scope(r) || !r.persist || !t.valid || !r.improved { return }
 	if rec_best(r).ticks!=u32(t.active) { return }
 	dir:=rec_run_dir(r)
 	defer delete(dir)
@@ -97,7 +104,7 @@ rec_wind_archive :: proc(r:^Run_Recorder) {
 		old:=new(RT_Tape)
 		defer free(old)
 		defer { delete(old.data) }
-		if rt_load(path,old)!="" || old.wind_id!=t.wind_id || old.mode!=t.mode ||
+		if rt_load(path,old)!="" || old.wind_id!=t.wind_id || old.water_id!=t.water_id || old.mode!=t.mode ||
 			old.practice!=t.practice || old.version!=t.version || !rt_replay_verify(old) { return }
 		if old.active<=t.active { return }
 	} else if e!=.Not_Exist { return }

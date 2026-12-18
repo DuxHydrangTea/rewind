@@ -38,7 +38,7 @@ Rec_Edit :: struct {
 
 Run_Recorder :: struct {
 	visible, showcase, practice, improved, persist, high_power: bool,
-	unlocked, stage, mode, wind_id: int,
+	unlocked, stage, mode, wind_id, water_id: int,
 	elapsed: f32,
 	flags: u8,
 	best, practice_best: [ROOM_COUNT][3]Rec_Track,
@@ -54,6 +54,7 @@ Run_Recorder :: struct {
 	wind_best:Rec_Track,
 	wind_notes:Rec_Journal,
 	wind_proof:RT_Wind_Proof,
+	tide_proof:RT_Tide_Proof,
 	chall:RCH_Run,
 	review_block:bool,
 }
@@ -145,9 +146,9 @@ record_reset :: proc(r:^Run_Recorder,g:^Game) {
 		rch_begin(r,g)
 		return
 	}
-	fresh_wind:=r.wind_id!=g.wind_id || r.mode!=int(g.difficulty) || g.challenge.id>0
-	r.stage,r.mode,r.practice,r.wind_id=g.stage,int(g.difficulty),g.practice,g.wind_id
-	rec_wind_reset(r,fresh_wind)
+	fresh_station:=r.wind_id!=g.wind_id || r.water_id!=g.water_id || r.mode!=int(g.difficulty)
+	r.stage,r.mode,r.practice,r.wind_id,r.water_id=g.stage,int(g.difficulty),g.practice,g.wind_id,g.water_id
+	rec_station_reset(r,fresh_station)
 	r.current={magic=REC_MAGIC,slot=u8(rec_run_slot(r)),stride=4}
 	r.rolling,r.placed,r.cut={},{},{}
 	r.showcase,r.improved,r.elapsed=false,false,0
@@ -195,7 +196,7 @@ record_death :: proc(r:^Run_Recorder,g:^Game) {
 record_tick :: proc(r:^Run_Recorder,g:^Game) {
 	if r==nil || g.challenge.id>0 { return }
 	rn_landing(r,g)
-	if r.wind_id==0 { rec_sample(&r.current,g.hero) }
+	if !rec_station_scope(r) { rec_sample(&r.current,g.hero) }
 	if r.current.ticks%4==0 { rec_push(&r.rolling,g.hero) }
 	// Match by serial, not by shifting array index after a retired echo.
 	c:=&r.cut
@@ -223,6 +224,7 @@ record_finish :: proc(r:^Run_Recorder,g:^Game) {
 	rn_finish(r,g)
 	rt_finish(r,g)
 	if g.wind_id>0 { rt_wind_events(g,&r.wind_proof) }
+	if g.water_id>0 { rt_tide_events(g,&r.tide_proof) }
 	rc_archive_route(r,g)
 	if r.cut.landing.number==0 {
 		r.cut.after=r.rolling
@@ -233,27 +235,27 @@ record_finish :: proc(r:^Run_Recorder,g:^Game) {
 	if r.current.ticks==0 { rec_sample(&r.current,g.hero) }
 	best:=rec_best(r)
 	r.flags=best.badges
-	if !r.practice && r.wind_id==0 { r.unlocked=max(r.unlocked,min(r.stage+2,ROOM_COUNT)) }
+	if !r.practice && !rec_station_scope(r) { r.unlocked=max(r.unlocked,min(r.stage+2,ROOM_COUNT)) }
 	if g.serial==1 { r.flags |= 1 }
 	if g.beacon_returns==0 { r.flags |= 2 }
-	if r.wind_id==0 && r.stage==3 { r.flags |= REC_HIGH if g.route_high else REC_LOW }
+	if !rec_station_scope(r) && r.stage==3 { r.flags |= REC_HIGH if g.route_high else REC_LOW }
 	r.improved=best.ticks==0 || r.current.ticks<best.ticks
 	if !r.improved && best.badges==r.flags { return }
 	if r.improved { best^=r.current }
 	best.badges=r.flags
 	if r.persist { rec_commit(r,int(best.slot),best) }
-	rec_wind_archive(r)
+	rec_station_archive(r)
 	r.flags=best.badges
 }
 
 rec_best :: proc(r:^Run_Recorder) -> ^Rec_Track {
-	if r.wind_id>0 { return &r.wind_best }
+	if rec_station_scope(r) { return &r.wind_best }
 	return &r.practice_best[r.stage][r.mode] if r.practice else &r.best[r.stage][r.mode]
 }
 
 // Never touch Game.hero or any collider: this is paint, not a simulation.
 draw_best_ghost :: proc(r:^Run_Recorder,g:^Game) {
-	if r==nil || !r.visible || r.stage!=g.stage || r.wind_id!=g.wind_id || r.mode!=int(g.difficulty) || g.challenge.id>0 { return }
+	if r==nil || !r.visible || r.stage!=g.stage || r.wind_id!=g.wind_id || r.water_id!=g.water_id || r.mode!=int(g.difficulty) || g.challenge.id>0 { return }
 	t:=rec_best(r)
 	if t.n==0 { return }
 	idx:=int(min(r.current.ticks,t.ticks-1)/t.stride)
@@ -330,6 +332,10 @@ draw_highlight :: proc(r:^Run_Recorder) {
 rec_results :: proc(r:^Run_Recorder) {
 	block(0,559,W,161,alpha(INK,238))
 	block(0,559,W*min(r.elapsed/REC_DURATION,1),4,TEAL)
+	if r.water_id>0 {
+		center_text(rt_tide_name(r.water_id),W/2,622,2,TEAL)
+		return
+	}
 	if r.wind_id>0 {
 		center_text(rt_scope_name(r.wind_id),W/2,622,2,TEAL)
 		return

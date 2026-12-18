@@ -35,9 +35,9 @@ editor_drag_active: bool
 editor_brush: Editor_Brush
 editor_status: string
 
-editor_brush_names :: [13]string{"ERASE","SOLID","THORNS","FERRY >","SPAWN","EXIT","CHECKPOINT","SWITCH","GATE","FERRY <","W WIND","C CRUMBLE","G BELT"}
-editor_brush_colors := [13]rl.Color{
-	LIGHT, rl.Color{130,169,212,255}, HOT, TEAL, rl.Color{178,242,180,255}, GOLD, rl.Color{204,172,251,255}, rl.Color{135,214,249,255}, rl.Color{249,147,148,255}, TEAL, rl.Color{107,219,235,255}, GOLD, rl.Color{204,172,251,255},
+editor_brush_names :: [15]string{"ERASE","SOLID","THORNS","FERRY >","SPAWN","EXIT","CHECKPOINT","SWITCH","GATE","FERRY <","W WIND","C CRUMBLE","G BELT","U WATER","V VALVE"}
+editor_brush_colors := [15]rl.Color{
+	LIGHT, rl.Color{130,169,212,255}, HOT, TEAL, rl.Color{178,242,180,255}, GOLD, rl.Color{204,172,251,255}, rl.Color{135,214,249,255}, rl.Color{249,147,148,255}, TEAL, rl.Color{107,219,235,255}, GOLD, rl.Color{204,172,251,255}, ED_TIDE_COLOR, ED_VALVE_COLOR,
 }
 
 editor_init :: proc() {
@@ -177,7 +177,7 @@ editor_enter :: proc(g:^Game) {
 		editor_have_previous=true
 	}
 	editor_open=true
-	editor_drag_active,editor_line_live=false,false
+	editor_drag_active,editor_line_live,editor_tide_live=false,false,false
 	if editor_legacy_pending {
 		editor_legacy_pending=false
 		dir:=rec_directory()
@@ -211,7 +211,7 @@ editor_grid_box :: proc(i:int) -> Rect {
 	return {ED_GRID_X+f32(i%ED_COLS*ED_UI_CELL), ED_GRID_Y+f32(i/ED_COLS*ED_UI_CELL), ED_UI_CELL,ED_UI_CELL}
 }
 editor_palette_box :: proc(i:int) -> Rect {
-	return {ED_PANEL_X+f32(i%2)*128,139+f32(i/2)*29,120,26}
+	return {ED_PANEL_X+f32(i%2)*128,136+f32(i/2)*26,120,24}
 }
 editor_button_box :: proc(i:int) -> Rect {
 	return {ED_PANEL_X+f32(i%2)*128,355+f32(i/2)*43,120,36}
@@ -279,7 +279,7 @@ editor_menu :: proc(g:^Game) -> bool {
 	if ctrl && rl.IsKeyPressed(.I) { editor_open_room_dialog(true); return true }
 	if button==6 || rl.IsKeyPressed(.Q) {
 		editor_select_mode=!editor_select_mode
-		editor_drag_active,editor_line_mode,editor_line_live=false,false,false
+		editor_drag_active,editor_line_mode,editor_line_live,editor_tide_live=false,false,false,false
 		editor_selection_start=-1
 		editor_status="Drag a region; Ctrl+C then Ctrl+V at the destination." if editor_select_mode else "Paint mode restored."
 		return true
@@ -304,17 +304,17 @@ editor_menu :: proc(g:^Game) -> bool {
 		}
 		return true
 	}
-	keys := [13]rl.KeyboardKey{.ZERO,.ONE,.TWO,.THREE,.FOUR,.FIVE,.SIX,.SEVEN,.EIGHT,.NINE,.W,.C,.G}
+	keys := [15]rl.KeyboardKey{.ZERO,.ONE,.TWO,.THREE,.FOUR,.FIVE,.SIX,.SEVEN,.EIGHT,.NINE,.W,.C,.G,.U,.V}
 	for key,i in keys {
 		if !ctrl && rl.IsKeyPressed(key) || tap && editor_hover(point,editor_palette_box(i)) {
 			editor_brush=Editor_Brush(i)
 			editor_select_mode=false
-			editor_drag_active=false
+			editor_drag_active,editor_line_live,editor_tide_live=false,false,false
 			return true
 		}
 	}
-	for key in ([6]rl.KeyboardKey{.LEFT,.RIGHT,.UP,.DOWN,.LEFT_BRACKET,.RIGHT_BRACKET}) {
-		if rl.IsKeyPressed(key) && editor_device_preset(editor_brush,key) {
+	for key in ([10]rl.KeyboardKey{.LEFT,.RIGHT,.UP,.DOWN,.LEFT_BRACKET,.RIGHT_BRACKET,.COMMA,.PERIOD,.P,.F}) {
+		if !ctrl && rl.IsKeyPressed(key) && (editor_tide_preset(editor_brush,key) || editor_device_preset(editor_brush,key)) {
 			editor_status="Brush setting changed. Paint to apply it to the room."
 			return true
 		}
@@ -327,6 +327,10 @@ editor_menu :: proc(g:^Game) -> bool {
 		return true
 	}
 	if !ctrl && rl.IsKeyPressed(.I) || rl.IsMouseButtonPressed(.MIDDLE) {
+		if editor_brush==.Water || editor_brush==.Valve {
+			editor_status="Picked ID and settings of the hovered water tool." if editor_tide_sample(hit,editor_brush) else "Point at a basin or valve of the current brush."
+			return true
+		}
 		if sampled,ok:=editor_brush_at(&editor_draft,hit); ok {
 			editor_brush=sampled
 			editor_sample_tuning(sampled,editor_draft.device_tune[hit])
@@ -350,6 +354,10 @@ editor_menu :: proc(g:^Game) -> bool {
 			editor_commit(before)
 			editor_status="Pasted. Included unique markers moved here."
 		} else { editor_status="Paste needs a copied region that fits at the pointer." }
+		return true
+	}
+	if !editor_select_mode && (editor_brush==.Water || editor_brush==.Valve) {
+		editor_tide_frame(hit,editor_brush,tap,left,rl.IsMouseButtonReleased(.LEFT),right_tap)
 		return true
 	}
 	if editor_line_mode {
@@ -416,6 +424,7 @@ editor_draw :: proc(g:^Game) {
 	rw_text(room_title,550,62,19,GOLD if editor_dirty else LIGHT)
 	rw_text("F2   CLOSE WORKSHOP",1006,29,17,LIGHT)
 	block(ED_GRID_X,ED_GRID_Y,ED_GRID_W,ED_GRID_H,rl.Color{17,33,53,255})
+	editor_draw_tide_layout(&editor_draft,ED_GRID_X,ED_GRID_Y,ED_UI_CELL,ED_UI_CELL,false)
 	point:=editor_mouse_position()
 	for cell,i in editor_draft.cells {
 		b:=editor_grid_box(i)
@@ -465,7 +474,7 @@ editor_draw :: proc(g:^Game) {
 		rl.DrawRectangleLinesEx({gate.x+2,top+2,ED_UI_CELL-4,gate.y+ED_UI_CELL-top-4},2,editor_brush_colors[8])
 		editor_draw_marker(editor_draft.gate_cell,"G",editor_brush_colors[8])
 	}
-	rw_text("BRUSHES  /  0-9 + W C G",ED_PANEL_X,112,17,LIGHT)
+	rw_text("BRUSHES  /  0-9 + W C G U V",ED_PANEL_X,112,17,LIGHT)
 	for name,i in editor_brush_names { editor_draw_button(editor_palette_box(i),name,editor_brush_colors[i],int(editor_brush)==i,point) }
 	for name,i in ([8]string{"UNDO Z","REDO ^Y","SAVE","DUPLICATE","OPEN","TEST T","SELECT Q","TEMPLATE B"}) {
 		editor_draw_button(editor_button_box(i),name,TEAL,i==6 && editor_select_mode,point)

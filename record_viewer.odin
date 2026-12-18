@@ -7,7 +7,8 @@ RT_STRIDE :: 3600
 RT_MAX_SEEK :: 8
 RT_FRAME_BUDGET :: 192
 RT_MAX_MARKS :: RT_LIMIT
-RT_Mark :: struct { frame:int, death,beacon,device:bool, e:Device_Event }
+RT_Milestone :: union { Device_Event, Water_Event }
+RT_Mark :: struct { frame:int, death,beacon:bool, event:RT_Milestone }
 RT_Snapshot :: struct {frame:int,g:Game}
 RT_Index :: struct {
 	snapshots:[dynamic]RT_Snapshot,
@@ -35,7 +36,9 @@ RT_View :: struct {
 rt_verify_begin :: proc(t:^RT_Tape,job:^RT_Validation,index:^RT_Index,cache:=true) {
 	job.frame,job.state=0,.Bad
 	if t==nil || !t.valid || t.n<=0 || t.n>RT_LIMIT || t.n>len(t.data) ||
-	   t.stage>=ROOM_COUNT || t.mode>=3 || t.wind_id>RT_WIND_COUNT || (t.challenge.id>0 && !rch_id_ok(t.challenge.id)) || (t.wind_id>0 && (!t.practice || t.start!=0)) || t.active<=0 || t.active>t.n ||
+	   t.stage>=ROOM_COUNT || t.mode>=3 || t.wind_id>RT_WIND_COUNT || t.water_id>RT_TIDE_COUNT ||
+	   (t.challenge.id>0 && !rch_id_ok(t.challenge.id)) || ((t.wind_id>0 || t.water_id>0) && (!t.practice || t.start!=0)) ||
+	   (t.water_id>0 && (t.wind_id>0 || t.challenge.id>0 || t.active!=t.n)) || t.active<=0 || t.active>t.n ||
 	   !(t.start>=0 && t.start<=86400*7) { return }
 	rt_start_room(t,&job.g)
 	job.state=.Pending
@@ -75,7 +78,10 @@ rt_verify_batch :: proc(t:^RT_Tape,job:^RT_Validation,index:^RT_Index,budget:int
 		ok=g.challenge.outcome==z.outcome && g.challenge.layout==z.layout && g.challenge.rules==z.rules
 		if ok { ok=challenge_terminal(g,z.id,challenge_rules_hash(z.rules),z.outcome) }
 	}
-	if ok && index!=nil && g.wind_id>0 { rt_insert_wind_marks(t,index,g) }
+	if ok && index!=nil {
+		if g.wind_id>0 { rt_insert_wind_marks(t,index,g) }
+		if g.water_id>0 { rt_insert_tide_marks(t,index,g) }
+	}
 	job.state=.Good if ok else .Bad
 	return job.state
 }
@@ -88,30 +94,38 @@ rt_run :: proc(t:^RT_Tape,index:^RT_Index,term:^Game=nil) -> bool {
 	return ok
 }
 
-// One bounded ring supplies both the debrief and replay. Translate actual
-// control ticks to packet frames (practice reset words consume no control tick).
+// Device rings emit in order; insert after other markers at a shared frame.
+rt_insert_mark :: proc(index:^RT_Index,m:RT_Mark) {
+	if len(index.marks)>=RT_MAX_MARKS { return }
+	n:=len(index.marks)
+	append(&index.marks,RT_Mark{})
+	i:=n
+	for i>0 && index.marks[i-1].frame>m.frame {
+		index.marks[i]=index.marks[i-1]
+		i-=1
+	}
+	index.marks[i]=m
+}
 rt_insert_wind_marks :: proc(t:^RT_Tape,index:^RT_Index,g:^Game) {
 	w:RT_Wind_Proof
 	rt_wind_events(g,&w)
 	for e in w.events[:w.n] {
 		at,ok:=rt_active_frame(t,e.tick)
-		if !ok || len(index.marks)>=RT_MAX_MARKS { continue }
-		// The device ring is ordered by emission; insert after other markers
-		// at the same frame so exact seeking and within-frame labels are stable.
-		n:=len(index.marks)
-		append(&index.marks,RT_Mark{})
-		i:=n
-		for i>0 && index.marks[i-1].frame>at {
-			index.marks[i]=index.marks[i-1]
-			i-=1
-		}
-		index.marks[i]={frame=at,device=true,e=e}
+		if ok { rt_insert_mark(index,{frame=at,event=e}) }
+	}
+}
+rt_insert_tide_marks :: proc(t:^RT_Tape,index:^RT_Index,g:^Game) {
+	p:RT_Tide_Proof
+	rt_tide_events(g,&p)
+	for e in p.events[:p.n] {
+		// Tide has no practice-reset words: packet index equals active tick.
+		if e.tick<=t.n { rt_insert_mark(index,{frame=e.tick,event=e}) }
 	}
 }
 
 rt_apply :: proc(t:^RT_Tape,g:^Game,i:int) -> bool {
 	b:=t.data[i]
-	if b==RT_CUE_RESET && t.practice && t.challenge.id==0 {
+	if b==RT_CUE_RESET && rt_has_reset(t) {
 		pose:=safe_beacon(g)
 		if !past_clear(g,pose) { return false }
 		g.hero=pose
@@ -208,13 +222,13 @@ rt_confirm_card :: proc(t:^RT_Tape, hint:string) {
 	block(168,131,944,439,alpha(INK,240))
 	center_text("REPLAY DETAILS",W/2,168,4,LIGHT)
 	rooms:=ROOMS
-	heading:=rt_scope_name(int(t.wind_id)) if t.wind_id>0 else rooms[t.stage]
+	heading:=rt_tide_name(int(t.water_id)) if t.water_id>0 else rt_scope_name(int(t.wind_id)) if t.wind_id>0 else rooms[t.stage]
 	if t.challenge.id>0 { heading=rch_heading(&t.challenge) }
 	center_text(heading,W/2,247,2.6,TEAL)
 	buf:[120]u8
 	difficulty:=[3]string{"STANDARD","ASSIST","HARD"}
-	label:="STATION" if t.wind_id>0 else "PRACTICE" if t.practice else "CAMPAIGN"
-	room:=rt_station_scope(t) if t.wind_id>0 else int(t.stage)+1
+	label:="TIDE" if t.water_id>0 else "STATION" if t.wind_id>0 else "PRACTICE" if t.practice else "CAMPAIGN"
+	room:=rt_scope_room(t)
 	descr:=fmt.bprintf(buf[:],"ROOM %d / %s / %s / %d INPUT FRAMES",room,label,difficulty[t.mode],t.n)
 	if t.valid { descr=fmt.bprintf(buf[:],"ROOM %d / %s / %s / %.2f ACTIVE S",room,label,difficulty[t.mode],f32(t.active)*STEP) }
 	if t.challenge.id>0 {
@@ -223,7 +237,7 @@ rt_confirm_card :: proc(t:^RT_Tape, hint:string) {
 		descr=fmt.bprintf(buf[:],"%s / %.2f ACTIVE S / RULES %016X",status,f32(t.active)*STEP,challenge_rules_hash(z.rules))
 	}
 	center_text(descr,W/2,292,1.9,LIGHT)
-	version_text:="ACCEPTED STATION VERSION" if t.wind_id>0 else "MATCHED SIMULATION VERSION" if t.version==rec_sim_checksum() else "COMPATIBLE EARLIER REPLAY VERSION"
+	version_text:="MATCHED TIDE LAYOUT / VERSION" if t.water_id>0 else "ACCEPTED STATION VERSION" if t.wind_id>0 else "MATCHED SIMULATION VERSION" if t.version==rec_sim_checksum() else "COMPATIBLE EARLIER REPLAY VERSION"
 	checksum:=fmt.bprintf(buf[:],"%s %016X",version_text,t.version)
 	if t.challenge.id>0 {
 		checksum=fmt.bprintf(buf[:],"%s %016X / ENGINE %016X",
@@ -257,8 +271,10 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 	if v.paused { state="PAUSED / FIXED STEPS" }
 	label(state,36,60,1.4,GOLD)
 	if len(index.marks)>0 {
-		center_text("RED DEATH / TEAL BEACON / GOLD COLLAPSE / WHITE CARRY" if g.wind_id>0 else
-			"RED / DEATH     TEAL / CHECKPOINT",W/2,64,1.4,LIGHT)
+		help:="RED / DEATH     TEAL / CHECKPOINT"
+		if g.wind_id>0 { help="RED DEATH / TEAL BEACON / GOLD COLLAPSE / WHITE CARRY" }
+		if g.water_id>0 { help="RED DEATH / TEAL BEACON / GOLD VALVE / WHITE FLOAT" }
+		center_text(help,W/2,64,1.4,LIGHT)
 	}
 	track:=f32(W-48)
 	block(24,88,track,4,SLATE)
@@ -266,26 +282,38 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 	last,last_device:=-1,-1
 	for m in index.marks {
 		x:=24+int(track*f32(m.frame)/f32(max(t.n,1)))
-		if m.device {
+		if d,wind:=m.event.(Device_Event); wind {
 			if x==last_device { continue }
 			last_device=x
-			color:=GOLD if m.e.kind==.Collapse else LIGHT
-			block(f32(x)-1,77,3,9,color)
+			block(f32(x)-1,77,3,9,GOLD if d.kind==.Collapse else LIGHT)
+		} else if e,tide:=m.event.(Water_Event); tide {
+			block(f32(x)-1,74,3,10,rt_tide_color(e))
 		} else {
 			if x==last { continue }
 			last=x
 			block(f32(x)-1,83,3,14,HOT if m.death else TEAL)
 		}
 	}
-	if g.wind_id>0 {
+	if g.wind_id>0 || g.water_id>0 {
 		shown:=0
 		for m in index.marks {
-			if m.frame!=v.frame || !m.device { continue }
+			if m.frame!=v.frame { continue }
 			if shown==2 { break }
-			y:=f32(131+shown*28)
-			block(340,y-5,600,23,alpha(INK,230))
-			center_text(rt_device_caption(m.e,buf[:]),W/2,y,1.55,GOLD if m.e.kind==.Collapse else LIGHT)
-			shown+=1
+			caption:string
+			color:=LIGHT
+			if d,wind:=m.event.(Device_Event); wind {
+				caption=rt_device_caption(d,buf[:])
+				if d.kind==.Collapse { color=GOLD }
+			} else if e,tide:=m.event.(Water_Event); tide {
+				caption=rt_tide_caption(e,buf[:])
+				color=rt_tide_color(e)
+			}
+			if caption!="" {
+				y:=f32(131+shown*28)
+				block(340,y-5,600,23,alpha(INK,230))
+				center_text(caption,W/2,y,1.55,color)
+				shown+=1
+			}
 		}
 	}
 	block(0,H-65,W,65,alpha(INK,230))

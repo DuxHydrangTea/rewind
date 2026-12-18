@@ -15,6 +15,7 @@ _TIMELINE = re.compile(r"r4-m([0-2])-(" + _HEX + r")-lane([01])\.rewind")
 _STATION_ARCHIVE = re.compile(r"pb-m([0-2])-(" + _HEX + r")\.rewind")
 _RESULT_PROOF = re.compile(r"result-(201|202|203|299)-(" + _HEX + r")-(0[1-9]|[1-9]\d)\.rewind")
 _STATION = re.compile(r"room-(10[1-7])")
+_TIDE = re.compile(r"room-(30[1-7])")
 _CHALLENGE = re.compile(r"id-(201|202|203|299)")
 _SET = re.compile(r"interface-v([1-3])\.bin")
 CATEGORIES = ("archives", "replays", "settings", "stats")
@@ -44,12 +45,20 @@ def _scope(rel: str) -> Scope | None:
     if any(p in ("", ".", "..") for p in parts):
         return None
     station = ""
+    tide_version = ""
     practice = parts[0] == "practice"
     if practice:
         parts = parts[1:]
     elif parts[0] == "ga-gio" and len(parts) >= 3 and (room := _STATION.fullmatch(parts[1])):
         station = room[1]
         parts = parts[2:]
+    elif parts[0] == "tram-thuy-trieu" and len(parts) >= 4:
+        room = _TIDE.fullmatch(parts[1])
+        layout = re.fullmatch(r"layout-(" + _HEX + r")", parts[2])
+        if not room or not layout:
+            return None
+        station, tide_version = room[1], layout[1]
+        parts = parts[3:]
     elif parts[0] == "challenges" and len(parts) >= 4:
         cid = _CHALLENGE.fullmatch(parts[1])
         key = parts[2]
@@ -82,14 +91,16 @@ def _scope(rel: str) -> Scope | None:
             return Scope("stats", "bookmark", name[13:-4])
     if len(parts) == 2:
         family, name = parts
-        scope = "s" if station else "p" if practice else "c"
+        scope = "t" if tide_version else "s" if station else "p" if practice else "c"
         if family == "timelines" and not station and (match := _TIMELINE.fullmatch(name)):
             return Scope("archives", "replay", f"{scope}:4:{match[1]}:-:{match[2]}:{match[3]}")
         if family == "archive" and station and (match := _STATION_ARCHIVE.fullmatch(name)):
-            return Scope("archives", "replay", f"s:{station}:{match[1]}:-:{match[2]}:-")
+            if tide_version and tide_version != match[2]:
+                return None
+            return Scope("archives", "replay", f"{scope}:{station}:{match[1]}:-:{match[2]}:-")
         if family == "replays" and (match := _RUN.fullmatch(name)):
             if match[1] == station or not station and match[1] in ("1", "2", "3", "4", "5"):
-                return Scope("replays", "replay", f"{scope}:{match[1]}:{match[2]}:{match[3]}:-:-")
+                return Scope("replays", "replay", f"{scope}:{match[1]}:{match[2]}:{match[3]}:{tide_version or '-'}:-")
     return None
 
 

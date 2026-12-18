@@ -59,6 +59,14 @@ editor_portable_identity :: proc(r:^Editor_Room,m:^Editor_Metadata,p:^Editor_Pro
 		pair:=[2]u8{u8(cell),r.device_tune[i]}
 		sha2.update(&c,pair[:])
 	}
+	if editor_tide_present(r) {
+		editor_digest_text(&c,"Workshop water slots/v1")
+		for z,i in r.tide {
+			v:=r.valves[i]
+			packed:=[5]u8{z.first,z.last,z.tune,v.cell,v.depth}
+			sha2.update(&c,packed[:])
+		}
+	}
 	sha2.final(&c,out.layout[:])
 
 	sha2.init_256(&c)

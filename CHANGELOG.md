@@ -1,3 +1,41 @@
+# Rewind – Lần 7: Trạm Thủy Triều
+
+Bảy phòng tùy chọn, mở từ hub hoặc Ctrl+F5. Không đổi chạm gai, nhịp vật
+lý 120 Hz hoặc luật tạo bóng và lùi đường cũ của năm màn chiến dịch.
+
+| Mục | Thay đổi |
+|---:|---|
+| 1 | Vùng nước nông làm chậm bước chân, không tiêu khí thở. |
+| 2 | Xuống sâu bị dòng đẩy theo hướng đã báo; vẫn điều khiển được và giữ nhảy để nổi. |
+| 3 | Chỉ vùng có dấu nổi nâng bóng rắn; bóng không trôi qua vách, không hạ theo mực nước rút. |
+| 4 | Tương tác với van điều chỉnh đúng bể, lên/xuống dần theo bước mô phỏng. |
+| 5 | Có 300 bước thở dưới nước (2,5 giây); lên túi khí nạp đầy, hết khí là một lần chết thật. |
+| 6 | Khi nhân vật lùi, mực, đích nước, van và bóng giữ trạng thái hiện tại; chơi lại phục hồi trạng thái đầu phòng. |
+| 7 | Shallow Shore: thử đầm nông trước. |
+| 8 | Cross Currents: so hai dòng ngược chiều. |
+| 9 | Air Chamber: chia đoạn lặn bằng túi khí. |
+| 10 | Floating Step: dùng bóng nổi làm bậc. |
+| 11 | Flood Valve: nâng mực để chạm bờ cao. |
+| 12 | Below the Surface: một lần hết khí thật để tạo bóng nổi rồi vượt bể. |
+| 13 | Tidal Lock: kết hợp van, dòng và bóng nổi. |
+| 14 | Vẽ lại nhân vật và tư thế đi/nhảy/lùi, không đổi hộp va chạm. |
+| 15 | Nền các bơm/phễu/đường ống vẽ bằng mã, không thêm asset. |
+| 16 | Dấu dòng có hướng và nước lên/xuống, van có nhãn nút, thanh khí cảnh báo bằng hình và chữ, không nháy. |
+| 17 | Thẻ Trạm Thủy Triều và bộ chọn 7 phòng hỗ trợ Anh/Việt, bàn phím/chuột, tương phản và chữ lớn. |
+| 18 | Bỏ qua điểm lùi sẽ thiếu khí ngay; ưu tiên ảnh chụp thật hợp lệ hoặc điểm lưu thở được. |
+| 19 | Cross Currents có lối khô đi phía trên, đã giải thật ngoài lối lặn qua hai dòng. |
+| 20 | Từ Pause tập ở điểm lưu an toàn cạnh van, giữ đúng pha rồi quay về lượt cũ; không gây ghi kỷ lục. |
+| 21 | Workshop U vẽ vùng nước chữ nhật giới hạn ô. |
+| 22 | Đổi hướng dòng và mức đứng/yếu/mạnh; kiểm lại bằng bước bơi thật. |
+| 23 | V gắn van theo ID vùng, không bật nhầm bể. |
+| 24 | Cảnh báo điểm xuất phát có thể ngập sau khi đổi mực, vẫn chặn lỗi hình học thật. |
+| 25 | Phòng có nước lưu V6 nghiêm ngặt; phòng khô tiếp tục lưu nguyên dạng V5. |
+| 26 | Đổi dòng, mực hoặc dấu nổi làm lời giải cũ hết hạn; phải chơi và xác minh lại. |
+| 27 | Replay Trạm ghi mốc van, bóng bắt đầu nổi và hết khí như sự kiện tách biệt. |
+| 28 | ID 301–307 có hồ sơ layout riêng; proof RWT1 mô phỏng lại chính xác, không ghi sang chiến dịch/Ga Gió. |
+| 29 | Bốn lượt stress tái lập với 144 lần hết khí thật, giới hạn 12 bóng và đường về an toàn. |
+| 30 | 5 màn × 3 chế độ, proof từ các bản 1–6 và file Trạm mới; chạy gói riêng và kiểm lùi thật từ phím. |
+
 # Rewind – Lần 6: Hồ sơ tách riêng và thử bản cũ
 
 Không đổi mô phỏng 120 Hz, luật tạo bóng hoặc hành vi của `./ghost_ledger`

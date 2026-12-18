@@ -2,11 +2,12 @@
 # Rebuild lan-4 with an extra output counter executed AFTER all timed frames.
 # Compare like for like, same native display/GL and default quality; no profiles.
 set -euo pipefail
+# Historical source tree IDs are independent of commit author and timestamps.
 ulimit -c 0
 root=$1 candidate=$2 scratch=$3
 before="$scratch/lan4-source"
 mkdir "$before" "$scratch/lan4-frames" "$scratch/lan5-frames"
-git -C "$root" archive d448edf721f42f8f54b6392978ab35cf541716c2 | tar -x -C "$before"
+git -C "$root" archive d2322701ada162f5c2bbc41d821485d8e87c2076 | tar -x -C "$before"
 (
   cd "$before"
   python3 - <<'PY'

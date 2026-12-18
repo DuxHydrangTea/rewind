@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Called by stage_release: clean second build, then synthetic backward compatibility.
 set -euo pipefail
+# Historical source tree IDs are independent of commit author and timestamps.
 root=$1 tree=$2 first=$3 scratch=$4
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 mkdir "$scratch/rebuild" "$scratch/old-source" "$scratch/old-run" "$scratch/compat-run"
@@ -24,7 +25,7 @@ cmp "$scratch/fixture.exact" "$scratch/first.exact"
 cmp "$scratch/first.exact" "$scratch/second.exact"
 printf 'PASS L2 #29: fixture and two isolated clean builds agree: %s\n' "$(cat "$scratch/first.exact")"
 
-old=15d6a9fcd4a8f010b87f47fc1fc1e21f464b4bec
+old=95596ea5d3f92722b969ff47293ecfbba7412d6c
 git -C "$root" archive "$old" | tar -x -C "$scratch/old-source"
 (
   cd "$scratch/old-source"

@@ -41,7 +41,7 @@ rpa_replay :: proc(src:[]byte, expected:string) -> RPA_Status {
 	if hash.fnv64a(t.data,fingerprint)!=rt_get64(p.h[:],32) { return .HASH_OR_LAYOUT_MISMATCH }
 	t.active=0
 	for word in t.data {
-		if t.practice && t.challenge.id==0 && word==RT_CUE_RESET { continue }
+		if rt_has_reset(&t) && word==RT_CUE_RESET { continue }
 		if !rec_valid_word(word) { return .MALFORMED }
 		t.active+=1
 	}
@@ -74,6 +74,7 @@ rpa_scope :: proc(t:^RT_Tape,expected:string) -> (int,bool) {
 	scope,room:="c",int(t.stage)+1
 	if t.practice { scope="p" }
 	if t.wind_id>0 { scope,room="s",rt_station_scope(t) }
+	if t.water_id>0 { scope,room="t",rt_tide_scope(t) }
 	if t.challenge.id>0 { scope,room="h",t.challenge.id }
 	id,ok:=strconv.parse_int(slots[1])
 	if !ok || id!=room || slots[0]!=scope { return -1,false }

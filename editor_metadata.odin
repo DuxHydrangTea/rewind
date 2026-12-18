@@ -7,7 +7,7 @@ ED_NOTE_LINES :: 8
 
 Editor_Notes :: struct {bytes:[ED_NOTE_CAP]u8,len:int}
 Editor_Metadata :: struct {notes:Editor_Notes,rules:Challenge_Rules}
-Editor_Tag :: enum {Thorns,Ferry,Checkpoint,Switch,Wind,Crumble,Belt,Challenge}
+Editor_Tag :: enum {Thorns,Ferry,Checkpoint,Switch,Wind,Crumble,Belt,Challenge,Water,Valve}
 Editor_Tags :: bit_set[Editor_Tag]
 editor_default_metadata :: proc() -> Editor_Metadata { return {rules=CHALLENGE_OPEN} }
 editor_notes_text :: proc(n:^Editor_Notes) -> string {
@@ -77,6 +77,10 @@ editor_room_tags :: proc(r:^Editor_Room,m:Editor_Metadata) -> (tags:Editor_Tags)
 	if r.checkpoint>=0 { tags+={.Checkpoint} }
 	if r.switch_cell>=0 || r.gate_cell>=0 { tags+={.Switch} }
 	if editor_has_challenge(m.rules) { tags+={.Challenge} }
+	for z,i in r.tide {
+		if z.first>0 { tags+={.Water} }
+		if r.valves[i].cell>0 { tags+={.Valve} }
+	}
 	for cell in r.cells {
 		#partial switch cell {
 		case .Thorns: tags+={.Thorns}
@@ -98,6 +102,8 @@ editor_tag_text :: proc(tag:Editor_Tag) -> (string,string) {
 	case .Crumble: return "Crumble","san ra collapse"
 	case .Belt: return "Belt","bang tai conveyor"
 	case .Challenge: return "Challenge","thu thach goal"
+	case .Water: return "Water","nuoc thuy trieu basin"
+	case .Valve: return "Valve","van nuoc control"
 	}
 	return "",""
 }

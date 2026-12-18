@@ -10,10 +10,18 @@ begin_practice :: proc(g:^Game, room:int) {
 	load_room(g, clamp(room,0,g.unlocked))
 }
 
+water_drill_available :: proc(g:^Game) -> bool {
+	if g.water_id<=0 || g.level.checkpoint<=0 || g.checkpoint_drill { return false }
+	p:=safe_beacon(g)
+	return p.ground==g.level.checkpoint && past_clear(g,p) &&
+	       water_restore_clear(g,p,-1) && water_valve_near(g,p.body)>=0
+}
+
 begin_checkpoint_drill :: proc(g,saved:^Game) -> bool {
-	if g.mode!=.Pause || g.practice || g.annex_id!=0 || g.remix_id!=0 || g.editor_room!=0 || g.wind_id!=0 || g.challenge.id!=0 { return false }
+	if g.mode!=.Pause || (g.practice && g.water_id==0) || g.annex_id!=0 || g.remix_id!=0 || g.editor_room!=0 || g.wind_id!=0 || g.challenge.id!=0 { return false }
 	p:=safe_beacon(g)
 	if !past_clear(g,p) { return false }
+	if g.water_id>0 && !water_drill_available(g) { return false }
 	saved^=g^
 	reset_checkpoint_drill(g,saved)
 	return true
@@ -24,6 +32,7 @@ reset_checkpoint_drill :: proc(g,saved:^Game) {
 	g.rec=nil
 	g.practice,g.checkpoint_drill,g.mode=true,true,.Play
 	g.hero=safe_beacon(g)
+	if g.water.layout.basin_count>0 { g.water.air=WATER_AIR_TICKS }
 	g.history_at,g.history_count=0,0
 	g.death_seen=false
 	g.return_axis,g.return_timer,g.return_landing_time=0,0,0
@@ -78,7 +87,7 @@ kill :: proc(g:^Game, kind: Death_Kind=.None) {
 }
 
 step :: proc(g: ^Game, cmd: Controls) {
-	if g.mode==.Pause || g.mode==.Practice_Menu || g.mode==.Annex_Menu || g.mode==.Wind_Menu || g.mode==.Review || g.mode==.Challenge_Menu || g.mode==.Challenge_Countdown { return }
+	if g.mode==.Pause || g.mode==.Practice_Menu || g.mode==.Annex_Menu || g.mode==.Wind_Menu || g.mode==.Water_Menu || g.mode==.Review || g.mode==.Challenge_Menu || g.mode==.Challenge_Countdown { return }
 	if g.mode==.Menu { g.time+=STEP }
 	g.fade=max(0,g.fade-STEP)
 	g.beacon_notice=max(0,g.beacon_notice-STEP)
@@ -90,7 +99,7 @@ step :: proc(g: ^Game, cmd: Controls) {
 		if g.timer<=0 { finish_rewind(g) }
 	case .Play:
 		play_step(g,cmd)
-	case .Menu,.Pause,.Over,.Won,.Practice_Menu,.Annex_Menu,.Review,.Wind_Menu,.Challenge_Menu,.Challenge_Countdown:
+	case .Menu,.Pause,.Over,.Won,.Practice_Menu,.Annex_Menu,.Review,.Wind_Menu,.Challenge_Menu,.Challenge_Countdown,.Water_Menu:
 	}
 	update_camera(g)
 }
@@ -105,11 +114,12 @@ play_step :: proc(g:^Game,cmd:Controls) {
 	g.time+=STEP
 	move_ferry(g)
 	deaths:=g.serial
+	if g.water.layout.basin_count>0 { water_step(g,cmd); if g.mode!=.Play || g.serial!=deaths { return } }
 	if g.devices.layout.crumble_count>0 || g.devices.layout.belt_count>0 { device_step(g) }
 	if cmd.action && g.devices.layout.belt_count>0 && device_imprint(g,cmd) { return }
 	if g.annex_id>0 { annex_tick(g,cmd) }
 	else if g.editor_room>0 { editor_mechanism_step(g,cmd) }
-	else if g.remix_id==0 && g.wind_id==0 { update_mechanisms(g,cmd) }
+	else if g.remix_id==0 && g.wind_id==0 && g.water_id==0 { update_mechanisms(g,cmd) }
 	if g.mode!=.Play || g.serial!=deaths { return }
 	before,impact:=g.hero.ground,abs(g.hero.vy)
 	advance_player(g,return_command(g,cmd))
@@ -119,6 +129,7 @@ play_step :: proc(g:^Game,cmd:Controls) {
 	}
 	if g.rec!=nil { record_tick(g.rec,g) }
 	if g.annex_id>0 && g.mode==.Play { annex_post(g) }
+	if g.water.layout.basin_count>0 && g.mode==.Play { water_air_step(g) }
 	if g.mode==.Play && g.serial==deaths { traps_and_flags(g) }
 	if g.editor_room>0 { editor_tick_done(g) }
 }

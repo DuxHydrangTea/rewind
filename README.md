@@ -30,6 +30,7 @@ bằng mã; nếu thiết bị không sẵn sàng, game vẫn chạy. Không c�
 | F8 / F9 / F10 (khi tập) | Tốc độ ½× / đánh dấu chỗ đứng an toàn / quay lại đúng điểm và pha đã đánh dấu |
 | C (khi đang tập) | Về checkpoint ngay và giữ các bóng đã đặt trong luyện tập thường |
 | F12 | Mở bộ chọn bảy phòng Ga Gió từ hub hoặc khi đang ở Ga Gió |
+| Ctrl+F5 | Mở bảy phòng Trạm Thủy Triều; F5 không Ctrl vẫn mở Thử thách |
 | J / F5 | Sổ Hành trình / bảng thử thách tự chọn |
 | F6 (hub / Pause) | Phiên bản, hồ sơ đang dùng và hướng dẫn thử bản cũ an toàn |
 | M / K (menu) | Chọn Standard, Assist, Hard / tự bỏ qua hiệu ứng |
@@ -44,6 +45,23 @@ bóng và nhân vật tự lùi. Khi điều khiển lại được, chạy tớ
 gần bóng xanh số 1, nhảy lên đó rồi nhảy thêm một lần sang gờ đá cao. Bước vào
 vòng vàng. Bấm V nếu muốn xem mẫu. Cờ chuyển từ trắng sang xanh khi đã lưu
 checkpoint; biểu tượng mũ vàng góc phải là mạng còn lại.
+
+## Trạm Thủy Triều (bảy phòng tùy chọn)
+
+Chọn thẻ ở hub hoặc bấm **Ctrl+F5**. Nước nông làm chậm bước. Khi đầu chìm,
+bạn có 2,5 giây hoạt động trước khi hết khí; giữ nhảy để nổi, theo mũi tên
+dòng chảy và tận dụng túi khí. Bấm nút tương tác cạnh van để đổi mực của bể
+tương ứng. Ở bể có dấu nổi, nút này để lại bóng (nếu không đứng cạnh van);
+bóng cũng xuất hiện khi hết khí và có thể nổi làm bậc. Sau mỗi lần chết,
+nhân vật lùi lần theo hành trình đã đi; mực, van và bóng giữ nguyên.
+Phòng **Flood Valve** có điểm lưu khô gần van: mở Pause, chọn tập ngay
+điểm lưu mà không thay đổi lượt và kỷ lục đang chơi.
+
+Workshop: **U** kéo vùng nước, **V** đặt van, **, / .** chọn ID bể,
+phím mũi tên chọn dòng, **[ / ]** chỉnh mức, **P** đổi độ sâu ban đầu,
+**F** đánh dấu nâng bóng. Phòng có nước dùng định dạng V6 và cần xác minh
+lại replay nếu đổi vật lý. Trạm dùng hồ sơ riêng ràng buộc với bố cục.
+Kiểm tra không mở cửa sổ bằng `./ghost_ledger --verify-water`.
 
 ## Hồ sơ riêng và thử bản cũ
 

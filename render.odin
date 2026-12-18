@@ -43,29 +43,8 @@ faint_shadow :: proc(x,y,width:f32) {
 	}
 }
 
-actor :: proc(p:Player, clock:f32) {
-	b:=p.body
-	fx:=b.x+PW/2
-	floor:=b.y+PH
-	if p.ground>=0 { faint_shadow(fx,floor+3,24) }
-	swing := math.sin(p.stride)*4
-	if p.ground<0 { swing = 4 }
-	w,h := 34*(1+p.squash), 46*(1-p.squash)
-	y:=floor-h
-	// Twin trailing scarf tabs and a split mask keep the direction legible.
-	tail:=fx-25*p.face
-	sway:=0 if ui_reduce_motion() else math.sin(8*clock)*3
-	line(fx,y+25,tail,y+22+sway,7,GOLD)
-	line(tail,y+22+sway,tail-6*p.face,y+26+sway,4,GOLD)
-	block(fx-10-swing,floor-12,8,12,LIGHT)
-	block(fx+3+swing,floor-12,8,12,LIGHT)
-	rl.DrawRectangleRounded({fx-11,y+h*0.34,22,h*0.51},0.30,4,LIGHT)
-	block(fx-14,y+h*0.51,28,6,GOLD)
-	rl.DrawRectangleRounded({fx-w/2,y,w,h*0.54},0.60,6,LIGHT)
-	rl.DrawRectangleRounded({fx-w*0.39+p.face*4,y+h*0.15,w*0.74,h*0.3},0.54,5,INK)
-	for i in 0..<2 {
-		block(fx+p.face*5+f32(i*9-6),y+h*0.2,3,7,TEAL)
-	}
+actor :: proc(p:Player,clock:f32,moving:bool=true,rewinding:bool=false) {
+	draw_hero_avatar(p,clock,moving,rewinding)
 }
 
 spike_belt :: proc(x,y,w:f32) {
@@ -180,6 +159,7 @@ world :: proc(g:^Game,t:^Training=nil) {
 	vw:=render_view_at(scroll)
 	rl.BeginMode2D({target={scroll,0},zoom=1})
 	defer rl.EndMode2D()
+	if g.water_id>0 { draw_water_backdrop(g) }
 	has_crumble:=g.devices.layout.crumble_count>0
 	for t,i in g.level.tiles[:g.level.count] {
 		if has_crumble && !device_tile_live(g,i) { continue }
@@ -193,7 +173,7 @@ world :: proc(g:^Game,t:^Training=nil) {
 			if g.level.high_ferry==i { center_text("HIGH ROUTE",t.box.x+t.box.width/2,t.box.y+29,1.25,GOLD) }
 			continue
 		}
-		if i>0 && g.editor_room==0 && g.annex_id==0 {
+		if i>0 && g.editor_room==0 && g.annex_id==0 && g.water_id==0 {
 			k:=i-1
 			for k>=0 && g.level.tiles[k].travel>0 { k-=1 }
 			if k>=0 {
@@ -208,11 +188,12 @@ world :: proc(g:^Game,t:^Training=nil) {
 			if render_x_seen(vw,x-30,x+30) { flag(t,i<=g.level.checkpoint,g.time) }
 		}
 	}
+	if g.water.layout.basin_count>0 { draw_water_volumes(g) }
 	if g.level.portal.x>=0 && render_x_seen(vw,g.level.portal.x-104,g.level.portal.x+104) { gateway(g.level.portal,g.time) }
 	if t!=nil { training_draw_marks(g,t) }
 	if g.editor_room>0 { editor_mechanism_draw(g) }
 	if g.annex_id>0 { annex_draw(g) }
-	else if g.remix_id==0 && g.editor_room==0 && g.wind_id==0 {
+	else if g.remix_id==0 && g.editor_room==0 && g.wind_id==0 && g.water_id==0 {
 		draw_mechanisms(g)
 		if t==nil || t.kind==.None || t.kind==.Echo { draw_clue(g) }
 		draw_etchings(g)
@@ -239,14 +220,19 @@ world :: proc(g:^Game,t:^Training=nil) {
 			strength:=1-abs(g.timer/REWIND_TRANSFER-0.5)*2
 			rl.DrawCircleGradient(center,48,alpha(TEAL,140*strength),alpha(TEAL,0))
 		}
-		actor(p,g.time-g.timer)
+		duration:=f32(max(0,g.rewind_count-1))*STEP
+		prev:=rewind_actor(g,max(0,rewind_progress(g)-0.018))
+		actor(p,g.time-duration*rewind_progress(g),abs(p.stride-prev.stride)>0.001,true)
 		x:=g.hero.body.x+PW/2
 		if x<g.scroll+35 || x>g.scroll+W-35 {
 			mark:=clamp(x,g.scroll+62,g.scroll+W-62)
 			center_text("LAST ECHO",mark,H-98,1.25,TEAL)
 			rewind_icon(mark-12,H-111,8,TEAL)
 		}
-	} else if g.mode!=.Over { actor(g.hero,g.time) }
+	} else if g.mode!=.Over {
+		moving:=g.history_count>0 && abs(g.hero.stride-history_ago(g,0).stride)>0.001
+		actor(g.hero,g.time,moving)
+	}
 }
 
 // Optional environmental fragments; toggled with N and never pause motion.
