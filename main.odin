@@ -9,6 +9,8 @@ main :: proc() {
 	if len(os.args)>1 { arg=os.args[1] }
 	if arg=="--version" { fmt.print("Rewind ",string(#load("VERSION"))); return }
 	if arg=="--verify" { verify(); return }
+	if arg=="--audit-profile-item" { profile_audit_entry(os.args); return }
+	if arg=="--workshop-transfer" { editor_transfer_entry(os.args); return }
 	if arg=="--verify-legacy-profile" { verify_legacy_profile(); return }
 	if arg=="--fixture-challenge" { challenge_fixture_entry(os.args); return }
 	if arg=="--fixture-replay" { replay_fixture_entry(os.args); return }
@@ -269,22 +271,27 @@ run :: proc(autoplay:bool) {
 			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
 			continue
 		}
-		if perf_control(&g) {
+		if !profile_help_open && perf_control(&g) {
 			pending,pending_action,accum=false,false,0
 			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
 			continue
 		}
 		editor_ok:=(g.challenge.id==0 && g.mode!=.Challenge_Menu) || g.challenge.id==CHALLENGE_WORKSHOP
-		if g.challenge.id==CHALLENGE_WORKSHOP && !editor_open && !ui_settings_open &&
+		if g.challenge.id==CHALLENGE_WORKSHOP && !profile_help_open && !editor_open && !ui_settings_open &&
 		   !ui_restart_modal.open && (g.mode==.Play || g.mode==.Pause) &&
 		   (rl.IsKeyPressed(.F2) || rl.IsKeyPressed(.T)) { record_challenge_attempt(g.rec,&g) }
-		if !ui_restart_modal.open && !journey_view.open && ((editor_ok && editor_job_busy() && editor_menu(&g)) || ui_settings_handle(&g) || (editor_ok && editor_menu(&g))) {
+		if !profile_help_open && !ui_restart_modal.open && !journey_view.open && ((editor_ok && editor_job_busy() && editor_menu(&g)) || ui_settings_handle(&g) || (editor_ok && editor_menu(&g))) {
 			workshop_challenge_recorder(&g,challenge_rec)
 			pending,pending_action,accum=false,false,0
 			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
 			continue
 		}
 		cmd,buttons:=ui_controls(&g,demo)
+		if !journey_view.open && !ui_restart_modal.open && profile_help_control(&g,buttons) {
+			pending,pending_action,accum=false,false,0
+			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
+			continue
+		}
 		if (g.mode==.Won || g.mode==.Over) && g.challenge.id==CHALLENGE_WORKSHOP && !ui_restart_modal.open {
 			record_challenge_result_input(g.rec)
 		}

@@ -1,6 +1,7 @@
 package main
 
 import "core:fmt"
+import "core:hash"
 import "core:strings"
 
 rn_clear_check :: proc(r:^Run_Recorder,g:^Game,high:bool) {
@@ -34,6 +35,7 @@ verify_run_notes :: proc() {
 	}
 	assert(falls==2 && returns==2)
 	rt_verify_controls(&r.tape)
+	verify_replay_profile_audit(&r.tape)
 	verify_replay_seek_perf()
 	rt_verify_study_tools(r)
 	low:=j.last
@@ -121,4 +123,26 @@ rt_verify_study_tools :: proc(r:^Run_Recorder) {
 	t.data[0]=v
 	rc_panel_close(r)
 	fmt.println("PASS: local bookmarks, UTF-8 CSV escaping, exact stats replay seek")
+}
+
+
+verify_replay_profile_audit :: proc(t:^RT_Tape) {
+	h:=rt_header(t)
+	packet:=make([]byte,RT_HEAD+t.n)
+	defer delete(packet)
+	copy(packet[:RT_HEAD],h[:])
+	copy(packet[RT_HEAD:],t.data[:t.n])
+	assert(rpa_replay(packet,"0")==.VERIFIED)
+	assert(rpa_replay(packet,"c:2:0:-:-:-")==.HASH_OR_LAYOUT_MISMATCH)
+	assert(rpa_replay(packet[:len(packet)-1],"0")==.MALFORMED)
+	packet[RT_HEAD]~=1
+	assert(rpa_replay(packet,"0")==.HASH_OR_LAYOUT_MISMATCH)
+	packet[RT_HEAD]~=1
+	rt_u64(packet,8,0xabcd)
+	rt_u64(packet,32,hash.fnv64a(packet[RT_HEAD:],hash.fnv64a(packet[:32])))
+	assert(rpa_replay(packet,"0")==.UNSUPPORTED_VERSION)
+	packet[RT_HEAD]=0xff
+	rt_u64(packet,32,hash.fnv64a(packet[RT_HEAD:],hash.fnv64a(packet[:32])))
+	assert(rpa_replay(packet,"0")==.MALFORMED)
+	fmt.println("PASS profile auditor: real scoped replay, hash/layout vs unsupported version vs malformed")
 }

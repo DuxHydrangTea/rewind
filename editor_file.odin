@@ -178,18 +178,23 @@ editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=f
 	return true
 }
 
-editor_read_file :: proc(path:string,r:^Editor_Room,p:^Editor_Proof,strict:=false,metadata:^Editor_Metadata=nil,verify_replay:=true,pending:^Editor_Pending_Proof=nil) -> bool {
+editor_read_bytes :: proc(path:string) -> []byte {
 	info,err:=os.lstat(path,context.allocator)
-	if err!=nil { return false }
+	if err!=nil { return nil }
 	defer os.file_info_delete(info,context.allocator)
-	if info.type!=.Regular || info.size<=0 || info.size>ED_FILE_CAP { return false }
+	if info.type!=.Regular || info.size<=0 || info.size>ED_FILE_CAP { return nil }
 	f,open_err:=os.open(path)
-	if open_err!=nil { return false }
+	if open_err!=nil { return nil }
 	defer os.close(f)
 	buffer:=make([]byte,int(info.size))
-	defer delete(buffer)
 	_,read_err:=os.read_full(f,buffer)
-	return read_err==nil && editor_deserialize(buffer,r,p,strict,metadata,verify_replay,pending)
+	if read_err!=nil { delete(buffer); return nil }
+	return buffer
+}
+editor_read_file :: proc(path:string,r:^Editor_Room,p:^Editor_Proof,strict:=false,metadata:^Editor_Metadata=nil,verify_replay:=true,pending:^Editor_Pending_Proof=nil) -> bool {
+	buffer:=editor_read_bytes(path)
+	defer delete(buffer)
+	return buffer!=nil && editor_deserialize(buffer,r,p,strict,metadata,verify_replay,pending)
 }
 
 editor_write_file :: proc(dir,path:string,r:^Editor_Room,tape:[]u8,create_only:=false,metadata:^Editor_Metadata=nil,goal_checksum:u64=0) -> bool {

@@ -1,3 +1,41 @@
+# Rewind – Lần 6: Hồ sơ tách riêng và thử bản cũ
+
+Không đổi mô phỏng 120 Hz, luật tạo bóng hoặc hành vi của `./ghost_ledger`
+khi chạy trực tiếp. Xem [hướng dẫn hồ sơ](PROFILE-SAFETY.md).
+
+| Mục | Thay đổi |
+|---:|---|
+| 1 | Hiện đúng phiên bản nhúng, cùng thông tin với `--version`. |
+| 2 | Ẩn đường dẫn hồ sơ cho tới khi chọn hiện; đóng bảng sẽ ẩn lại. |
+| 3 | Phân biệt mặc định, hồ sơ riêng, bản sao từ snapshot, khôi phục có chọn lọc, tắt lưu và không rõ. |
+| 4 | Ghi rõ phạm vi chỉ đọc của bảng; chạy trực tiếp vẫn có thể ghi hồ sơ đang chơi. |
+| 5 | Chỉ kiểm sự hiện diện của các nhóm lưu đã biết, không đọc nội dung tệp qua bảng. |
+| 6 | Hướng dẫn thử bản cũ trên bản sao mới, giữ nguyên bản và hồ sơ hiện tại. |
+| 7 | Bảng Anh/Việt hỗ trợ chữ lớn và tương phản cao. |
+| 8 | F6 hoặc nút hồ sơ ở hub/Pause; đóng bảng không cho phím lọt vào game. |
+| 9 | Tạo hồ sơ cục bộ theo tên với đường dẫn dữ liệu riêng, không ghi đè. |
+| 10 | Chọn đúng bản chạy đã đánh số và hồ sơ; khóa riêng, không đổi bản trên hồ sơ đã sử dụng. |
+| 11 | Snapshot chỉ chạy khi có lệnh rõ ràng; hỗ trợ cả hồ sơ riêng và hồ sơ chạy trực tiếp đã đóng. |
+| 12 | Preview không ghi; chỉ khôi phục vào tên hoàn toàn mới. |
+| 13 | Đối chiếu manifest UTF-8, danh sách, kích thước và SHA-256, với giới hạn cho từng tệp và toàn bộ. |
+| 14 | Từ chối symlink, hardlink, tệp đặc biệt hoặc đường dẫn thoát; giữ đầu thư mục và công bố không ghi đè. |
+| 15 | Workshop tách chia sẻ bố cục/ghi chú khỏi việc đính kèm replay. |
+| 16 | Replay chỉ đi kèm khi chọn rõ và lời giải vừa được xác minh lại. |
+| 17 | Chọn phạm vi phòng cần bàn giao và xem trước, không sao chép cả hồ sơ. |
+| 18 | Nhận diện cùng bố cục bằng SHA-256 chuẩn hóa, không đánh đồng các ghi chú khác nhau. |
+| 19 | Giữ nguyên tệp đích, bỏ qua bản trùng và báo xung đột ngay trong kế hoạch. |
+| 20 | Áp dụng riêng kế hoạch đã xác nhận; kiểm lại dữ liệu và lời giải trước khi ghi. |
+| 21 | Inventory chỉ đọc tên chuẩn và kích thước của replay, archive, thống kê, cài đặt. |
+| 22 | Audit phân biệt hợp lệ, lỗi định dạng, bản không hỗ trợ, sai hash/bố cục và chỉ kiểm được cấu trúc. |
+| 23 | Replay thuộc phạm vi kiểm tra phải mô phỏng lại để xác nhận kết quả. |
+| 24 | Phân biệt backup gần nhất với bản chính; không tự sửa hoặc phục hồi. |
+| 25 | Preview khôi phục chọn nhóm, sau đó chỉ sao chép vào hồ sơ mới nếu có lệnh thật. |
+| 26 | Không đọc nội dung tệp ngoài nhóm trong khôi phục chọn lọc; báo tổng số bị loại. |
+| 27 | Kiểm bản cũ đọc/ghi bản sao chứa dữ liệu mới; so byte và giữ nguyên nguồn. |
+| 28 | Kiểm hai phiên game thật trên hai hồ sơ và từ chối phiên trùng hồ sơ. |
+| 29 | Ngắt giữa chừng khi sao chép/khôi phục; không có đích hoàn chỉnh xuất hiện, thử lại được. |
+| 30 | Kiểm lệnh hồ sơ và bản chạy đúng phiên bản từ gói Linux đã giải nén riêng. |
+
 # Rewind – Lần 5: Đo và giữ nhịp khung hình
 
 Mặc định vẫn đủ chi tiết, hạt, nền cuộn và giới hạn 60 FPS. Vật lý không đổi

@@ -157,4 +157,5 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 	ui_settings_draw(g)
 	ui_restart_draw(g)
 	if c!=nil && perf_collecting() { perf_draw_overlay(g) }
+	profile_help_draw()
 }

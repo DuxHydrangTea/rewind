@@ -31,6 +31,7 @@ bằng mã; nếu thiết bị không sẵn sàng, game vẫn chạy. Không c�
 | C (khi đang tập) | Về checkpoint ngay và giữ các bóng đã đặt trong luyện tập thường |
 | F12 | Mở bộ chọn bảy phòng Ga Gió từ hub hoặc khi đang ở Ga Gió |
 | J / F5 | Sổ Hành trình / bảng thử thách tự chọn |
+| F6 (hub / Pause) | Phiên bản, hồ sơ đang dùng và hướng dẫn thử bản cũ an toàn |
 | M / K (menu) | Chọn Standard, Assist, Hard / tự bỏ qua hiệu ứng |
 | G | Bật/tắt bóng kỷ lục cá nhân, không va chạm |
 | P | Tạm dừng hoặc tiếp tục; khi tạm dừng, giữ trái/phải để xem quanh màn |
@@ -43,6 +44,12 @@ bóng và nhân vật tự lùi. Khi điều khiển lại được, chạy tớ
 gần bóng xanh số 1, nhảy lên đó rồi nhảy thêm một lần sang gờ đá cao. Bước vào
 vòng vàng. Bấm V nếu muốn xem mẫu. Cờ chuyển từ trắng sang xanh khi đã lưu
 checkpoint; biểu tượng mũ vàng góc phải là mạng còn lại.
+
+## Hồ sơ riêng và thử bản cũ
+
+Xem [hướng dẫn sao lưu và thử bản cũ](PROFILE-SAFETY.md). Chạy trực tiếp vẫn
+dùng hồ sơ trước đây. Nếu muốn thử một bản khác, tạo snapshot và khôi phục
+thành tên riêng, không đổi bản trên hồ sơ đang chơi.
 
 ## Cài và dựng từ mã nguồn
 

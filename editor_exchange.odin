@@ -9,6 +9,53 @@ editor_import_meta:Editor_Metadata
 editor_import_check:Editor_Check
 editor_import_name:Editor_Name
 editor_import_previewed:bool
+editor_export_replay:bool
+ED_EXPORT_REPLAY :: Rect{332,356,427,40}
+
+editor_proof_export_reason :: proc(r:^Editor_Room,p:^Editor_Proof,stale:bool) -> string {
+	if p.len<=0 { return "No verified replay. Finish a test run first." }
+	if stale || p.len>ED_PROOF_CAP || p.checksum!=editor_checksum(r) {
+		return "Replay is stale. Test this exact room again, or export room only."
+	}
+	return ""
+}
+
+// Non-nil proof comes from the exact scratch replay just completed.
+editor_write_export :: proc(folder,name:string,r:^Editor_Room,m:^Editor_Metadata,verified:^Editor_Proof) -> bool {
+	if editor_check(r).problem!="" { return false }
+	if verified==nil { return editor_named_save(folder,name,r,nil,true,m) }
+	if editor_proof_export_reason(r,verified,false)!="" { return false }
+	return editor_named_save(folder,name,r,verified.tape[:verified.len],true,m,verified.goal_checksum)
+}
+
+editor_export_toggle :: proc() {
+	reason:=editor_proof_export_reason(&editor_draft,&editor_certificate,editor_proof_stale)
+	if !editor_export_replay && reason!="" {
+		editor_dialog_note=reason
+		return
+	}
+	editor_export_replay=!editor_export_replay
+	editor_dialog_note="Opted in. The attached replay must pass a fresh exact check." if editor_export_replay else
+		"Room layout, author notes and goals only. No input replay."
+}
+
+editor_export_done :: proc(leaf:Editor_Name,r:^Editor_Room,m:^Editor_Metadata,verified:^Editor_Proof) -> bool {
+	root:=rec_directory()
+	defer delete(root)
+	share:=editor_share_path(root)
+	defer delete(share)
+	name:=leaf
+	if !editor_write_export(share,editor_name_text(&name),r,m,verified) {
+		editor_dialog_note="Not exported: name exists or room/storage is invalid."
+		return false
+	}
+	editor_status="Room only exported to workshop-share. No replay or existing file changed." if verified==nil else
+		"Room and freshly revalidated portal replay exported to workshop-share."
+	if verified!=nil && verified.goal_checksum!=0 { editor_status="Room, portal replay and exact challenge proof exported." }
+	editor_dialog=.Closed
+	return true
+}
+
 
 editor_share_path :: proc(root:string) -> string {
 	if root=="" { return "" }
@@ -54,7 +101,10 @@ editor_start_exchange :: proc(mode:Editor_Dialog) {
 		editor_status="Save this draft under a name before renaming."
 		return
 	}
-	if mode==.Export { editor_validate_draft() }
+	if mode==.Export {
+		editor_export_replay=false
+		editor_validate_draft()
+	}
 	if mode==.Export && editor_validation.problem!="" {
 		editor_status="Fix the red geometry issue before exporting."
 		return
@@ -71,6 +121,9 @@ editor_start_exchange :: proc(mode:Editor_Dialog) {
 	}
 	editor_dialog=mode
 	editor_dialog_note="Names are 1-32 letters, digits, spaces, dashes and underscores."
+	if mode==.Export {
+		editor_dialog_note="Default: room layout, author notes and goals only. No input replay."
+	}
 }
 editor_commit_exchange :: proc(mode:Editor_Dialog) -> bool {
 	name:=editor_name_text(&editor_name_input)
@@ -80,8 +133,6 @@ editor_commit_exchange :: proc(mode:Editor_Dialog) -> bool {
 	}
 	root:=rec_directory()
 	defer delete(root)
-	share:=editor_share_path(root)
-	defer delete(share)
 	folder:=editor_catalog_path(root)
 	defer delete(folder)
 	switch mode {
@@ -93,15 +144,14 @@ editor_commit_exchange :: proc(mode:Editor_Dialog) -> bool {
 		editor_current_name=editor_name_input
 		editor_status="Renamed the saved room only. Geometry and proof unchanged."
 	case .Export:
-		n:=editor_certificate.len if editor_has_proof() else 0
-		// An exact non-stale certificate is already simulated. Do not replay
-		// it synchronously again on an interactive export; recheck geometry.
-		if editor_check(&editor_draft).problem!="" ||
-		   !editor_named_save(share,name,&editor_draft,editor_certificate.tape[:n],true,&editor_meta,editor_certificate.goal_checksum if editor_has_goal_proof() else 0) {
-			editor_dialog_note="Not exported: name exists or room/storage is invalid."
-			return false
+		if !editor_export_replay { return editor_export_done(editor_name_input,&editor_draft,&editor_meta,nil) }
+		reason:=editor_proof_export_reason(&editor_draft,&editor_certificate,editor_proof_stale)
+		if reason!="" { editor_dialog_note=reason; return false }
+		goals:=editor_certificate.goal_checksum if editor_has_goal_proof() else 0
+		if !editor_job_begin(.Export,&editor_draft,&editor_certificate,&editor_meta,editor_name_input,goals) {
+			editor_dialog_note="Could not begin checking this replay. No file created."
 		}
-		editor_status="Offline JSON copy exported to workshop-share. Existing files untouched."
+		return false
 	case .Import_Copy:
 		if !editor_import_previewed || editor_check(&editor_import_room).problem!="" { return false }
 		if !editor_named_save(folder,name,&editor_import_room,editor_import_proof.tape[:editor_import_proof.len],true,&editor_import_meta,editor_import_proof.goal_checksum) {

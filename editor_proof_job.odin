@@ -14,7 +14,7 @@ Editor_Replay_Run :: struct {
 	state:Editor_Replay_State,
 	outcome:Challenge_Outcome,
 }
-Editor_Job_Kind :: enum { Idle, Live, Room, Import, Legacy }
+Editor_Job_Kind :: enum { Idle, Live, Room, Import, Legacy, Export }
 Editor_Proof_Job :: struct {
 	kind:Editor_Job_Kind,
 	run:Editor_Replay_Run,
@@ -85,6 +85,7 @@ editor_job_cancel :: proc() {
 	j:=&editor_proof_job
 	if j.kind==.Idle { return }
 	msg:="Replay check cancelled. Your previous proof is unchanged."
+	if j.kind==.Export { msg="Export cancelled. No file created; replay opt-in can be turned off." }
 	editor_status=msg
 	if editor_dialog!=.Closed { editor_dialog_note=msg }
 	j.kind,j.run.state=.Idle,.Idle
@@ -103,10 +104,15 @@ editor_job_tick :: proc() {
 	expected_goal:=editor_goal_checksum(&j.room,j.meta.rules) if j.run.outcome.passed else 0
 	if j.run.state!=.Passed || (j.goals!=0 && j.goals!=expected_goal) {
 		editor_status="Replay failed its exact check. Previous proof unchanged."
+		if kind==.Export { editor_status="Replay failed its exact check; no file created. Turn off F6 to export room only." }
 		if editor_dialog!=.Closed { editor_dialog_note=editor_status }
 		return
 	}
 	j.proof.goal_checksum=expected_goal if kind==.Live else j.goals
+	if kind==.Export {
+		_=editor_export_done(j.name,&j.room,&j.meta,&j.proof)
+		return
+	}
 	if kind==.Live {
 		// Validate the current exact draft again, independently of drag feedback.
 		editor_validate_draft()

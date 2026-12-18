@@ -207,17 +207,17 @@ rt_open_file :: proc(path:string) -> (^os.File,i64,string) {
 	return f,fi.size,""
 }
 
-rt_read_header :: proc(f:^os.File,size:i64,t:^RT_Tape,p:^RT_File_Stamp) -> string {
+rt_parse_stamp :: proc(p:^RT_File_Stamp,t:^RT_Tape,known_version:^bool=nil) -> string {
 	t.valid,t.active=false,0
 	t.challenge.id,t.challenge.board_n,t.challenge.board_hash=0,0,0
-	p^={}
-	p.size=size
+	size:=p.size
 	h:=p.h[:]
-	if _,err:=os.read_full(f,h); err!=nil { return "unknown replay format" }
+	supported:=h[6]==RT_ABI
+	if !supported && known_version==nil { return "unknown replay format" }
 	magic:=rt_get32(h,0)
 	wind:=magic==RT_WIND_MAGIC
 	is_challenge:=magic==RCH_MAGIC
-	if (!wind && !is_challenge && magic!=RT_MAGIC) || h[6]!=RT_ABI || h[7]>1 { return "unknown replay format" }
+	if (!wind && !is_challenge && magic!=RT_MAGIC) || h[7]>1 { return "unknown replay format" }
 	if h[5]>=3 { return "unknown scope, room or difficulty" }
 	n:=int(rt_get32(h,20))
 	start:=transmute(f32)rt_get32(h,16)
@@ -229,10 +229,10 @@ rt_read_header :: proc(f:^os.File,size:i64,t:^RT_Tape,p:^RT_File_Stamp) -> strin
 		   size<i64(RT_HEAD+RCH_META+n) || size>i64(RT_HEAD+RCH_META+n+RCH_BOARD_CAP) {
 			return "invalid challenge ID or input bounds"
 		}
-		if v!=rch_engine() && v!=RT_LAN4_CHALLENGE_HASH { return "unsupported challenge simulation version" }
+		supported=supported && (v==rch_engine() || v==RT_LAN4_CHALLENGE_HASH)
+		if !supported && known_version==nil { return "unsupported challenge simulation version" }
 		z:=&t.challenge
-		_,err:=os.read_full(f,p.meta[:])
-		if err!=nil || !rch_decode_meta(z,p.meta[:],id) || i64(RT_HEAD+RCH_META+z.board_n+n)!=size {
+		if !rch_decode_meta(z,p.meta[:],id) || i64(RT_HEAD+RCH_META+z.board_n+n)!=size {
 			return "invalid challenge layout, rules, result or size"
 		}
 		if z.outcome.ticks!=n { return "claimed challenge time conflicts with inputs" }
@@ -242,13 +242,13 @@ rt_read_header :: proc(f:^os.File,size:i64,t:^RT_Tape,p:^RT_File_Stamp) -> strin
 		if wind {
 			if h[4]==0 || h[4]>RT_WIND_COUNT || h[7]!=1 || start!=0 { return "invalid station scope or start time" }
 			k:=[2]u8{RT_WIND_REV,h[4]}
-			if v!=rt_station_hash(int(h[4])) && v!=hash.fnv64a(k[:],RT_LAN3_STATION_SEED) &&
-			   v!=hash.fnv64a(k[:],RT_LAN4_STATION_SEED) { return "different station layout or simulation version" }
+			supported=supported && (v==rt_station_hash(int(h[4])) || v==hash.fnv64a(k[:],RT_LAN3_STATION_SEED) ||
+				v==hash.fnv64a(k[:],RT_LAN4_STATION_SEED))
+			if !supported && known_version==nil { return "different station layout or simulation version" }
 		} else {
 			if h[4]>=ROOM_COUNT { return "unknown scope, room or difficulty" }
-			if v!=rec_sim_checksum() && v!=RT_LAN1_HASH && v!=RT_LAN2_HASH && v!=RT_LAN3_HASH && v!=RT_LAN4_HASH {
-				return "different room or simulation version"
-			}
+			supported=supported && (v==rec_sim_checksum() || v==RT_LAN1_HASH || v==RT_LAN2_HASH || v==RT_LAN3_HASH || v==RT_LAN4_HASH)
+			if !supported && known_version==nil { return "different room or simulation version" }
 		}
 		t.wind_id=h[4] if wind else 0
 		t.stage=0 if wind else h[4]
@@ -256,7 +256,19 @@ rt_read_header :: proc(f:^os.File,size:i64,t:^RT_Tape,p:^RT_File_Stamp) -> strin
 	t.n,t.mode,t.start,t.practice,t.version,t.verify=n,h[5],start,h[7]==1,v,rt_get64(h,24)
 	// Active time for non-challenge practice requires reading reset words.
 	if is_challenge || !t.practice { t.active=n }
+	if known_version!=nil { known_version^=supported }
 	return ""
+}
+
+rt_read_header :: proc(f:^os.File,size:i64,t:^RT_Tape,p:^RT_File_Stamp) -> string {
+	t.valid=false
+	p^={}
+	p.size=size
+	if _,err:=os.read_full(f,p.h[:]); err!=nil { return "unknown replay format" }
+	if rt_get32(p.h[:],0)==RCH_MAGIC {
+		if _,err:=os.read_full(f,p.meta[:]); err!=nil { return "invalid challenge metadata" }
+	}
+	return rt_parse_stamp(p,t)
 }
 
 rt_probe :: proc(path:string,t:^RT_Tape,p:^RT_File_Stamp) -> string {

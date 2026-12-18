@@ -284,6 +284,10 @@ editor_dialog_input :: proc(point:Vec,tap:bool) {
 		return
 	}
 	if editor_dialog==.New_Copy || editor_dialog==.Rename || editor_dialog==.Export || editor_dialog==.Import_Copy {
+		if editor_dialog==.Export && (rl.IsKeyPressed(.F6) || tap && editor_hover(point,ED_EXPORT_REPLAY)) {
+			editor_export_toggle()
+			return
+		}
 		editor_name_keys(&editor_name_input)
 		if confirm || tap && editor_hover(point,{796,366,152,42}) {
 			ok:=editor_store_current(true) if editor_dialog==.New_Copy else editor_commit_exchange(editor_dialog)
@@ -347,6 +351,12 @@ editor_dialog_draw :: proc(point:Vec) {
 		block(332,283,616,46,alpha(TEAL,26))
 		rl.DrawRectangleLinesEx({332,283,616,46},1,TEAL)
 		rw_text(editor_name_text(&editor_name_input),346,294,22,LIGHT)
+		if editor_dialog==.Export {
+			replay_label:="[ ]  ATTACH REPLAY  /  F6"
+			if editor_export_replay { replay_label="[X]  ATTACH REPLAY  /  F6" }
+			available:=editor_proof_export_reason(&editor_draft,&editor_certificate,editor_proof_stale)==""
+			editor_draw_button(ED_EXPORT_REPLAY,replay_label,TEAL if available else GOLD,editor_export_replay,point)
+		}
 		editor_draw_button({796,366,152,42},label,TEAL,true,point)
 	case .Open_Room,.Import_Picker:
 		editor_draw_button(ED_REFRESH_SHELF,"REFRESH F5",TEAL,false,point)

@@ -69,6 +69,7 @@ ui_hub_render :: proc(g:^Game) {
 		ui_words("Select  |  Click or confirm","Chọn | Bấm chuột hoặc xác nhận"))
 	ui_copy(ctx,ctx,76,667,18,LIGHT)
 	ui_copy("F11 / Fullscreen    Esc / Quit","F11 / Toàn màn hình    ESC / Thoát",868,667,18,LIGHT)
+	profile_help_link(g)
 }
 
 ui_hub_card :: proc(i:int) {
@@ -204,6 +205,7 @@ ui_pause_draw :: proc(g:^Game) {
 	s=fmt.bprintf(b[:],"%s / %s: %s",ui_input_label(.Left,b4[:]),ui_input_label(.Right,b5[:]),ui_words("Look around","Xem quanh màn"))
 	ui_copy(s,s,670,76,17,TEAL)
 	ui_pause_map(g)
+	profile_help_link(g)
 }
 
 ui_pause_map :: proc(g:^Game) {
