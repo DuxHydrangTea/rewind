@@ -12,7 +12,7 @@ ED_PAGE_ROOMS :: 8
 
 Editor_Name :: struct {bytes:[ED_NAME_CAP]byte, len:int}
 Editor_List :: struct {count:int,names:[ED_ROOMS_CAP]Editor_Name,tags:[ED_ROOMS_CAP]Editor_Tags}
-Editor_Dialog :: enum {Closed, New_Copy, Open_Room, Rename, Export, Import_Picker, Import_Preview, Import_Copy, Author}
+Editor_Dialog :: enum {Closed, New_Copy, Open_Room, Rename, Export, Import_Picker, Import_Preview, Import_Copy, Author, Pack}
 
 editor_current_name,editor_name_input:Editor_Name
 editor_dialog:Editor_Dialog
@@ -272,6 +272,7 @@ editor_name_keys :: proc(n:^Editor_Name) -> bool {
 	return changed
 }
 editor_dialog_input :: proc(point:Vec,tap:bool) {
+	if editor_dialog==.Pack { editor_pack_ui_input(point,tap); return }
 	if editor_dialog==.Author { editor_author_input(point,tap); return }
 	if rl.IsKeyPressed(.TAB) || tap && editor_hover(point,{828,164,120,36}) {
 		editor_dialog=.Closed
@@ -332,6 +333,7 @@ editor_dialog_input :: proc(point:Vec,tap:bool) {
 
 editor_dialog_row :: proc(i:int) -> Rect { return {332,254+f32(i)*25,616,24} }
 editor_dialog_draw :: proc(point:Vec) {
+	if editor_dialog==.Pack { editor_pack_ui_draw(point); return }
 	block(0,0,W,H,alpha(INK,204))
 	rl.DrawRectangleRounded({303,146,674,370},0.11,6,INK)
 	rl.DrawRectangleRoundedLinesEx({303,146,674,370},0.11,6,2,alpha(TEAL,190))
@@ -344,7 +346,7 @@ editor_dialog_draw :: proc(point:Vec) {
 		case .Rename: title,label="RENAME SAVED ROOM","RENAME"
 		case .Export: title,label="EXPORT OFFLINE JSON","EXPORT NEW"
 		case .Import_Copy: title,label="SAVE INSPECTED COPY","IMPORT NEW"
-		case .Closed,.New_Copy,.Open_Room,.Import_Picker,.Import_Preview,.Author:
+		case .Closed,.New_Copy,.Open_Room,.Import_Picker,.Import_Preview,.Author,.Pack:
 		}
 		rw_text(title,332,177,25,LIGHT)
 		rw_text("Room name",332,251,17,LIGHT)
@@ -379,7 +381,7 @@ editor_dialog_draw :: proc(point:Vec) {
 		rw_text("UP/DOWN, PGUP/PGDN / ENTER to choose",332,466,15,TEAL)
 	case .Import_Preview: editor_preview_draw(point)
 	case .Author: editor_author_draw(point)
-	case .Closed:
+	case .Closed,.Pack:
 	}
 	rw_text(editor_dialog_note,332,491,14,GOLD)
 }

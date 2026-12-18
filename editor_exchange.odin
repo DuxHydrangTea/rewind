@@ -160,7 +160,7 @@ editor_commit_exchange :: proc(mode:Editor_Dialog) -> bool {
 		}
 		editor_import_previewed=false
 		editor_status="Imported a new room. Ctrl+O opens it. Your draft is unchanged."
-	case .Closed,.New_Copy,.Open_Room,.Import_Picker,.Import_Preview,.Author: return false
+	case .Closed,.New_Copy,.Open_Room,.Import_Picker,.Import_Preview,.Author,.Pack: return false
 	}
 	return true
 }

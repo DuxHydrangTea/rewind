@@ -82,6 +82,7 @@ ui_hub_render :: proc(g:^Game) {
 		ui_words("Select  |  Click or confirm","Chọn | Bấm chuột hoặc xác nhận"))
 	ui_copy(ctx,ctx,76,667,18,LIGHT)
 	ui_copy("F11 / Fullscreen    Esc / Quit","F11 / Toàn màn hình    ESC / Thoát",868,667,18,LIGHT)
+	draw_pack_hub_link()
 	profile_help_link(g)
 }
 
@@ -214,7 +215,7 @@ ui_pause_draw :: proc(g:^Game) {
 	ui_copy(s,s,388,40,21,LIGHT)
 	s=fmt.bprintf(b[:],"%s / %s",ui_input_label(.Reset,b2[:]),ui_words("Restart room","Chơi lại màn"))
 	ui_copy(s,s,694,40,21,LIGHT)
-	if g.checkpoint_drill || water_drill_available(g) || (!g.practice && g.annex_id==0 && g.remix_id==0) {
+	if g.checkpoint_drill || water_drill_available(g) || (!g.practice && g.pack==nil && g.annex_id==0 && g.remix_id==0) {
 		s=fmt.bprintf(b[:],"%s / %s",ui_input_label(.Confirm,b3[:]),
 			(ui_words("Valve checkpoint drill","Tập ở van đã lưu") if g.water_id>0 else ui_words("Checkpoint drill","Tập ở điểm lưu")) if !g.checkpoint_drill else ui_words("Return to prior run","Về lượt chơi trước"))
 		ui_copy(s,s,41,75,17,TEAL)
@@ -260,6 +261,7 @@ ui_compact_value :: proc(g:^Game,buf:[]u8) -> string {
 ui_compact_status :: proc(g:^Game) {
 	rw_card({22,16,445,38},TEAL,246)
 	ix:=g.water_id if g.water_id>0 else (g.wind_id if g.wind_id>0 else (g.annex_id if g.annex_id>0 else g.stage+1))
+	if g.pack!=nil { ix=g.pack.index+1 }
 	ui_label("ROOM","MÀN",36,29,1.36,TEAL)
 	number(ix,89,28,1.6,TEAL)
 	buf:[86]u8

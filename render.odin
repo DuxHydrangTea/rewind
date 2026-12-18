@@ -160,10 +160,11 @@ world :: proc(g:^Game,t:^Training=nil) {
 	rl.BeginMode2D({target={scroll,0},zoom=1})
 	defer rl.EndMode2D()
 	if g.water_id>0 { draw_water_backdrop(g) }
+	if g.pack!=nil && g.mode!=.Pack_Menu { draw_pack_room_backdrop(g) }
 	has_crumble:=g.devices.layout.crumble_count>0
 	for t,i in g.level.tiles[:g.level.count] {
 		if has_crumble && !device_tile_live(g,i) { continue }
-		if g.editor_room>0 && t.box.height==0 && t.spikes>0 {
+		if custom_physics(g) && t.box.height==0 && t.spikes>0 {
 			if render_x_seen(vw,t.box.x,t.box.x+t.spikes) { spike_belt(t.box.x,t.box.y,t.spikes) }
 			continue
 		}
@@ -173,7 +174,7 @@ world :: proc(g:^Game,t:^Training=nil) {
 			if g.level.high_ferry==i { center_text("HIGH ROUTE",t.box.x+t.box.width/2,t.box.y+29,1.25,GOLD) }
 			continue
 		}
-		if i>0 && g.editor_room==0 && g.annex_id==0 && g.water_id==0 {
+		if i>0 && !custom_physics(g) && g.annex_id==0 && g.water_id==0 {
 			k:=i-1
 			for k>=0 && g.level.tiles[k].travel>0 { k-=1 }
 			if k>=0 {
@@ -191,9 +192,9 @@ world :: proc(g:^Game,t:^Training=nil) {
 	if g.water.layout.basin_count>0 { draw_water_volumes(g) }
 	if g.level.portal.x>=0 && render_x_seen(vw,g.level.portal.x-104,g.level.portal.x+104) { gateway(g.level.portal,g.time) }
 	if t!=nil { training_draw_marks(g,t) }
-	if g.editor_room>0 { editor_mechanism_draw(g) }
+	if custom_physics(g) { editor_mechanism_draw(g) }
 	if g.annex_id>0 { annex_draw(g) }
-	else if g.remix_id==0 && g.editor_room==0 && g.wind_id==0 && g.water_id==0 {
+	else if g.remix_id==0 && !custom_physics(g) && g.wind_id==0 && g.water_id==0 {
 		draw_mechanisms(g)
 		if t==nil || t.kind==.None || t.kind==.Echo { draw_clue(g) }
 		draw_etchings(g)

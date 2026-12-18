@@ -1,3 +1,41 @@
+# Rewind – Lần 8: Xưởng Thử Máy và chùm phòng Workshop
+
+Ctrl+F4 ở hub mở chùm mẫu năm phòng. Gói RPK/RPX tùy chọn chạy riêng,
+không đổi năm màn chiến dịch, hồ sơ cũ hoặc nhịp tua ngược.
+
+| Mục | Thay đổi |
+|---:|---|
+| 1 | Mã SHA-256 ổn định từ phiên bản và thứ tự dấu vân tay từng phòng. |
+| 2 | Chế độ chùm phòng riêng, mở từ hub hoặc gói được chọn rõ ràng. |
+| 3 | Hoàn thành lưu từng phòng theo mã và bản mô phỏng của chùm, không mở khóa chiến dịch. |
+| 4 | Chỉ thực sự chạm cổng rồi xác nhận mới có thể sang phòng sau. |
+| 5 | Chơi lại phòng giữ các phòng đã hoàn thành. |
+| 6 | Luyện phòng đã mở không ghi, không lưu replay và không mở phòng tiếp. |
+| 7 | Bóng Đầu Tiên: tạo một bóng làm bậc leo. |
+| 8 | Tín Hiệu Qua Phà: bắt nhịp phà và chạm bờ. |
+| 9 | Ngã Rẽ Gió: dùng luồng gió đi lên bệ cao. |
+| 10 | Van Tiếp Lực: nâng mực nước và bơi sang bờ mới. |
+| 11 | Mạch Xưởng Máy: nước đưa người tới băng tải chở bóng. |
+| 12 | Ngã Rẽ Gió có đường thấp thật với hai cú nhảy, ngoài đường trên. |
+| 13 | Mạch Xưởng Máy có mục tiêu phụ; trượt mục tiêu vẫn có thể qua phòng thường. |
+| 14 | Chỉnh hình nhân vật theo nhịp nhảy/đáp, không thay hộp va chạm. |
+| 15 | Nền máy, ống và khung cảnh theo từng phòng; không cần asset ngoài. |
+| 16 | Bìa chùm và trạng thái các phòng dùng hình dạng và văn bản rõ ràng. |
+| 17 | Bộ chọn và kết quả hỗ trợ điều khiển, tiếng Việt và lựa chọn hiển thị hiện có. |
+| 18 | Workshop Ctrl+P chọn từ các phòng đã lưu để soạn chùm. |
+| 19 | Đặt tên và xếp thứ tự, di chuyển hoặc bỏ phòng trước khi đóng gói. |
+| 20 | Kiểm tra phòng hợp lệ và giới hạn 1–7, không nhúng mã. |
+| 21 | Xuất riêng bố cục và mục tiêu, mặc định không gồm ghi chú riêng hoặc replay. |
+| 22 | Đính replay là tùy chọn, chỉ kèm lời giải xác minh lại đúng gói/phòng. |
+| 23 | Xem trước chùm, thứ tự, luật và trạng thái lời giải trước khi chép. |
+| 24 | Chép thành tên mới, giữ nguyên nguồn, không ghi đè. |
+| 25 | Replay gắn đúng mã chùm, phòng, bố cục, quy tắc, bản mô phỏng và độ khó. |
+| 26 | Kỷ lục từng phòng tách riêng; kiểm lại bằng input thật, phân biệt hoàn thành thường và đạt mục tiêu phụ. |
+| 27 | Tóm tắt cục bộ mặc định không kèm input; chỉ đính replay bằng lựa chọn rõ. |
+| 28 | Từ chối checksum sai, đổi vị trí phòng nhưng dùng lại mã cũ, hoặc tape chỉnh sửa không tái tạo đúng kết quả. |
+| 29 | Kiểm 15 lượt chiến dịch và replay lưu bởi các bản trước, giữ nguyên kết quả. |
+| 30 | Gói giải nén riêng nhận pack, chơi và kiểm replay thật; hai lần chết gai thông thường vẫn tự lùi. |
+
 # Rewind – Lần 7: Trạm Thủy Triều
 
 Bảy phòng tùy chọn, mở từ hub hoặc Ctrl+F5. Không đổi chạm gai, nhịp vật

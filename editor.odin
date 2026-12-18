@@ -274,6 +274,7 @@ editor_menu :: proc(g:^Game) -> bool {
 	if button==3 || ctrl && rl.IsKeyPressed(.D) { editor_new_name_dialog(true); return true }
 	if button==4 || ctrl && rl.IsKeyPressed(.O) { editor_open_room_dialog(); return true }
 	if ctrl && rl.IsKeyPressed(.J) { editor_open_author(); return true }
+	if ctrl && rl.IsKeyPressed(.P) { editor_pack_first(); return true }
 	if ctrl && rl.IsKeyPressed(.R) { editor_start_exchange(.Rename); return true }
 	if ctrl && rl.IsKeyPressed(.E) { editor_start_exchange(.Export); return true }
 	if ctrl && rl.IsKeyPressed(.I) { editor_open_room_dialog(true); return true }
@@ -494,13 +495,13 @@ editor_draw :: proc(g:^Game) {
 	else if editor_validation.caution!="" { status,color=editor_validation.caution,GOLD }
 	rw_text(status,24,645,21,color)
 	rw_text(editor_status,24,679,17,LIGHT)
-	rw_text("CTRL+J   NOTES / CHALLENGE",1004,680,14,TEAL)
+	rw_text("CTRL+J NOTES / CTRL+P PACKS",1004,680,14,TEAL)
 	if editor_dialog!=.Closed { editor_dialog_draw(point) }
 	editor_job_draw()
 }
 
 editor_mechanism_step :: proc(g:^Game, cmd:Controls) {
-	if g.editor_room>0 && cmd.action && overlap(g.hero.body,g.level.editor_switch) {
+	if custom_physics(g) && cmd.action && overlap(g.hero.body,g.level.editor_switch) {
 		g.mechanisms.shortcut=true
 	}
 }

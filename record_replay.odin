@@ -19,6 +19,10 @@ RT_LAN4_CHALLENGE_HASH :: u64(0xc2510fa69dfa97e6)
 RT_LAN6_HASH :: u64(0x49cba8bf1e8667ec) // lan-5/lan-6 exact shared engine
 RT_LAN6_STATION_SEED :: u64(0x36d979246e8b8813)
 RT_LAN6_CHALLENGE_HASH :: u64(0xe4af694ca77519b2)
+RT_LAN7_HASH :: u64(0x4053aa119b975402)
+RT_LAN7_WIND_SEED :: u64(0x2cd62f5cf58cc835)
+RT_LAN7_CHALLENGE_HASH :: u64(0xb28dc3caf3fe3224)
+RT_LAN7_TIDE_SEED :: u64(0x4ef8d85058d4b4be)
 RT_MAGIC :: u32(0x31505752) // RWP1
 RT_ABI :: u8(1)
 RT_CUE_RESET :: u8(0x40)
@@ -30,6 +34,7 @@ RT_Tape :: struct {
 	valid, overflow, practice:bool,
 	data:[]u8,
 	challenge:RCH_Stamp,
+	pack:^PK_Tape_Context,
 }
 
 rt_u32 :: proc(data:[]u8,o:int,v:u32) {
@@ -97,16 +102,24 @@ rt_state_hash :: proc(g:^Game) -> u64 {
 	}
 	if g.wind_id>0 { h=rt_wind_finish_hash(g,h) }
 	if g.water_id>0 { h=rt_tide_finish_hash(g,h) }
+	if g.pack!=nil { h=pk_terminal_hash(g,h) }
 	return rch_challenge_hash(g,h) if g.challenge.id>0 else h
 }
 
 record_input :: proc(r:^Run_Recorder,g:^Game,c:Controls) {
 	if r==nil || g.mode!=.Play { return }
+	if g.pack!=nil {
+		if r.tape.pack!=nil && !g.pack.practice { rt_record_word(&r.tape,c) }
+		return
+	}
 	if g.challenge.id==0 {
 		rn_input(r,g)
 		if rec_station_scope(r) { rec_sample(&r.current,g.hero) }
 	}
-	t:=&r.tape
+	rt_record_word(&r.tape,c)
+}
+
+rt_record_word :: proc(t:^RT_Tape,c:Controls) {
 	t.active+=1
 	if t.data==nil { t.data=make([]u8,RT_LIMIT) }
 	if t.n>=len(t.data) { t.overflow=true; return }
@@ -125,6 +138,7 @@ record_practice_reset :: proc(r:^Run_Recorder,g:^Game) {
 
 rt_begin :: proc(r:^Run_Recorder,g:^Game) {
 	t:=&r.tape
+	t.pack=nil
 	t.challenge.id=0
 	t.challenge.board_n,t.challenge.board_hash=0,0
 	t.n,t.stage,t.mode,t.start,t.wind_id,t.water_id=0,u8(g.stage),u8(g.difficulty),g.time,u8(g.wind_id),u8(g.water_id)
@@ -153,7 +167,7 @@ rt_header :: proc(t:^RT_Tape) -> [RT_HEAD]u8 {
 }
 
 rt_has_reset :: proc(t:^RT_Tape) -> bool {
-	return t.practice && t.challenge.id==0 && t.water_id==0
+	return t.practice && t.challenge.id==0 && t.water_id==0 && t.pack==nil
 }
 
 rt_scope_room :: proc(t:^RT_Tape) -> int {
@@ -221,12 +235,14 @@ rt_open_file :: proc(path:string) -> (^os.File,i64,string) {
 
 rt_parse_stamp :: proc(p:^RT_File_Stamp,t:^RT_Tape,known_version:^bool=nil) -> string {
 	t.valid,t.active=false,0
+	t.pack=nil
 	t.challenge.id,t.challenge.board_n,t.challenge.board_hash=0,0,0
 	size:=p.size
 	h:=p.h[:]
+	magic:=rt_get32(h,0)
+	if magic==PK_REPLAY_MAGIC { return "pack replay needs --pack-replay TAPE PACK" }
 	supported:=h[6]==RT_ABI
 	if !supported && known_version==nil { return "unknown replay format" }
-	magic:=rt_get32(h,0)
 	wind:=magic==RT_WIND_MAGIC
 	tide:=magic==RT_TIDE_MAGIC
 	is_challenge:=magic==RCH_MAGIC
@@ -242,7 +258,7 @@ rt_parse_stamp :: proc(p:^RT_File_Stamp,t:^RT_Tape,known_version:^bool=nil) -> s
 		   size<i64(RT_HEAD+RCH_META+n) || size>i64(RT_HEAD+RCH_META+n+RCH_BOARD_CAP) {
 			return "invalid challenge ID or input bounds"
 		}
-		supported=supported && (v==rch_engine() || v==RT_LAN4_CHALLENGE_HASH || v==RT_LAN6_CHALLENGE_HASH)
+		supported=supported && (v==rch_engine() || v==RT_LAN4_CHALLENGE_HASH || v==RT_LAN6_CHALLENGE_HASH || v==RT_LAN7_CHALLENGE_HASH)
 		if !supported && known_version==nil { return "unsupported challenge simulation version" }
 		z:=&t.challenge
 		if !rch_decode_meta(z,p.meta[:],id) || i64(RT_HEAD+RCH_META+z.board_n+n)!=size {
@@ -254,17 +270,18 @@ rt_parse_stamp :: proc(p:^RT_File_Stamp,t:^RT_Tape,known_version:^bool=nil) -> s
 		if i64(n+RT_HEAD)!=size { return "invalid replay bounds" }
 		if tide {
 			if h[4]==0 || h[4]>RT_TIDE_COUNT || h[7]!=1 || start!=0 { return "invalid tide scope or start time" }
-			supported=supported && v==rt_tide_hash(int(h[4]))
+			k:=[2]u8{RT_TIDE_REV,h[4]}
+			supported=supported && (v==rt_tide_hash(int(h[4])) || v==hash.fnv64a(k[:],RT_LAN7_TIDE_SEED))
 			if !supported && known_version==nil { return "different tide layout or simulation version" }
 		} else if wind {
 			if h[4]==0 || h[4]>RT_WIND_COUNT || h[7]!=1 || start!=0 { return "invalid station scope or start time" }
 			k:=[2]u8{RT_WIND_REV,h[4]}
 			supported=supported && (v==rt_station_hash(int(h[4])) || v==hash.fnv64a(k[:],RT_LAN3_STATION_SEED) ||
-				v==hash.fnv64a(k[:],RT_LAN4_STATION_SEED) || v==hash.fnv64a(k[:],RT_LAN6_STATION_SEED))
+				v==hash.fnv64a(k[:],RT_LAN4_STATION_SEED) || v==hash.fnv64a(k[:],RT_LAN6_STATION_SEED) || v==hash.fnv64a(k[:],RT_LAN7_WIND_SEED))
 			if !supported && known_version==nil { return "different station layout or simulation version" }
 		} else {
 			if h[4]>=ROOM_COUNT { return "unknown scope, room or difficulty" }
-			supported=supported && (v==rec_sim_checksum() || v==RT_LAN1_HASH || v==RT_LAN2_HASH || v==RT_LAN3_HASH || v==RT_LAN4_HASH || v==RT_LAN6_HASH)
+			supported=supported && (v==rec_sim_checksum() || v==RT_LAN1_HASH || v==RT_LAN2_HASH || v==RT_LAN3_HASH || v==RT_LAN4_HASH || v==RT_LAN6_HASH || v==RT_LAN7_HASH)
 			if !supported && known_version==nil { return "different room or simulation version" }
 		}
 		t.wind_id=h[4] if wind else 0
@@ -339,6 +356,7 @@ rt_load :: proc(path:string,t:^RT_Tape,expected:^RT_File_Stamp=nil) -> string {
 }
 
 rt_start_room :: proc(t:^RT_Tape,g:^Game) {
+	if t.pack!=nil { pk_start_replay(t,g); return }
 	if t.challenge.id>0 {
 		if !rch_launch(t,g) { g^=Game{mode=.Over} }
 		return

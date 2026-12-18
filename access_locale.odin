@@ -118,7 +118,7 @@ ui_hint_vi :: proc(g:^Game,depth:int) -> string {
 		h:=UI_ANNEX_HINTS_VI
 		return h[g.annex_id-1][i]
 	}
-	if g.annex_id<=0 && g.editor_room==0 && g.stage>=0 && g.stage<len(UI_HINTS_VI) {
+	if g.annex_id<=0 && !custom_physics(g) && g.stage>=0 && g.stage<len(UI_HINTS_VI) {
 		h:=UI_HINTS_VI
 		return h[g.stage][i]
 	}

@@ -91,7 +91,7 @@ rc_prepare_lane :: proc(r:^Run_Recorder,l:^RC_Lane,route:int) {
 		l.source,l.state=&r.tape,.Preview
 		return
 	}
-	for version in ([6]u64{0,RT_LAN6_HASH,RT_LAN4_HASH,RT_LAN3_HASH,RT_LAN2_HASH,RT_LAN1_HASH}) {
+	for version in ([7]u64{0,RT_LAN7_HASH,RT_LAN6_HASH,RT_LAN4_HASH,RT_LAN3_HASH,RT_LAN2_HASH,RT_LAN1_HASH}) {
 		dir,path:=rc_lane_storage(r.stage,r.mode,route,r.practice,version)
 		defer delete(dir)
 		if path=="" { return }

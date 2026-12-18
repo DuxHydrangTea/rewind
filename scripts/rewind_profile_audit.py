@@ -14,6 +14,11 @@ _BOOKMARK = re.compile(r"bookmarks-v1-" + _HEX + r"\.bin")
 _TIMELINE = re.compile(r"r4-m([0-2])-(" + _HEX + r")-lane([01])\.rewind")
 _STATION_ARCHIVE = re.compile(r"pb-m([0-2])-(" + _HEX + r")\.rewind")
 _RESULT_PROOF = re.compile(r"result-(201|202|203|299)-(" + _HEX + r")-(0[1-9]|[1-9]\d)\.rewind")
+_PACK_KEY = re.compile(r"[0-9a-f]{64}")
+_PACK_ROOM = re.compile(r"room-([1-7])-(" + _HEX + r")")
+_PACK_ENGINE = re.compile(r"engine-(" + _HEX + r")")
+_PACK_PB = re.compile(r"pb-m([0-2])\.rewind")
+_PACK_SUMMARY = re.compile(r"route-(0[1-9]|[1-9]\d)\.rewind")
 _STATION = re.compile(r"room-(10[1-7])")
 _TIDE = re.compile(r"room-(30[1-7])")
 _CHALLENGE = re.compile(r"id-(201|202|203|299)")
@@ -39,10 +44,26 @@ class Scope:
 
 
 def _scope(rel: str) -> Scope | None:
-    if not isinstance(rel, str) or not rel.isascii() or not 1 <= len(rel) <= 160:
+    if not isinstance(rel, str) or not rel.isascii() or not 1 <= len(rel) <= 240:
         return None
     parts = rel.split("/")
     if any(p in ("", ".", "..") for p in parts):
+        return None
+    if parts[0] == "pack-runs" and len(parts) >= 4 and _PACK_KEY.fullmatch(parts[1]):
+        key = parts[1]
+        if len(parts) == 4 and parts[2] == "summaries" and _PACK_SUMMARY.fullmatch(parts[3]):
+            return Scope("replays", "pack-replay", f"{key}:end:-:-:-:-")
+        if len(parts) not in (5, 6):
+            return None
+        room, engine = _PACK_ROOM.fullmatch(parts[2]), _PACK_ENGINE.fullmatch(parts[3])
+        if not room or not engine:
+            return None
+        if len(parts) == 5 and (pb := _PACK_PB.fullmatch(parts[4])):
+            return Scope("archives", "pack-replay", f"{key}:{room[1]}:{room[2]}:{engine[1]}:{pb[1]}:-")
+        if len(parts) == 6 and parts[4] == "replays" and (match := _RUN.fullmatch(parts[5])):
+            if room[1] == match[1]:
+                return Scope("replays", "pack-replay",
+                             f"{key}:{room[1]}:{room[2]}:{engine[1]}:{match[2]}:{match[3]}")
         return None
     station = ""
     tide_version = ""
@@ -177,5 +198,5 @@ def inventory_command(
         bad += int(status not in ("PRESENT", "VERIFIED", "STRUCTURE_ONLY"))
     print(f"Known: {len(rows)}; unrelated/excluded entries: {excluded}; review needed: {bad}.")
     if verify:
-        print("No files written, quarantined, or restored. STRUCTURE_ONLY means no independent rules were available.")
+        print("No files written, quarantined, or restored. STRUCTURE_ONLY means the matching board/rules or manifest was not supplied.")
     return 2 if verify and bad else 0

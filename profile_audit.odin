@@ -96,6 +96,7 @@ rpa_scope :: proc(t:^RT_Tape,expected:string) -> (int,bool) {
 rpa_check :: proc(kind,slot_text:string,src:[]byte) -> RPA_Status {
 	switch kind {
 	case "replay": return rpa_replay(src,slot_text)
+	case "pack-replay": return rpa_pack_replay(src,slot_text)
 	case "track":
 		slot,ok:=strconv.parse_int(slot_text)
 		if !ok || slot<0 || slot>=ROOM_COUNT*3 || len(src)!=size_of(Rec_Track) { return .MALFORMED }
@@ -181,13 +182,57 @@ rpa_check :: proc(kind,slot_text:string,src:[]byte) -> RPA_Status {
 	return .MALFORMED
 }
 
+// Backups and scoped audit may recognize a Pack tape by its managed name,
+// but never discover/open another file for its manifest. Structural
+// verification is deliberately less than --verify-pack-replay TAPE PACK.
+rpa_pack_replay :: proc(src:[]byte,hint:string) -> RPA_Status {
+	if len(src)<=PK_HEAD || len(src)>PK_HEAD+RT_LIMIT { return .MALFORMED }
+	h,inputs:=src[:PK_HEAD],src[PK_HEAD:]
+	if rt_get32(h,0)!=PK_REPLAY_MAGIC || h[6]<1 || h[6]>PACK_ROOMS || h[5]>=h[6] ||
+	   h[7]>=3 || rt_get32(h,68)!=0 || int(rt_get32(h,64))!=len(inputs) { return .MALFORMED }
+	d:=pk_digest(h,inputs)
+	for b,i in d { if b!=h[80+i] { return .HASH_OR_LAYOUT_MISMATCH } }
+	for word in inputs { if !rec_valid_word(word) { return .MALFORMED } }
+	if hint!="0" {
+		src_key:[32]byte
+		copy(src_key[:],h[8:40])
+		key:=pk_hex(src_key)
+		s:=hint
+		parts:[6]string
+		for i in 0..<len(parts) {
+			value,ok:=strings.split_iterator(&s,":")
+			if !ok { return .MALFORMED }
+			parts[i]=value
+		}
+		if parts[0]!=string(key[:]) || len(s)>0 { return .HASH_OR_LAYOUT_MISMATCH }
+		if parts[1]=="end" {
+			if h[5]+1!=h[6] { return .HASH_OR_LAYOUT_MISMATCH }
+		} else {
+			n,ok:=strconv.parse_int(parts[1])
+			if !ok || n!=int(h[5])+1 { return .HASH_OR_LAYOUT_MISMATCH }
+		}
+		for offset,i in ([4]int{40,56,7,72}) {
+			if parts[i+2]=="-" { continue }
+			if offset==7 {
+				mode,ok:=strconv.parse_int(parts[i+2])
+				if !ok || mode!=int(h[7]) { return .HASH_OR_LAYOUT_MISMATCH }
+			} else {
+				v,ok:=strconv.parse_u64(parts[i+2],16)
+				if !ok || v!=rt_get64(h,offset) { return .HASH_OR_LAYOUT_MISMATCH }
+			}
+		}
+	}
+	if h[4]!=PK_REPLAY_ABI || rt_get64(h,56)!=pk_engine() { return .UNSUPPORTED_VERSION }
+	return .STRUCTURE_ONLY
+}
+
 rpa_score_shape :: proc(s:RCH_Disk_Score) -> bool {
 	return s.flags<=63 && s.ticks<=RT_LIMIT && s.echoes<=s.ticks && s.jumps<=s.ticks &&
 	       s.beacons<=s.ticks && (s.flags&2==0 || s.flags==63)
 }
 
 profile_audit_entry :: proc(args:[]string) {
-	if len(args)!=4 || len(args[2])>12 || len(args[3])>48 { fmt.println(RPA_Status.MALFORMED); return }
+	if len(args)!=4 || len(args[2])>12 || len(args[3])>150 { fmt.println(RPA_Status.MALFORMED); return }
 	buf:=make([]byte,RPA_MAX+1)
 	defer delete(buf)
 	n,err:=os.read_full(os.stdin,buf)

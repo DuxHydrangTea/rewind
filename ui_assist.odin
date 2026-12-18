@@ -39,7 +39,7 @@ ui_hint_text :: proc(g:^Game, depth:int) -> string {
 		hints:=UI_ANNEX_HINTS
 		return hints[g.annex_id-1][i]
 	}
-	if g.annex_id>0 || g.editor_room>0 || g.stage<0 || g.stage>=len(UI_HINTS) { return fallback[i] }
+	if g.annex_id>0 || custom_physics(g) || g.stage<0 || g.stage>=len(UI_HINTS) { return fallback[i] }
 	hints:=UI_HINTS
 	return hints[g.stage][i]
 }
@@ -72,7 +72,7 @@ ui_jump_trace :: proc(g:^Game, axis:f32) -> UI_Arc {
 		device_step(&sim)
 		if sim.water.layout.basin_count>0 { water_step(&sim,{}) }
 		if sim.annex_id>0 { annex_tick(&sim,{}) }
-		else if sim.editor_room==0 && sim.remix_id==0 && sim.wind_id==0 && sim.water_id==0 { update_mechanisms(&sim,{}) }
+		else if !custom_physics(&sim) && sim.remix_id==0 && sim.wind_id==0 && sim.water_id==0 { update_mechanisms(&sim,{}) }
 		advance_player(&sim,return_command(&sim,{axis=axis,jump=i==0,held=true}))
 		if sim.annex_id>0 { annex_post(&sim) }
 		if sim.water.layout.basin_count>0 { water_air_step(&sim) }

@@ -11,8 +11,21 @@ hero_pose :: proc(p:Player,moving:bool) -> Hero_Pose {
 	return .Run if moving else .Idle
 }
 
+Hero_Elastic :: struct {width,height:f32}
+
+hero_elastic :: proc(p:Player,reduced:bool) -> Hero_Elastic {
+	if reduced { return {1,1} }
+	if p.ground>=0 {
+		u:=clamp(p.squash/0.23,0,1)
+		return {1+0.13*u,1-0.17*u}
+	}
+	if p.vy>=0 { return {1,1} }
+	u:=clamp(-p.squash/0.16,0,1)
+	return {1-0.075*u,1+0.10*u}
+}
+
 Hero_Silhouette :: struct {
-	center,head,collar,hips,gait:f32,
+	center,head,collar,hips,gait,coat_width:f32,
 	face:f32,
 	hand_front,hand_rear,foot_front,foot_rear,knee_front,knee_rear:Vec,
 	grounded:bool,
@@ -20,10 +33,11 @@ Hero_Silhouette :: struct {
 
 // Only pose geometry. The foot line and center derive from the existing
 // body; no collision, input, speed or rewind samples are written.
-hero_silhouette :: proc(p:Player,pose:Hero_Pose) -> Hero_Silhouette {
+hero_silhouette :: proc(p:Player,pose:Hero_Pose,reduced:bool=false) -> Hero_Silhouette {
 	f:=f32(1) if p.face>=0 else -1
 	x,y:=p.body.x+p.body.width*0.5,p.body.y+p.body.height
-	v:=Hero_Silhouette{center=x,face=f,head=y-38,collar=y-26,hips=y-16,grounded=p.ground>=0}
+	shape:=hero_elastic(p,reduced)
+	v:=Hero_Silhouette{center=x,face=f,head=y-38,collar=y-26,hips=y-16,grounded=p.ground>=0,coat_width=shape.width}
 	lead,trail:=Vec{8,0},Vec{-7,0}
 	hand1,hand2:=Vec{9,-21},Vec{-10,-21}
 	switch pose {
@@ -51,14 +65,15 @@ hero_silhouette :: proc(p:Player,pose:Hero_Pose) -> Hero_Silhouette {
 		hand1={15,-23}
 		hand2={-14,-26}
 	case .Land:
-		v.head+=5
-		v.collar+=4
-		v.hips+=2
-		lead={11,0}
-		trail={-10,0}
-		hand1={12,-18}
-		hand2={-11,-17}
+		// The same fixed boot positions as standing. Only the upper
+		// silhouette compresses and settles over the existing floor line.
 	}
+	v.head=y+(v.head-y)*shape.height
+	v.collar=y+(v.collar-y)*shape.height
+	v.hips=y+(v.hips-y)*shape.height
+	hand1={hand1.x*shape.width,hand1.y*shape.height}
+	hand2={hand2.x*shape.width,hand2.y*shape.height}
+	if p.ground<0 { lead.y*=shape.height; trail.y*=shape.height }
 	v.foot_front={x+f*lead.x,y+lead.y}
 	v.foot_rear={x+f*trail.x,y+trail.y}
 	v.knee_front={(x+v.foot_front.x)*0.5+f*1.5,(v.hips+v.foot_front.y)*0.5}
@@ -92,12 +107,13 @@ hero_leg :: proc(hip,knee,foot:Vec,f:f32,near:bool) {
 }
 
 draw_hero_avatar :: proc(p:Player,clock:f32,moving,rewinding:bool) {
-	v:=hero_silhouette(p,hero_pose(p,moving))
+	reduced:=ui_reduce_motion()
+	v:=hero_silhouette(p,hero_pose(p,moving),reduced)
 	x,f:=v.center,v.face
 	if v.grounded { faint_shadow(x,p.body.y+p.body.height+3,22) }
 
 	// High-chroma scarf remains readable without being the only stance cue.
-	wave:=0 if ui_reduce_motion() else 2*math.sin(8*clock)+1.8*v.gait
+	wave:=0 if reduced else 2*math.sin(8*clock)+1.8*v.gait
 	tail:=Vec{x-f*29,v.collar+1+wave}
 	fold:=Vec{x-f*20,v.collar+4+wave*0.7}
 	knot:=Vec{x-f*7,v.collar+1}
@@ -112,10 +128,11 @@ draw_hero_avatar :: proc(p:Player,clock:f32,moving,rewinding:bool) {
 	hero_segment(shoulder,v.hand_rear,5,HERO_SHADOW)
 	hero_leg({x-f*4,v.hips},v.knee_rear,v.foot_rear,f,false)
 	hero_leg({x+f*4,v.hips},v.knee_front,v.foot_front,f,true)
-	rl.DrawRectangleRounded({x-11,v.collar-1,22,v.hips-v.collar+8},0.39,5,HERO_OUTLINE)
-	rl.DrawRectangleRounded({x-9,v.collar,18,v.hips-v.collar+7},0.38,5,LIGHT)
-	block(x-6,v.hips+1,12,8,LIGHT)
-	block(x-9,v.hips-2,18,4,GOLD)
+	coat:=v.coat_width
+	rl.DrawRectangleRounded({x-11*coat,v.collar-1,22*coat,v.hips-v.collar+8},0.39,5,HERO_OUTLINE)
+	rl.DrawRectangleRounded({x-9*coat,v.collar,18*coat,v.hips-v.collar+7},0.38,5,LIGHT)
+	block(x-6*coat,v.hips+1,12*coat,8,LIGHT)
+	block(x-9*coat,v.hips-2,18*coat,4,GOLD)
 	block(x+f*3-1,v.collar+2,2,max(2,v.hips-v.collar-3),HERO_SHADOW)
 	hero_segment({x+f*7,v.collar+3},v.hand_front,7,HERO_OUTLINE)
 	hero_segment({x+f*7,v.collar+3},v.hand_front,4,LIGHT)

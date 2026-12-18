@@ -35,7 +35,7 @@ plate_holder :: proc(g:^Game) -> int {
 
 extra_solids :: proc(g:^Game) -> [2]Rect {
 	ret:[2]Rect
-	if g.editor_room>0 && !g.mechanisms.shortcut { ret[0]=g.level.editor_gate }
+	if custom_physics(g) && !g.mechanisms.shortcut { ret[0]=g.level.editor_gate }
 	if g.stage==1 && g.mechanisms.shortcut { ret[0]={266,575,130,24} }
 	if g.stage==2 && plate_holder(g)<0 { ret[1]={1398,250,26,140} }
 	return ret

@@ -51,6 +51,7 @@ Run_Recorder :: struct {
 	notes: Rec_Debrief,
 	tape: RT_Tape,
 	rec_panel: ^RC_Panel,
+	pack_context:^PK_Tape_Context,
 	wind_best:Rec_Track,
 	wind_notes:Rec_Journal,
 	wind_proof:RT_Wind_Proof,
@@ -134,6 +135,12 @@ run_init :: proc(r:^Run_Recorder) {
 run_close :: proc(r:^Run_Recorder) {
 	if r==nil { return }
 	rc_panel_close(r)
+	if r.pack_context!=nil {
+		pk_context_close(r.pack_context)
+		free(r.pack_context)
+		r.pack_context=nil
+	}
+	r.tape.pack=nil
 	delete(r.tape.data)
 	r.tape.data=nil
 }
@@ -142,6 +149,7 @@ record_reset :: proc(r:^Run_Recorder,g:^Game) {
 	if r==nil { return }
 	rc_panel_close(r)
 	r.review_block=false
+	if g.pack!=nil { pk_record_reset(r,g); return }
 	if g.challenge.id>0 {
 		rch_begin(r,g)
 		return
@@ -182,7 +190,7 @@ rec_push :: proc(s:^Rec_Shot,p:Player) {
 }
 
 record_death :: proc(r:^Run_Recorder,g:^Game) {
-	if r==nil || g.count==0 || g.challenge.id>0 { return }
+	if r==nil || g.count==0 || g.challenge.id>0 || g.pack!=nil { return }
 	rn_mark(r,g,false)
 	r.notes.awaiting_return=true
 	rn_save(r)
@@ -194,7 +202,7 @@ record_death :: proc(r:^Run_Recorder,g:^Game) {
 }
 
 record_tick :: proc(r:^Run_Recorder,g:^Game) {
-	if r==nil || g.challenge.id>0 { return }
+	if r==nil || g.challenge.id>0 || g.pack!=nil { return }
 	rn_landing(r,g)
 	if !rec_station_scope(r) { rec_sample(&r.current,g.hero) }
 	if r.current.ticks%4==0 { rec_push(&r.rolling,g.hero) }
@@ -218,6 +226,7 @@ record_tick :: proc(r:^Run_Recorder,g:^Game) {
 }
 
 record_finish :: proc(r:^Run_Recorder,g:^Game) {
+	if g.pack!=nil { pk_record_finish(r,g); return }
 	if g.challenge.id>0 { record_challenge_attempt(r,g); return }
 	if r==nil || r.showcase { return }
 	r.showcase,r.elapsed=true,0
@@ -255,7 +264,7 @@ rec_best :: proc(r:^Run_Recorder) -> ^Rec_Track {
 
 // Never touch Game.hero or any collider: this is paint, not a simulation.
 draw_best_ghost :: proc(r:^Run_Recorder,g:^Game) {
-	if r==nil || !r.visible || r.stage!=g.stage || r.wind_id!=g.wind_id || r.water_id!=g.water_id || r.mode!=int(g.difficulty) || g.challenge.id>0 { return }
+	if r==nil || !r.visible || r.stage!=g.stage || r.wind_id!=g.wind_id || r.water_id!=g.water_id || r.mode!=int(g.difficulty) || g.challenge.id>0 || g.pack!=nil { return }
 	t:=rec_best(r)
 	if t.n==0 { return }
 	idx:=int(min(r.current.ticks,t.ticks-1)/t.stride)

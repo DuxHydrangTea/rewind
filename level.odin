@@ -71,7 +71,7 @@ move_ferry :: proc(g: ^Game) {
 	for &tile,i in g.level.tiles[:g.level.count] {
 		if tile.travel <= 0 || !tile_active(g,i) { continue }
 		last := tile.box.x
-		if g.editor_room>0 && tile.spikes<0 {
+		if custom_physics(g) && tile.spikes<0 {
 			tile.box.x=tile.base+tile.travel*(1+math.cos(g.time*1.65))*0.5
 		} else {
 			tile.box.x = tile.base+tile.travel*(1-math.cos(g.time*1.65))*0.5
@@ -113,6 +113,7 @@ traps_and_flags :: proc(g: ^Game) {
 	pos := g.level.portal
 	if overlap(b, {pos.x-26,pos.y-40,52,90}) &&
 	   (g.annex_id==0 || annex_can_exit(g)) {
+		if g.pack!=nil { pack_portal(g); return }
 		g.finished_run=true
 		g.mode=.Review
 		challenge_seal(g)
@@ -121,6 +122,7 @@ traps_and_flags :: proc(g: ^Game) {
 }
 
 advance_room :: proc(g:^Game) {
+	if g.pack!=nil { pack_advance(g); return }
 	if !g.finished_run { return }
 	g.finished_run=false
 	if g.practice || g.wind_id>0 || g.stage+1>=ROOM_COUNT { g.mode=.Won; return }

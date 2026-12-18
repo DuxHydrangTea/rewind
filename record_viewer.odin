@@ -40,6 +40,8 @@ rt_verify_begin :: proc(t:^RT_Tape,job:^RT_Validation,index:^RT_Index,cache:=tru
 	   (t.challenge.id>0 && !rch_id_ok(t.challenge.id)) || ((t.wind_id>0 || t.water_id>0) && (!t.practice || t.start!=0)) ||
 	   (t.water_id>0 && (t.wind_id>0 || t.challenge.id>0 || t.active!=t.n)) || t.active<=0 || t.active>t.n ||
 	   !(t.start>=0 && t.start<=86400*7) { return }
+	if t.pack!=nil && (!pk_identity_ok(t.pack.layout,t.pack.index) || t.practice || t.start!=0 ||
+	   t.active!=t.n || t.challenge.id!=0 || t.wind_id!=0 || t.water_id!=0 || t.version!=pk_engine()) { return }
 	rt_start_room(t,&job.g)
 	job.state=.Pending
 	job.stride=max(RT_STRIDE,(t.n+RT_MAX_SEEK-1)/RT_MAX_SEEK)
@@ -73,6 +75,7 @@ rt_verify_batch :: proc(t:^RT_Tape,job:^RT_Validation,index:^RT_Index,budget:int
 	}
 	if job.frame<t.n { return .Pending }
 	ok:=g.mode==.Review && g.ticks==t.active && rt_state_hash(g)==t.verify && g.rec==nil
+	if ok && t.pack!=nil { ok=pk_final_matches(t,g) }
 	if ok && t.challenge.id>0 {
 		z:=&t.challenge
 		ok=g.challenge.outcome==z.outcome && g.challenge.layout==z.layout && g.challenge.rules==z.rules
@@ -224,6 +227,7 @@ rt_confirm_card :: proc(t:^RT_Tape, hint:string) {
 	rooms:=ROOMS
 	heading:=rt_tide_name(int(t.water_id)) if t.water_id>0 else rt_scope_name(int(t.wind_id)) if t.wind_id>0 else rooms[t.stage]
 	if t.challenge.id>0 { heading=rch_heading(&t.challenge) }
+	if t.pack!=nil { heading="EXACT PACK REPLAY" }
 	center_text(heading,W/2,247,2.6,TEAL)
 	buf:[120]u8
 	difficulty:=[3]string{"STANDARD","ASSIST","HARD"}
@@ -236,12 +240,22 @@ rt_confirm_card :: proc(t:^RT_Tape, hint:string) {
 		status:="CLAIM PASS / RECHECK ON OPEN" if z.outcome.passed else "CLAIM FAIL / RECHECK ON OPEN"
 		descr=fmt.bprintf(buf[:],"%s / %.2f ACTIVE S / RULES %016X",status,f32(t.active)*STEP,challenge_rules_hash(z.rules))
 	}
+	if t.pack!=nil {
+		prefix:u64
+		for b in t.pack.layout.identity[:6] { prefix=(prefix<<8)|u64(b) }
+		descr=fmt.bprintf(buf[:],"STAGE %d/%d / %s / %d INPUTS / PACK %012X",
+			t.pack.index+1,t.pack.layout.count,difficulty[t.mode],t.n,prefix)
+	}
 	center_text(descr,W/2,292,1.9,LIGHT)
 	version_text:="MATCHED TIDE LAYOUT / VERSION" if t.water_id>0 else "ACCEPTED STATION VERSION" if t.wind_id>0 else "MATCHED SIMULATION VERSION" if t.version==rec_sim_checksum() else "COMPATIBLE EARLIER REPLAY VERSION"
 	checksum:=fmt.bprintf(buf[:],"%s %016X",version_text,t.version)
 	if t.challenge.id>0 {
 		checksum=fmt.bprintf(buf[:],"%s %016X / ENGINE %016X",
 			"EXACT LAYOUT" if t.valid else "CLAIMED LAYOUT",t.challenge.layout,t.version)
+	}
+	if t.pack!=nil {
+		r:=&t.pack.layout.rooms[t.pack.index]
+		checksum=fmt.bprintf(buf[:],"MATCHED ROOM %016X / ENGINE %016X",editor_checksum(&r.board),t.version)
 	}
 	center_text(checksum,W/2,350,1.8,GOLD)
 	center_text("INPUT CHECKSUM CHECKED / VIEW ONLY / NO SAVE CHANGES" if t.valid else
@@ -354,7 +368,7 @@ rt_controls :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View,dt:f32) {
 		else { _ = rt_seek_batch(t,v,v.seek,RT_FRAME_BUDGET) }
 		return
 	}
-	if rb_handle(t,v,index,b) { return }
+	if b!=nil && rb_handle(t,v,index,b) { return }
 	_, keys:=ui_controls(&v.g,false)
 	if keys.confirm && v.frame==t.n { rt_request_seek(t,v,index,0,false) }
 	if rl.IsKeyPressed(.P) { v.paused=!v.paused; v.accum=0 }
@@ -369,7 +383,7 @@ rt_controls :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View,dt:f32) {
 	rt_advance(t,v,dt)
 }
 
-rt_view :: proc(t:^RT_Tape,path:string="",preview:^RT_File_Stamp=nil) {
+rt_view :: proc(t:^RT_Tape,path:string="",preview:^RT_File_Stamp=nil,pack_preview:^PK_Header=nil) {
 	rl.SetConfigFlags({.WINDOW_RESIZABLE,.MSAA_4X_HINT})
 	rl.InitWindow(W,H,"REWIND / OFFLINE REPLAY")
 	defer rl.CloseWindow()
@@ -378,9 +392,10 @@ rt_view :: proc(t:^RT_Tape,path:string="",preview:^RT_File_Stamp=nil) {
 	defer ui_frame_close()
 	rl.SetTargetFPS(60)
 	if !rt_validate_confirm(t) { return }
-	if preview!=nil {
+	if preview!=nil || pack_preview!=nil {
 		details:=t^
-		if err:=rt_load(path,t,preview); err!="" {
+		err:=pk_load(path,t,t.pack,pack_preview) if pack_preview!=nil else rt_load(path,t,preview)
+		if err!="" {
 			fmt.eprintln("Replay rejected:",err)
 			// Keep the preflight labels truthful if the file changed on disk.
 			for !rl.WindowShouldClose() { rt_confirm_card(&details,"REPLAY REJECTED OR CHANGED / ESC / CLOSE") }
@@ -405,11 +420,12 @@ rt_view :: proc(t:^RT_Tape,path:string="",preview:^RT_File_Stamp=nil) {
 	v:RT_View
 	defer rt_view_close(&v)
 	bookmarks:RB_View
-	rb_load(t,&bookmarks)
+	marks:^RB_View
+	if t.pack==nil { rb_load(t,&bookmarks); marks=&bookmarks }
 	rt_seek(t,&v,&index,0)
 	for !rl.WindowShouldClose() {
 		if rl.IsKeyPressed(.ESCAPE) && !bookmarks.renaming && !rt_is_seeking(&v) { break }
-		rt_controls(t,&v,&index,&bookmarks,rl.GetFrameTime())
-		rt_draw_view(t,&v,&index,&bookmarks)
+		rt_controls(t,&v,&index,marks,rl.GetFrameTime())
+		rt_draw_view(t,&v,&index,marks)
 	}
 }

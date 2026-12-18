@@ -31,6 +31,7 @@ bằng mã; nếu thiết bị không sẵn sàng, game vẫn chạy. Không c�
 | C (khi đang tập) | Về checkpoint ngay và giữ các bóng đã đặt trong luyện tập thường |
 | F12 | Mở bộ chọn bảy phòng Ga Gió từ hub hoặc khi đang ở Ga Gió |
 | Ctrl+F5 | Mở bảy phòng Trạm Thủy Triều; F5 không Ctrl vẫn mở Thử thách |
+| Ctrl+F4 | Mở chùm năm phòng Xưởng Thử Máy; F4 không Ctrl vẫn mở Annex |
 | J / F5 | Sổ Hành trình / bảng thử thách tự chọn |
 | F6 (hub / Pause) | Phiên bản, hồ sơ đang dùng và hướng dẫn thử bản cũ an toàn |
 | M / K (menu) | Chọn Standard, Assist, Hard / tự bỏ qua hiệu ứng |
@@ -45,6 +46,29 @@ bóng và nhân vật tự lùi. Khi điều khiển lại được, chạy tớ
 gần bóng xanh số 1, nhảy lên đó rồi nhảy thêm một lần sang gờ đá cao. Bước vào
 vòng vàng. Bấm V nếu muốn xem mẫu. Cờ chuyển từ trắng sang xanh khi đã lưu
 checkpoint; biểu tượng mũ vàng góc phải là mạng còn lại.
+
+## Xưởng Thử Máy và chùm phòng Workshop
+
+**Ctrl+F4** ở hub mở năm phòng mẫu. Enter vào phòng hoặc sang phòng tiếp
+sau khi chạm cổng; Tab luyện phòng đã mở, không ghi hay mở phòng mới.
+R chơi lại một phòng mà không mất các phòng đã qua. **F6** ở kết quả lưu
+replay phòng hiện tại. Khi hoàn thành cả chùm, **F7** lưu tóm tắt không kèm
+input; **Shift+F7** có thể kèm replay phòng cuối đã kiểm.
+
+Trong Workshop, **Ctrl+P** chọn từ các phòng đã lưu, sắp thứ tự và đặt tên.
+**F6** trong hộp soạn là bật riêng đính kèm replay đã được kiểm. Khi
+xem danh sách bằng **F7**, preview không ghi; xác nhận mới chép vào tên không
+trùng. Chùm xuất ra không mang ghi chú riêng. Mã chùm tính từ nội dung
+từng phòng theo thứ tự. Sửa tên bìa hợp lệ không đổi mã; xếp lại phòng
+tạo chùm mới. SHA-256 phát hiện nội dung bị đổi; replay phải mô phỏng lại
+đúng kết quả. Đây không phải chữ ký của người phát hành.
+
+```sh
+./ghost_ledger --pack /duong/dan/chum-phong.rpk
+./ghost_ledger --verify-pack /duong/dan/chum-phong.rpk
+./ghost_ledger --verify-pack-replay /duong/dan/luot-choi.rewind /duong/dan/chum-phong.rpk
+./ghost_ledger --verify-packs
+```
 
 ## Trạm Thủy Triều (bảy phòng tùy chọn)
 
