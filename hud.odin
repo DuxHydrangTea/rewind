@@ -16,22 +16,9 @@ menu :: proc(g:^Game) {
 	label("GHOST LEDGER",136,97,2,GOLD)
 	label("REWIND",86,150,14,alpha(INK,157))
 	label("REWIND",82,144,14,LIGHT)
-	label("EVERY FALL LEAVES A FOOTHOLD.",86,282,2,TEAL)
 	rl.DrawRectangleRounded({84,335,244,56},0.22,6,GOLD)
-	center_text("ENTER / BEGIN",205,356,2,INK)
-	label("V / WATCH REPLAY",359,356,2,LIGHT)
-	label("TAB / PRACTICE",86,420,2,TEAL)
-	label("F7 / WEEKLY",86,479,2,TEAL)
-	label("F4 / ANNEX",312,479,2,TEAL)
-	label("F2 / WORKSHOP",534,479,2,TEAL)
-	label("F1 / ACCESS SETTINGS",86,521,1.8,TEAL)
-	label("N / STORY ETCHINGS",365,521,1.8,TEAL)
-	label(rw_difficulty(g.difficulty),316,420,1.65,GOLD)
-	label("M / CHANGE",316,445,1.4,TEAL)
-	label("K / SKIP FX",534,420,2,TEAL)
-	if g.skip_fx { label("ON",696,420,2,GOLD) }
 	block(0,H-56,W,56,alpha(INK,226))
-	center_text("A D / MOVE       SPACE / JUMP       SHIFT / NUDGE       P / PAUSE       ESC / QUIT", W/2,H-34,2,LIGHT)
+	ui_menu_labels(g)
 }
 
 hud :: proc(g:^Game, demo:bool) {
@@ -52,6 +39,15 @@ hud :: proc(g:^Game, demo:bool) {
 	else { label(names[g.stage],208,39,2,LIGHT) }
 	if g.debug_hitboxes { label("F3 / HITBOXES",526,77,1.2,GOLD) }
 	if g.return_blocked { label("RELEASE OR JUMP",850,77,1.2,GOLD) }
+	if g.echo_alert>0 {
+		block(918,96,304,27,alpha(INK,229))
+		label("ECHO",928,103,1.35,GOLD)
+		number(g.fading.number,999,103,1.35,GOLD)
+		label("RETIRING",1020,103,1.35,GOLD)
+	} else if g.count>=MAX_BODIES && g.mode==.Play {
+		block(918,96,304,27,alpha(INK,229))
+		label("FULL / NEXT DEATH FADES OLD ECHO",928,103,1.3,GOLD)
+	}
 	if g.practice {
 		label("UNLIMITED LIVES",1052,39,1.65,TEAL)
 	} else {
@@ -112,15 +108,24 @@ paint :: proc(g:^Game, demo:bool, selected:int=0) {
 	case .Practice_Menu: draw_practice(g,selected)
 	case .Annex_Menu: annex_picker(g,selected)
 	case .Review: if g.rec!=nil { draw_highlight(g.rec) }
-	case .Pause: overlay("PAUSED","P / RESUME      R / RESTART CAMPAIGN",TEAL)
+	case .Pause:
+		if g.checkpoint_drill {
+			overlay("CHECKPOINT DRILL","P / DRILL    R / RESET DRILL    ENTER / RETURN TO CAMPAIGN",TEAL)
+		} else if g.practice {
+			overlay("PAUSED","P / RESUME      R / RESTART",TEAL)
+		} else {
+			overlay("PAUSED","P / RESUME      ENTER / PRACTICE CURRENT CHECKPOINT",TEAL)
+		}
 	case .Over: overlay("GAME OVER","ENTER / BACK TO THE FIRST ROOM",HOT)
 	case .Won:
-		if g.remix_id>0 { overlay("WEEKLY CLEAR","ENTER / AGAIN     F8 / NEXT VARIANT",TEAL) }
+		if g.checkpoint_drill { overlay("DRILL COMPLETE","ENTER / AGAIN     BACKSPACE / RETURN TO CAMPAIGN",TEAL) }
+		else if g.remix_id>0 { overlay("WEEKLY CLEAR","ENTER / AGAIN     F8 / NEXT VARIANT",TEAL) }
 		else if g.annex_id>0 { overlay("ANNEX CLEAR","ENTER / AGAIN     F4 / CHOOSE ROOM",TEAL) }
 		else if g.editor_room>0 { overlay("WORKSHOP CLEAR","F2 / BACK TO WORKSHOP",TEAL) }
 		else if g.practice { draw_preview_finish(g) }
 		else { overlay("DAWN RETURNS","FIVE ROOMS CLEARED      ENTER / PLAY AGAIN",GOLD) }
 	}
+	if g.rec!=nil { draw_record_recovery(g.rec) }
 	editor_draw(g)
 	ui_settings_draw(g)
 }

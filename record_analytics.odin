@@ -4,7 +4,6 @@ import "core:fmt"
 import "core:hash"
 import "core:mem"
 import "core:os"
-import "core:strings"
 import rl "vendor:raylib"
 
 RN_MAGIC :: u32(0x324E5752)
@@ -30,14 +29,12 @@ Rec_Journal :: struct {
 }
 
 Rec_Debrief :: struct {
-	levels: [ROOM_COUNT][3]Rec_Journal,
+	levels, practice_levels: [ROOM_COUNT][3]Rec_Journal,
 	report, baseline, previous, alternative: Rec_Outcome,
 	seen: [MAX_BODIES]int,
 	active, split_started, turn_notice: u32,
 	current_checkpoint: int,
 	awaiting_return, show, finished: bool,
-	// Practice has a fresh in-memory aggregate and never modifies the archive.
-	practice_falls, practice_returns: [RN_ROWS][RN_COLS]u16,
 	export_label: string,
 }
 
@@ -55,72 +52,46 @@ rn_outcome_ok :: proc(a:^Rec_Outcome) -> bool {
 	return sum==u64(a.ticks)
 }
 
-rn_load :: proc(path:string, slot:int, t:^Rec_Journal) -> bool {
-	info, err:=os.lstat(path,context.allocator)
-	if err!=nil { return false }
-	defer os.file_info_delete(info, context.allocator)
-	if info.type!=.Regular || info.size!=size_of(Rec_Journal) { return false }
-	f, e:=os.open(path,{.Read,.Non_Blocking})
-	if e!=nil { return false }
-	defer os.close(f)
-	fi, f_err:=os.fstat(f,context.allocator)
-	if f_err!=nil { return false }
-	defer os.file_info_delete(fi,context.allocator)
-	if fi.type!=.Regular || fi.size!=size_of(Rec_Journal) || !os.same_file(info,fi) { return false }
-	buf:Rec_Journal
-	_, read_err:=os.read_full(f,mem.ptr_to_bytes(&buf))
-	if read_err!=nil || buf.magic!=RN_MAGIC || int(buf.slot)!=slot || rn_digest(&buf)!=buf.digest { return false }
-	if !rn_outcome_ok(&buf.last) || !rn_outcome_ok(&buf.best) ||
-	   !rn_outcome_ok(&buf.low) || !rn_outcome_ok(&buf.high) { return false }
-	t^=buf
-	return true
+rn_journal :: proc(r:^Run_Recorder) -> ^Rec_Journal {
+	return &r.notes.practice_levels[r.stage][r.mode] if r.practice else &r.notes.levels[r.stage][r.mode]
 }
 
 rn_save :: proc(r:^Run_Recorder) {
-	if !r.persist || r.practice { return }
-	dir:=rec_directory()
+	if !r.persist { return }
+	dir:=rs_profile_dir(r.practice)
 	defer delete(dir)
 	if dir=="" { return }
 	if e:=os.mkdir_all(dir); e!=nil && e!=.Exist { return }
 	slot:=r.stage*3+r.mode
 	path:=fmt.aprintf("%s/notes-v2-%d.bin",dir,slot)
 	defer delete(path)
-	if info,e:=os.lstat(path,context.allocator); e==nil {
-		os.file_info_delete(info,context.allocator)
-		old:Rec_Journal
-		if !rn_load(path,slot,&old) { return }
-	} else if e!=.Not_Exist { return }
-	j:=&r.notes.levels[r.stage][r.mode]
+	j:=rn_journal(r)
 	j.magic,j.slot=RN_MAGIC,u32(slot)
 	j.digest=rn_digest(j)
-	f,e:=os.create_temp_file(dir,"notes-*.tmp")
-	if e!=nil { return }
-	tmp:=strings.clone(os.name(f))
-	defer delete(tmp)
-	n,wr:=os.write(f,mem.ptr_to_bytes(j))
-	close:=os.close(f)
-	if wr!=nil || n!=size_of(Rec_Journal) || close!=nil || os.rename(tmp,path)!=nil { os.remove(tmp) }
+	_,status:=rs_commit(dir,path,slot,.Notes,mem.ptr_to_bytes(j))
+	rs_note(r,status)
 }
 
-rn_restore :: proc(r:^Run_Recorder, dir:string) {
+rn_restore :: proc(r:^Run_Recorder,dir:string,practice:bool) {
+	levels:=&r.notes.practice_levels if practice else &r.notes.levels
 	for s in 0..<ROOM_COUNT {
 		for m in 0..<3 {
 			slot:=s*3+m
 			path:=fmt.aprintf("%s/notes-v2-%d.bin",dir,slot)
 			defer delete(path)
-			rn_load(path,slot,&r.notes.levels[s][m])
+			_,status:=rs_load(path,slot,.Notes,mem.ptr_to_bytes(&levels[s][m]))
+			rs_note(r,status)
 		}
 	}
 }
 
 rn_reset :: proc(r:^Run_Recorder,g:^Game) {
 	n:=&r.notes
-	j:=&n.levels[r.stage][r.mode]
+	j:=rn_journal(r)
 	n.report,n.baseline,n.previous,n.alternative={},j.best,j.last,{}
 	n.seen,n.active,n.split_started,n.turn_notice={},0,0,0
 	n.current_checkpoint=g.level.checkpoint
 	n.awaiting_return,n.show,n.finished=false,false,false
-	n.practice_falls,n.practice_returns={},{}
 	n.export_label=""
 }
 
@@ -136,9 +107,8 @@ rn_split :: proc(n:^Rec_Debrief, destination:int) {
 rn_mark :: proc(r:^Run_Recorder,g:^Game, returned:bool) {
 	x:=clamp(int(g.hero.body.x*f32(RN_COLS)/max(g.level.width,1)),0,RN_COLS-1)
 	y:=clamp(int(g.hero.body.y*f32(RN_ROWS)/H),0,RN_ROWS-1)
-	j:=&r.notes.levels[r.stage][r.mode]
+	j:=rn_journal(r)
 	p:=&j.returns[y][x] if returned else &j.falls[y][x]
-	if r.practice { p=&r.notes.practice_returns[y][x] if returned else &r.notes.practice_falls[y][x] }
 	if p^<max(u16) { p^+=1 }
 }
 
@@ -171,14 +141,14 @@ rn_landing :: proc(r:^Run_Recorder,g:^Game) {
 
 rn_finish :: proc(r:^Run_Recorder,g:^Game) {
 	n:=&r.notes
-	j:=&n.levels[r.stage][r.mode]
+	j:=rn_journal(r)
 	n.finished=true
 	n.report.ticks,n.report.echoes,n.report.rewinds=n.active,u32(g.serial),u32(g.rewinds)
 	n.report.high=u8(g.route_high)
 	rn_split(n,MAX_TILES)
 	if r.stage==3 { n.alternative=j.low if g.route_high else j.high }
 	if n.alternative.ticks==0 { n.alternative=n.previous }
-	if r.practice || n.active==0 { return }
+	if n.active==0 { return }
 	j.last=n.report
 	if j.best.ticks==0 || n.active<j.best.ticks { j.best=n.report }
 	if r.stage==3 {
@@ -272,14 +242,13 @@ rn_map_markers :: proc(bounds:Rect, width:f32, a:^Rec_Outcome, color:rl.Color, r
 
 rn_heat_draw :: proc(r:^Run_Recorder) {
 	n:=&r.notes
-	j:=&n.levels[r.stage][r.mode]
+	j:=rn_journal(r)
 	width:=max(r.level.width,1)
 	m:=Rect{71,438,1137,147}
 	rn_panel(49,392,1182,254,"LOCAL HEAT MAP / THIS ROOM")
 	block(m.x,m.y,m.width,m.height,INK)
 	sx,sy:=m.width/f32(RN_COLS),m.height/f32(RN_ROWS)
 	falls,returns:=&j.falls,&j.returns
-	if r.practice { falls,returns=&n.practice_falls,&n.practice_returns }
 	total_f,total_r:=0,0
 	for y in 0..<RN_ROWS {
 		for x in 0..<RN_COLS {
@@ -308,10 +277,9 @@ rn_heat_draw :: proc(r:^Run_Recorder) {
 draw_run_notes :: proc(r:^Run_Recorder) {
 	block(0,0,W,H,INK)
 	title:="RUN NOTES"
-	if r.practice { title="PRACTICE NOTES / NOT SAVED" }
+	if r.practice { title="PRACTICE NOTES / SEPARATE PROFILE" }
 	center_text(title,W/2,27,4,LIGHT)
 	hint:="F5 / HIGHLIGHT       ENTER / NEXT       F6 / EXPORT OFFLINE REPLAY"
-	if r.practice { hint="F5 / HIGHLIGHT       ENTER / NEXT" }
 	center_text(hint,W/2,83,1.65,TEAL)
 	rn_splits_draw(&r.notes)
 	rn_compare_draw(r)

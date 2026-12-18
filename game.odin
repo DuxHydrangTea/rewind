@@ -10,6 +10,31 @@ begin_practice :: proc(g:^Game, room:int) {
 	load_room(g, clamp(room,0,g.unlocked))
 }
 
+begin_checkpoint_drill :: proc(g,saved:^Game) -> bool {
+	if g.mode!=.Pause || g.practice || g.annex_id!=0 || g.remix_id!=0 || g.editor_room!=0 { return false }
+	p:=safe_beacon(g)
+	if !past_clear(g,p) { return false }
+	saved^=g^
+	reset_checkpoint_drill(g,saved)
+	return true
+}
+
+reset_checkpoint_drill :: proc(g,saved:^Game) {
+	g^=saved^
+	g.rec=nil
+	g.practice,g.checkpoint_drill,g.mode=true,true,.Play
+	g.hero=safe_beacon(g)
+	g.history_at,g.history_count=0,0
+	g.death_seen=false
+	g.return_axis,g.return_timer,g.return_landing_time=0,0,0
+	g.beacon_notice=0
+	g.scroll=clamp(g.hero.body.x-420,0,max(0,g.level.width-W))
+}
+
+end_checkpoint_drill :: proc(g,saved:^Game) {
+	if g.checkpoint_drill { g^=saved^ }
+}
+
 launch_annex :: proc(g:^Game,id:int) {
 	g.rec=nil
 	g.practice=true
@@ -39,7 +64,9 @@ life_limit :: proc(d:Difficulty) -> int {
 }
 
 kill :: proc(g:^Game, kind: Death_Kind=.None) {
-	if g.mode!=.Play { return }
+	if g.mode!=.Play || (g.death_seen && g.death_tick==g.ticks) { return }
+	g.death_seen,g.death_tick=true,g.ticks
+	g.return_landing_time=0
 	g.death_kind=kind
 	g.return_timer,g.return_axis=0,g.last_axis
 	// Commit world changes before checking where the survivor can return.
@@ -55,6 +82,8 @@ step :: proc(g: ^Game, cmd: Controls) {
 	if g.mode==.Menu { g.time+=STEP }
 	g.fade=max(0,g.fade-STEP)
 	g.beacon_notice=max(0,g.beacon_notice-STEP)
+	g.echo_alert=max(0,g.echo_alert-STEP)
+	g.return_landing_time=max(0,g.return_landing_time-STEP)
 	switch g.mode {
 	case .Rewinding:
 		g.timer-=STEP
@@ -75,16 +104,20 @@ play_step :: proc(g:^Game,cmd:Controls) {
 	g.ticks+=1
 	g.time+=STEP
 	move_ferry(g)
+	deaths:=g.serial
 	if g.annex_id>0 { annex_tick(g,cmd) }
 	else if g.editor_room>0 { editor_mechanism_step(g,cmd) }
 	else if g.remix_id==0 { update_mechanisms(g,cmd) }
-	if g.mode!=.Play { return }
+	if g.mode!=.Play || g.serial!=deaths { return }
 	before,impact:=g.hero.ground,abs(g.hero.vy)
 	advance_player(g,return_command(g,cmd))
-	if before<0 && g.hero.ground>=0 { ui_land(g,g.hero.ground,impact) }
+	if g.hero.ground>=0 {
+		g.return_landing_time=0
+		if before<0 { ui_land(g,g.hero.ground,impact) }
+	}
 	if g.rec!=nil { record_tick(g.rec,g) }
 	if g.annex_id>0 && g.mode==.Play { annex_post(g) }
-	if g.mode==.Play { traps_and_flags(g) }
+	if g.mode==.Play && g.serial==deaths { traps_and_flags(g) }
 	if g.editor_room>0 { editor_tick_done(g) }
 }
 

@@ -103,15 +103,16 @@ draw_mechanisms :: proc(g:^Game) {
 			}
 		}
 	}
+	key:[96]u8
 	switch g.stage {
 	case 1:
-		indicator(shortcut_button(),"E / UNLATCH BRIDGE",g.mechanisms.shortcut)
+		indicator(shortcut_button(),ui_interact_caption("UNLATCH BRIDGE",key[:]),g.mechanisms.shortcut)
 	case 2:
 		indicator(pressure_pad(),"ECHO PLATE",plate_holder(g)>=0)
 		f:=g.level.tiles[1].box
-		indicator({f.x+32,f.y-5,f.width-64,5},"E / DIE AND LEAVE RIDING ECHO",true)
+		indicator({f.x+32,f.y-5,f.width-64,5},ui_interact_caption("LEAVE RIDING ECHO",key[:]),true)
 	case 3:
-		indicator(high_button(),"E / HIGH FERRY",g.mechanisms.high_power)
+		indicator(high_button(),ui_interact_caption("HIGH FERRY",key[:]),g.mechanisms.high_power)
 	case 4:
 		indicator(pulse_pad(),"2S PULSE ECHO",g.mechanisms.pulse_again>0)
 		b:=beam_rect(g)

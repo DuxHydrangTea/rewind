@@ -1,5 +1,6 @@
 package main
 
+import "core:fmt"
 import rl "vendor:raylib"
 
 RW_PRACTICE_TAGS :: [ROOM_COUNT]string{"ECHO STEP", "BRIDGE SWITCH", "FERRY / PLATE", "SPLIT ROUTES", "TIMED BEAM"}
@@ -97,6 +98,7 @@ draw_past :: proc(g: ^Game) {
 	line(a.x-5,a.y-5,a.x+5,a.y+5,2,HOT)
 	line(a.x-5,a.y+5,a.x+5,a.y-5,2,HOT)
 	rw_trail(g,g.rewind_ago)
+	if terminal_rewind(g) { return }
 	c:=TEAL if g.preview_exact else GOLD
 	rw_echo_return(g.preview,c,1)
 	b:=g.preview.body
@@ -157,7 +159,7 @@ draw_mode_hud :: proc(g: ^Game) {
 		if g.preview_ago<0 { text="REWIND / BEACON NEXT" }
 		else if rewind_transfer(g)>0 { text="REWIND / SAFE LANDING" }
 		else if !g.preview_exact { text="REWIND / SHORT TRACK" }
-		if g.lives==0 && !g.practice { text="FINAL REWIND" }
+		if terminal_rewind(g) { text="FINAL REWIND" }
 		if g.lives>0 && rewind_transfer(g)>0 && g.timer<=REWIND_TRANSFER {
 			text="BEACON RETURN" if g.preview_ago<0 else "SAFE LANDING"
 		}
@@ -195,7 +197,7 @@ rw_large_status :: proc(g:^Game) {
 rw_skip_banner :: proc(title: string, timer,span: f32, c:rl.Color) {
 	rw_card({385,619,510,67},c,248)
 	label(title,406,638,1.85,c)
-	rw_text("Jump / confirm: skip",685,639,18,LIGHT)
+	ui_draw_skip_prompt(685,639)
 	block(406,666,468,2,alpha(LIGHT,65))
 	block(406,666,468*clamp(1-timer/span,0,1),3,c)
 }
@@ -211,12 +213,14 @@ draw_practice :: proc(g: ^Game, selected:int) {
 	i:=clamp(selected,0,ROOM_COUNT-1)
 	previews:=RW_MECHANIC_PREVIEWS
 	rw_text(previews[i],94,501,25,LIGHT)
-	rw_key("LEFT / RIGHT",76,586,152,TEAL)
-	label("CHOOSE",241,597,1.5,LIGHT)
-	rw_key("ENTER",408,586,91,GOLD)
-	label("PRACTICE",514,597,1.5,LIGHT)
-	rw_key("TAB",710,586,65,LIGHT)
-	label("BACK TO MENU",790,597,1.5,LIGHT)
+	keys,left,right,confirm,back:[32]u8
+	choose:=fmt.bprintf(keys[:],"%s / %s",ui_input_label(.Left,left[:]),ui_input_label(.Right,right[:]))
+	rw_key(choose,76,586,152,TEAL)
+	ui_label("CHOOSE","CHỌN",241,597,1.5,LIGHT)
+	rw_key(ui_input_label(.Confirm,confirm[:]),408,586,91,GOLD)
+	ui_label("PRACTICE","LUYỆN TẬP",514,597,1.5,LIGHT)
+	rw_key(ui_input_label(.Practice,back[:]),710,586,90,LIGHT)
+	ui_label("BACK TO MENU","VỀ MENU",813,597,1.45,LIGHT)
 }
 
 rw_practice_room :: proc(stage:int, selected,unlocked: bool) {
@@ -260,8 +264,9 @@ draw_preview_finish :: proc(g: ^Game) {
 		label(tags[n],395,344,1.55,GOLD)
 		rw_text(previews[n],321,370,19,LIGHT)
 	}
-	rw_key("ENTER",321,448,85,GOLD)
+	a,b:[32]u8
+	rw_key(ui_input_label(.Confirm,a[:]),321,448,85,GOLD)
 	label("REPLAY ROOM",417,458,1.45,LIGHT)
-	rw_key("TAB",647,448,64,TEAL)
-	label("CHOOSE ROOM",722,458,1.45,LIGHT)
+	rw_key(ui_input_label(.Practice,b[:]),647,448,84,TEAL)
+	ui_label("CHOOSE ROOM","CHỌN PHÒNG",740,458,1.45,LIGHT)
 }

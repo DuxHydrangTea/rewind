@@ -3,6 +3,7 @@ package main
 import "core:fmt"
 
 verify_expansion :: proc() {
+	verify_round_one()
 	verify_ui_features()
 	annex_verify()
 	editor_verify()
@@ -91,7 +92,7 @@ verify_modes :: proc() {
 	g.unlocked=2
 	begin_practice(&g,4)
 	assert(g.practice && g.stage==2)
-	for i in 0..<18 { g.hero.body.x=180+f32(i*7); kill(&g); settle_rewind(&g) }
+	for i in 0..<18 { g.ticks+=1; g.hero.body.x=180+f32(i*7); kill(&g); settle_rewind(&g) }
 	assert(g.mode==.Play && g.lives==LIVES && g.count==MAX_BODIES)
 	g.finished_run=true
 	advance_room(&g)
@@ -257,7 +258,7 @@ verify_terminal_rewind :: proc() {
 	restart(&g)
 	g.lives=1
 	run_into_thorns(&g)
-	assert(g.mode==.Rewinding && g.lives==0 && g.count==1)
+	assert(g.mode==.Rewinding && g.lives==0 && g.count==1 && terminal_rewind(&g) && rewind_transfer(&g)==0)
 	last:=g.hero.body
 	kill(&g)
 	assert(g.lives==0 && g.count==1)

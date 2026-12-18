@@ -62,24 +62,74 @@ past_clear :: proc(g:^Game,p:Player) -> bool {
 	       (g.annex_id==0 || (!annex_hazard(g,b) && !annex_hazard(g,projected)))
 }
 
-// Search the current beacon platform first, then earlier beacon platforms.
-safe_beacon :: proc(g:^Game) -> Player {
-	for i:=g.level.checkpoint; i>=0; i-=1 {
-		t:=g.level.tiles[i]
-		if !t.flag { continue }
-		p:=Player{body={beacon(t)-PW/2,t.box.y-PH,PW,PH},ground=i,face=1,grace=COYOTE}
-		if past_clear(g,p) { return p }
-		for offset:=12; f32(offset)<=t.box.width; offset+=12 {
-			dirs:=[2]f32{-1,1}
-			for dir in dirs {
-				q:=p
-				q.body.x+=dir*f32(offset)
-				if q.body.x>=t.box.x && q.body.x+PW<=t.box.x+t.box.width && past_clear(g,q) { return q }
-			}
+beacon_slot :: proc(g:^Game, i:int) -> (Player,bool) {
+	t:=g.level.tiles[i]
+	p:=checkpoint_player(g)
+	p.ground=i
+	p.body.y=t.box.y-PH
+	if t.travel!=0 || t.box.width<PW || t.box.height<=0 { return p,false }
+	left,right:=t.box.x,t.box.x+t.box.width-PW
+	anchor:=clamp(beacon(t)-PW/2,left,right)
+	p.body.x=anchor
+	if past_clear(g,p) { return p,true }
+	best:=p
+	distance:=max(f32)
+	// Touching a boundary is legal. Check exact obstacle edges, not a grid
+	// that can skip the only clear space. No echo has to be removed.
+	boxes:=room_solids(g)
+	for j in -3..<len(boxes)+g.level.count {
+		edge:Rect
+		switch j {
+		case -3: edge=Rect{left+PW,p.body.y,1,PH}
+		case -2: edge=Rect{right-1,p.body.y,1,PH}
+		case -1: edge=beam_rect(g)
+		case:
+			if j<len(boxes) { edge=boxes[j] }
+			else { edge=spike_rect(g.level.tiles[j-len(boxes)]) }
+		}
+		if edge.width<=0 || edge.height<=0 { continue }
+		options:=[2]f32{clamp(edge.x-PW,left,right),clamp(edge.x+edge.width,left,right)}
+		for x in options {
+			d:=abs(x-anchor)
+			if d>=distance { continue }
+			p.body.x=x
+			if past_clear(g,p) { best,distance=p,d }
 		}
 	}
-	// Caller must still validate. Never resume inside an obstruction.
+	return best,distance<max(f32)
+}
+
+// Search current and earlier beacons first. A last-resort valid platform
+// never skips forward past the currently lit checkpoint.
+safe_beacon :: proc(g:^Game) -> Player {
+	for i:=g.level.checkpoint; i>=0; i-=1 {
+		if !g.level.tiles[i].flag { continue }
+		if p,ok:=beacon_slot(g,i); ok { return p }
+	}
+	for i:=g.level.checkpoint; i>=0; i-=1 {
+		if !tile_active(g,i) || g.level.tiles[i].flag { continue }
+		if p,ok:=beacon_slot(g,i); ok { return p }
+	}
 	return checkpoint_player(g)
+}
+
+landing_hint :: proc(g:^Game,p:Player) -> (Rect,bool) {
+	if p.ground>=0 { return {},false }
+	tmp:=g^
+	tmp.hero,tmp.rec,tmp.mode=p,nil,.Play
+	for _ in 0..<100 {
+		tmp.time+=STEP
+		move_ferry(&tmp)
+		if tmp.annex_id>0 { annex_tick(&tmp,{}) }
+		advance_player(&tmp,{})
+		if hazard_kind(&tmp,tmp.hero.body)!=.None { return {},false }
+		if tmp.hero.ground>=0 {
+			b:=tmp.hero.body
+			y:=b.y+b.height if !(tmp.annex_id>0 && annex_inversion_for(&tmp,b)) else b.y
+			return {b.x,y,b.width,1},true
+		}
+	}
+	return {},false
 }
 
 choose_past :: proc(g:^Game) -> (Player,int,bool) {
@@ -134,8 +184,12 @@ build_rewind_route :: proc(g:^Game) {
 	}
 }
 
+terminal_rewind :: proc(g:^Game) -> bool {
+	return (!g.practice && g.lives<=0) || !g.restore_ok
+}
+
 rewind_transfer :: proc(g:^Game) -> f32 {
-	if g.rewind_count<=1 { return 0 }
+	if terminal_rewind(g) || g.rewind_count<=1 { return 0 }
 	return 0 if same_place(rewind_frame(g,g.rewind_count-1),g.preview) else REWIND_TRANSFER
 }
 
@@ -196,7 +250,7 @@ rewind_pose :: proc(g:^Game) -> Player {
 
 finish_rewind :: proc(g:^Game) {
 	g.timer=0
-	if (!g.practice && g.lives<=0) || !g.restore_ok {
+	if terminal_rewind(g) {
 		g.mode=.Over
 		return
 	}
@@ -226,6 +280,7 @@ finish_rewind :: proc(g:^Game) {
 	}
 	if p.ground<0 && old_ground>=0 { p.grace=0 }
 	g.hero,g.mode=p,.Play
+	g.return_landing_time=0.85 if p.ground==GROUND_AIR else 0
 	g.return_timer=RETURN_HINT if g.return_axis!=0 else 0
 	if p.body.x<g.scroll || p.body.x+p.body.width>g.scroll+W {
 		g.scroll=clamp(p.body.x-420,0,g.level.width-W)

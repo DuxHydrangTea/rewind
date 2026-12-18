@@ -32,6 +32,7 @@ verify_run_notes :: proc() {
 		}
 	}
 	assert(falls==2 && returns==2)
+	rt_verify_controls(&r.tape)
 	low:=j.last
 	rn_clear_check(r,&g,true)
 	assert(r.notes.alternative==low && j.high.echoes==1 && j.high.landings_n==1)
@@ -56,4 +57,32 @@ verify_run_notes :: proc() {
 	assert(!r.showcase)
 	r.persist=false
 	fmt.println("PASS: active splits, local fall/return heat, two routes and exact input replay")
+}
+
+
+// Test the viewer through a real recorded stage with both kinds of markers.
+// No view/window/profile functions are needed.
+rt_verify_controls :: proc(t:^RT_Tape) {
+	idx:RT_Index
+	defer { delete(idx.snapshots); delete(idx.marks) }
+	assert(rt_run(t,&idx) && len(idx.marks)>=2)
+	v:RT_View
+	death:=rt_event_target(&idx,0,1)
+	rt_seek(t,&v,&idx,death)
+	assert(death>0 && v.g.serial>0 && v.g.rec==nil)
+	beacon:=-1
+	for mark in idx.marks { if mark.beacon { beacon=mark.frame; break } }
+	assert(beacon>death)
+	rt_seek(t,&v,&idx,beacon)
+	assert(v.g.level.checkpoint>0 && v.g.rec==nil)
+	rt_seek(t,&v,&idx,0)
+	rt_fixed_frame(t,&v)
+	assert(v.frame==1)
+	v.slow=true
+	for _ in 0..<20000 {
+		if v.frame==t.n && v.g.mode==.Review { break }
+		rt_advance(t,&v,1.0/60)
+	}
+	assert(v.frame==t.n && v.g.mode==.Review && rt_state_hash(&v.g)==t.verify)
+	fmt.println("PASS: fixed step, slow timing and exact death/checkpoint replay seek")
 }

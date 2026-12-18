@@ -274,3 +274,25 @@ giới hạn dữ liệu, phiên bản mô phỏng và trạng thái kết thúc
 bản bị từ chối thay vì mô phỏng sai. Set `REWIND_SAVE_DIR=""` khi thử mà
 không muốn ghi profile. `odin run . -- --verify` chạy kiểm thử Annex, Weekly,
 Workshop, nhật ký/replay và toàn bộ chiến dịch; `--smoke` kiểm cửa sổ ẩn.
+
+
+## Lần 1: bản cài, hồ sơ và gói Linux
+
+Xem [CHANGELOG.md](CHANGELOG.md) cho 30 mục. F11 đổi toàn màn hình, F1
+mở cài đặt lưu cục bộ; P rồi Enter/T tập riêng ở checkpoint, Backspace
+trở về chiến dịch đang dở. F2 Workshop có các phòng đặt tên; Ctrl+S lưu,
+Ctrl+Shift+S lưu tên mới, Ctrl+O mở danh sách. Replay có nút xác nhận
+màn/phiên bản, P tạm dừng, S tốc độ chậm, dấu chấm từng tick và mũi tên
+trái/phải tìm sự kiện chết hoặc checkpoint.
+
+Từ kho Git có Odin/Raylib cùng phiên bản:
+
+```sh
+scripts/stage_release.sh HEAD
+```
+
+Script xây từ cây mã Git sạch, thử checksum và chạy executable tách riêng.
+Gói xuất trong `dist/`, không được đưa lên Git. Game không cần tải tài
+nguyên từ mạng hay từ thư mục dự án. `SHA256SUMS` đối chiếu nội dung khi giải
+nén; `BUILD_SOURCE_TREE` ghi lại cây Git đã dùng. `REWIND_QA_XVFB` có thể trỏ
+đến Xvfb để chạy thêm bài kiểm thử hai lần chết bằng phím trên màn hình ảo.

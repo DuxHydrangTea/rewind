@@ -4,7 +4,6 @@ import "core:fmt"
 import "core:hash"
 import "core:mem"
 import "core:os"
-import "core:strings"
 import rl "vendor:raylib"
 
 // Each mode has a separate personal best. The 30 Hz position track halves
@@ -42,7 +41,8 @@ Run_Recorder :: struct {
 	unlocked, stage, mode: int,
 	elapsed: f32,
 	flags: u8,
-	best: [ROOM_COUNT][3]Rec_Track,
+	best, practice_best: [ROOM_COUNT][3]Rec_Track,
+	recovery: RS_Recovery,
 	current: Rec_Track,
 	rolling: Rec_Shot,
 	placed: [MAX_BODIES]Rec_Shot,
@@ -67,48 +67,46 @@ rec_digest :: proc(t:^Rec_Track) -> u32 {
 
 // Never read unbounded data, nor repair/overwrite a foreign or damaged file.
 rec_load :: proc(path:string, slot:int, t:^Rec_Track) -> bool {
-	info, err := os.lstat(path,context.allocator)
-	if err!=nil { return false }
-	defer os.file_info_delete(info,context.allocator)
-	if info.type!=.Regular || info.size!=size_of(Rec_Track) { return false }
-	f, open_err:=os.open(path)
-	if open_err!=nil { return false }
-	defer os.close(f)
-	buf:Rec_Track
-	_, read_err:=os.read_full(f,mem.ptr_to_bytes(&buf))
-	if read_err!=nil || buf.magic!=REC_MAGIC || int(buf.slot)!=slot ||
-	   buf.ticks==0 || buf.ticks>0x7fff_ffff || buf.stride<4 ||
-	   buf.stride>1<<21 || buf.stride & (buf.stride-1)!=0 ||
-	   buf.n==0 || buf.n>REC_CAP || u32(buf.n)!=1+(buf.ticks-1)/buf.stride ||
-	   buf.badges>15 || rec_digest(&buf)!=buf.checksum { return false }
-	t^=buf
-	return true
+	return rs_read(path,slot,.Track,mem.ptr_to_bytes(t))==.Good
 }
 
-rec_commit :: proc(slot:int, t:^Rec_Track) {
-	dir:=rec_directory()
+rec_commit :: proc(r:^Run_Recorder,slot:int, t:^Rec_Track) {
+	dir:=rs_profile_dir(r.practice)
 	defer delete(dir)
 	if dir=="" { return }
 	if err:=os.mkdir_all(dir); err!=nil && err!=.Exist { return }
 	path:=fmt.aprintf("%s/record-v3-%d.bin",dir,slot)
 	defer delete(path)
 	old:Rec_Track
-	if info, err:=os.lstat(path,context.allocator); err==nil {
-		os.file_info_delete(info,context.allocator)
-		if !rec_load(path,slot,&old) { return }
+	ok,notice:=rs_load(path,slot,.Track,mem.ptr_to_bytes(&old))
+	rs_note(r,notice)
+	if ok {
 		flags:=t.badges | old.badges
 		if old.ticks<t.ticks { t^=old }
 		t.badges=flags
-	} else if err!=.Not_Exist { return }
+	}
 	t.checksum=rec_digest(t)
-	f, ferr:=os.create_temp_file(dir,"rewind-*.tmp")
-	if ferr!=nil { return }
-	tmp:=strings.clone(os.name(f))
-	defer delete(tmp)
-	n, wr:=os.write(f,mem.ptr_to_bytes(t))
-	closed:=os.close(f)
-	if wr!=nil || n!=size_of(Rec_Track) || closed!=nil || os.rename(tmp,path)!=nil {
-		os.remove(tmp)
+	_,changed:=rs_commit(dir,path,slot,.Track,mem.ptr_to_bytes(t))
+	rs_note(r,changed)
+}
+
+rec_restore :: proc(r:^Run_Recorder,dir:string,practice:bool) {
+	best:=&r.practice_best if practice else &r.best
+	for s in 0..<ROOM_COUNT {
+		for m in 0..<3 {
+			slot:=s*3+m
+			path:=fmt.aprintf("%s/record-v3-%d.bin",dir,slot)
+			defer delete(path)
+			ok,notice:=rs_load(path,slot,.Track,mem.ptr_to_bytes(&best[s][m]))
+			rs_note(r,notice)
+			if practice { continue }
+			if ok { r.unlocked=max(r.unlocked,min(s+2,ROOM_COUNT)); continue }
+			// Legacy play rules had different delay and badge definitions.
+			legacy:=fmt.aprintf("%s/record-v2-%d.bin",dir,slot)
+			defer delete(legacy)
+			track:Rec_Track
+			if rec_load(legacy,slot,&track) { r.unlocked=max(r.unlocked,min(s+2,ROOM_COUNT)) }
+		}
 	}
 }
 
@@ -116,26 +114,13 @@ run_init :: proc(r:^Run_Recorder) {
 	delete(r.tape.data)
 	mem.zero_item(r)
 	r.visible,r.unlocked,r.persist=true,1,true
-	dir:=rec_directory()
-	defer delete(dir)
-	if dir=="" { return }
-	rn_restore(r,dir)
-	for s in 0..<ROOM_COUNT {
-		for m in 0..<3 {
-			slot:=s*3+m
-			path:=fmt.aprintf("%s/record-v3-%d.bin",dir,slot)
-			defer delete(path)
-			if rec_load(path,slot,&r.best[s][m]) {
-				r.unlocked=max(r.unlocked,min(s+2,ROOM_COUNT))
-			} else {
-				// Legacy play rules had different badges and timing; retain
-				// all unlocks without mislabelling an old personal best.
-				legacy:=fmt.aprintf("%s/record-v2-%d.bin",dir,slot)
-				defer delete(legacy)
-				track:Rec_Track
-				if rec_load(legacy,slot,&track) { r.unlocked=max(r.unlocked,min(s+2,ROOM_COUNT)) }
-			}
-		}
+	for idx in 0..<2 {
+		practice:=idx==1
+		dir:=rs_profile_dir(practice)
+		defer delete(dir)
+		if dir=="" { continue }
+		rn_restore(r,dir,practice)
+		rec_restore(r,dir,practice)
 	}
 }
 
@@ -228,10 +213,9 @@ record_finish :: proc(r:^Run_Recorder,g:^Game) {
 		r.high_power=g.mechanisms.high_power
 	}
 	if r.current.ticks==0 { rec_sample(&r.current,g.hero) }
-	best:=&r.best[r.stage][r.mode]
+	best:=rec_best(r)
 	r.flags=best.badges
-	if r.practice || g.practice { return }
-	r.unlocked=max(r.unlocked,min(r.stage+2,ROOM_COUNT))
+	if !r.practice { r.unlocked=max(r.unlocked,min(r.stage+2,ROOM_COUNT)) }
 	if g.serial==1 { r.flags |= 1 }
 	if g.beacon_returns==0 { r.flags |= 2 }
 	if r.stage==3 { r.flags |= REC_HIGH if g.route_high else REC_LOW }
@@ -239,14 +223,18 @@ record_finish :: proc(r:^Run_Recorder,g:^Game) {
 	if !r.improved && best.badges==r.flags { return }
 	if r.improved { best^=r.current }
 	best.badges=r.flags
-	if r.persist { rec_commit(int(best.slot),best) }
+	if r.persist { rec_commit(r,int(best.slot),best) }
 	r.flags=best.badges
+}
+
+rec_best :: proc(r:^Run_Recorder) -> ^Rec_Track {
+	return &r.practice_best[r.stage][r.mode] if r.practice else &r.best[r.stage][r.mode]
 }
 
 // Never touch Game.hero or any collider: this is paint, not a simulation.
 draw_best_ghost :: proc(r:^Run_Recorder,g:^Game) {
 	if r==nil || !r.visible || r.stage!=g.stage || r.mode!=int(g.difficulty) { return }
-	t:=&r.best[r.stage][r.mode]
+	t:=rec_best(r)
 	if t.n==0 { return }
 	idx:=int(min(r.current.ticks,t.ticks-1)/t.stride)
 	p:=t.points[idx]
@@ -320,7 +308,7 @@ rec_results :: proc(r:^Run_Recorder) {
 	block(0,559,W,161,alpha(INK,238))
 	block(0,559,W*min(r.elapsed/REC_DURATION,1),4,TEAL)
 	if r.practice {
-		center_text("PRACTICE / NO RECORDS CHANGED",W/2,624,2,LIGHT)
+		center_text("PRACTICE / SEPARATE RECORDS",W/2,624,2,LIGHT)
 		return
 	}
 	title:="ROOM CLEARED"
@@ -335,7 +323,7 @@ rec_results :: proc(r:^Run_Recorder) {
 	rec_badge(900-offset,"NO BEACON",r.flags&2!=0)
 	buf:[96]u8
 	stamp:=fmt.bprintf(buf[:],"PLAY %.2f S  /  BEST %.2f S",
-		f32(r.current.ticks)*STEP,f32(r.best[r.stage][r.mode].ticks)*STEP)
+		f32(r.current.ticks)*STEP,f32(rec_best(r).ticks)*STEP)
 	center_text(stamp,W/2,675,2,TEAL)
 }
 

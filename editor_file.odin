@@ -97,11 +97,12 @@ editor_read_file :: proc(path:string,r:^Editor_Room,p:^Editor_Proof) -> bool {
 	return read_err==nil && editor_deserialize(buffer[:int(info.size)],r,p)
 }
 
-editor_write_file :: proc(dir,path:string,r:^Editor_Room,tape:[]u8) -> bool {
+editor_write_file :: proc(dir,path:string,r:^Editor_Room,tape:[]u8,create_only:=false) -> bool {
 	if dir=="" || path=="" { return false }
 	if err:=os.mkdir_all(dir); err!=nil && err!=.Exist { return false }
 	if info,err:=os.lstat(path,context.allocator); err==nil {
 		os.file_info_delete(info,context.allocator)
+		if create_only { return false }
 		prior:Editor_Room
 		prior_proof:Editor_Proof
 		// Never replace a foreign, damaged or non-regular file.
@@ -116,10 +117,18 @@ editor_write_file :: proc(dir,path:string,r:^Editor_Room,tape:[]u8) -> bool {
 	defer delete(tmp)
 	n,write_err:=os.write(f,data)
 	close_err:=os.close(f)
-	if write_err!=nil || n!=len(data) || close_err!=nil || os.rename(tmp,path)!=nil {
+	if write_err!=nil || n!=len(data) || close_err!=nil {
 		os.remove(tmp)
 		return false
 	}
+	if create_only {
+		// Hard-linking the completed temp file has no-replace semantics.
+		// A second game instance or external copy cannot clobber a room.
+		err:=os.link(tmp,path)
+		os.remove(tmp)
+		return err==nil
+	}
+	if os.rename(tmp,path)!=nil { os.remove(tmp); return false }
 	return true
 }
 

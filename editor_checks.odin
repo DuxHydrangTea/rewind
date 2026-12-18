@@ -18,6 +18,7 @@ Editor_Room :: struct {
 }
 Editor_Check :: struct {
 	level: Level,
+	marked:[ED_SIZE]bool,
 	problem, caution: string,
 }
 Editor_Proof :: struct {
@@ -71,6 +72,18 @@ editor_brush_line :: proc(r:^Editor_Room, brush:Editor_Brush, a,b:int) {
 	}
 }
 
+editor_mark :: proc(report:^Editor_Check, indices:..int) {
+	for i in indices { if editor_cell_valid(i) { report.marked[i]=true } }
+}
+editor_mark_box :: proc(report:^Editor_Check,b:Rect) {
+	if b.width<=0 { return }
+	for y in max(0,int(b.y)/ED_WORLD_CELL)..=min(ED_ROWS-1,int(b.y+max(1,b.height)-1)/ED_WORLD_CELL) {
+		for x in max(0,int(b.x)/ED_WORLD_CELL)..=min(ED_COLS-1,int(b.x+b.width-1)/ED_WORLD_CELL) {
+			editor_mark(report,y*ED_COLS+x)
+		}
+	}
+}
+
 editor_gate_box :: proc(i:int) -> Rect {
 	return {editor_x(i)-ED_WORLD_CELL*0.5,editor_y(i)-ED_WORLD_CELL,ED_WORLD_CELL,2*ED_WORLD_CELL}
 }
@@ -99,19 +112,21 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 	has_gate:=r.gate_cell!=-1 || r.switch_cell!=-1
 	if has_gate && (!editor_cell_valid(r.gate_cell) || !editor_cell_valid(r.switch_cell)) {
 		report.problem="Place a switch and its gate as a pair."
+		editor_mark(&report,r.switch_cell,r.gate_cell)
 		return
 	}
 	markers:=[5]int{r.spawn,r.exit,r.checkpoint,r.switch_cell,r.gate_cell}
 	for marker,j in markers {
 		if marker<0 { continue }
 		for prev in markers[:j] {
-			if prev==marker { report.problem="Keep the markers on separate cells."; return }
+			if prev==marker { report.problem="Keep the markers on separate cells."; editor_mark(&report,marker); return }
 		}
-		if r.cells[marker]!=.Empty { report.problem="A marker overlaps geometry."; return }
+		if r.cells[marker]!=.Empty { report.problem="A marker overlaps geometry."; editor_mark(&report,marker); return }
 	}
 	if has_gate {
 		if r.gate_cell<ED_COLS || editor_y(r.gate_cell)+ED_WORLD_CELL>=H-12 {
 			report.problem="Gate must fit two cells above the void."
+			editor_mark(&report,r.gate_cell)
 			return
 		}
 		l.editor_gate=editor_gate_box(r.gate_cell)
@@ -123,6 +138,7 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 		below:=marker+ED_COLS
 		if !editor_cell_valid(below) || r.cells[below]!=.Solid {
 			report.problem="Spawn needs a solid cell beneath it." if j==0 else "Checkpoint needs a solid cell below."
+			editor_mark(&report,marker,below)
 			return
 		}
 	}
@@ -134,6 +150,7 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 			if v==.Empty { x+=1; continue }
 			if v>.Ferry || l.count>=MAX_TILES {
 				report.problem="Too many blocks: join horizontal cells."
+				editor_mark(&report,i)
 				return
 			}
 			n:=1
@@ -151,6 +168,7 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 			case .Ferry:
 				if x+3>ED_COLS {
 					report.problem="Ferry needs two free cells on its right."
+					editor_mark(&report,i)
 					return
 				}
 				t.box.height=26
@@ -171,17 +189,22 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 	l.portal={editor_x(r.exit),editor_y(r.exit)+ED_WORLD_CELL-38}
 	if !editor_marker_clear(l,r.spawn,true) || (r.checkpoint>=0 && !editor_marker_clear(l,r.checkpoint,true)) {
 		report.problem="A spawn or checkpoint is in a hazard."
+		if !editor_marker_clear(l,r.spawn,true) { editor_mark(&report,r.spawn) }
+		if r.checkpoint>=0 && !editor_marker_clear(l,r.checkpoint,true) { editor_mark(&report,r.checkpoint) }
 		return
 	}
 	if has_gate {
 		for marker in markers[:4] {
 			if marker>=0 && overlap(editor_actor_box(marker),l.editor_gate) {
 				report.problem="The closed gate overlaps a marker."
+				editor_mark(&report,marker,r.gate_cell)
+				editor_mark_box(&report,l.editor_gate)
 				return
 			}
 		}
 		if !editor_marker_clear(l,r.switch_cell) {
 			report.problem="Switch overlaps a hazard or the void."
+			editor_mark(&report,r.switch_cell)
 			return
 		}
 		for tile in l.tiles[:l.count] {
@@ -189,12 +212,15 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 			swept.width+=tile.travel
 			if overlap(swept,l.editor_gate) || overlap(spike_rect(tile),l.editor_gate) {
 				report.problem="Gate overlaps solid, thorns or a ferry track."
+				editor_mark_box(&report,l.editor_gate)
+				editor_mark_box(&report,tile.box)
 				return
 			}
 		}
 	}
 	if !editor_marker_clear(l,r.exit) {
 		report.problem="Exit overlaps a hazard or the bottom void."
+		editor_mark(&report,r.exit)
 		return
 	}
 	for t,i in l.tiles[:l.count] {
@@ -207,6 +233,8 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 			ob.width+=other.travel
 			if overlap(sweep,ob) || overlap(sweep,spike_rect(other)) {
 				report.problem="Ferry track sweeps through solid or thorns."
+				editor_mark_box(&report,t.box)
+				editor_mark_box(&report,other.box)
 				return
 			}
 		}
@@ -216,15 +244,19 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 	spawn,exit:=editor_actor_box(r.spawn),editor_actor_box(r.exit)
 	if abs(spawn.x-exit.x)<PW && abs(spawn.y-exit.y)<PH {
 		report.caution="Spawn and exit are very close."
+		editor_mark(&report,r.spawn,r.exit)
 	}
 	if r.exit+ED_COLS>=ED_SIZE || r.cells[r.exit+ED_COLS]!=.Solid {
 		report.caution="Exit has no solid landing right beneath it."
+		editor_mark(&report,r.exit,r.exit+ED_COLS)
 	}
 	if !editor_open_route(r,l,r.exit,false) {
 		report.caution="Exit may be boxed in by solid terrain."
+		editor_mark(&report,r.exit)
 	}
 	if has_gate && !editor_open_route(r,l,r.switch_cell,true) {
 		report.caution="Switch may be unreachable while its gate is shut."
+		editor_mark(&report,r.switch_cell,r.gate_cell)
 	}
 	return
 }

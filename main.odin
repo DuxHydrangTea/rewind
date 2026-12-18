@@ -7,9 +7,10 @@ import rl "vendor:raylib"
 main :: proc() {
 	arg: string
 	if len(os.args)>1 { arg=os.args[1] }
+	if arg=="--version" { fmt.print("Rewind ",string(#load("VERSION"))); return }
 	if arg=="--verify" { verify(); return }
 	if arg=="--replay" || arg=="--verify-replay" { replay_file_entry(os.args,arg=="--replay"); return }
-	hidden:=arg=="--smoke" || arg=="--snap"
+	hidden:=arg=="--smoke" || arg=="--snap" || arg=="--benchmark"
 	if hidden {
 		rl.SetConfigFlags({.WINDOW_HIDDEN,.WINDOW_ALWAYS_RUN,.MSAA_4X_HINT})
 		rl.SetTraceLogLevel(.WARNING)
@@ -19,18 +20,34 @@ main :: proc() {
 	assert(rl.IsWindowReady())
 	rl.SetTargetFPS(60)
 	ui_frame_init()
+	ui_settings_init()
 	defer ui_frame_close()
 	if !hidden { ui_sound_open() }
 	defer ui_sound_close()
+	if arg=="--benchmark" { dense_benchmark(); return }
 	editor_init()
 	if hidden { smoke(arg=="--snap"); return }
 	run(arg=="--demo")
 }
 
-menu_controls :: proc(g:^Game, demo:^bool, r:^Run_Recorder, selection:^int, buttons:UI_Buttons) {
+menu_controls :: proc(g,drill:^Game, demo:^bool, r:^Run_Recorder, selection:^int, buttons:UI_Buttons) {
 	enter:=buttons.confirm
 	if rl.IsKeyPressed(.F3) { g.debug_hitboxes=!g.debug_hitboxes }
 	if rl.IsKeyPressed(.N) { g.lore_enabled=!g.lore_enabled }
+	if g.checkpoint_drill {
+		if buttons.back || (g.mode==.Pause && (enter || rl.IsKeyPressed(.T))) {
+			end_checkpoint_drill(g,drill)
+		} else if buttons.reset || (g.mode==.Won && enter) {
+			reset_checkpoint_drill(g,drill)
+		} else if buttons.pause {
+			if g.mode==.Pause { g.mode=.Play }
+			else if g.mode==.Play { g.mode=.Pause }
+		}
+		return
+	}
+	if g.mode==.Pause && !demo^ && (enter || rl.IsKeyPressed(.T)) {
+		if begin_checkpoint_drill(g,drill) { return }
+	}
 	if g.editor_room>0 {
 		if buttons.pause && g.mode==.Pause { g.mode=.Play }
 		else if buttons.pause && g.mode==.Play { g.mode=.Pause }
@@ -91,7 +108,11 @@ menu_controls :: proc(g:^Game, demo:^bool, r:^Run_Recorder, selection:^int, butt
 	}
 	if g.mode==.Play && g.practice && rl.IsKeyPressed(.C) {
 		p:=safe_beacon(g)
-		if past_clear(g,p) { g.hero=p; g.history_at,g.history_count=0,0 }
+		if past_clear(g,p) {
+			record_practice_reset(g.rec,g)
+			g.hero=p
+			g.history_at,g.history_count=0,0
+		}
 	}
 	if buttons.pause {
 		if g.mode==.Pause { g.mode=.Play }
@@ -114,6 +135,8 @@ resolve_overlay :: proc(g:^Game,dt:f32,action:bool) {
 
 run :: proc(autoplay:bool) {
 	g:Game
+	drill:=new(Game)
+	defer free(drill)
 	r:=new(Run_Recorder)
 	defer free(r)
 	defer run_close(r)
@@ -129,13 +152,22 @@ run :: proc(autoplay:bool) {
 	pending,pending_action:=false,false
 	for !rl.WindowShouldClose() {
 		dt:=min(rl.GetFrameTime(),0.1)
+		before_focus:=g.mode
+		unfocused:=ui_focus_gate(&g)
+		if unfocused || (before_focus==.Play && g.mode==.Pause) {
+			pending,pending_action,accum=false,false,0
+			paint(&g,demo,selection)
+			continue
+		}
+		ui_fullscreen_input()
 		if ui_settings_handle(&g) || editor_menu(&g) {
+			pending,pending_action,accum=false,false,0
 			paint(&g,demo,selection)
 			continue
 		}
 		cmd,buttons:=ui_controls(&g,demo)
 		old_mode:=g.mode
-		menu_controls(&g,&demo,r,&selection,buttons)
+		menu_controls(&g,drill,&demo,r,&selection,buttons)
 		resolve_overlay(&g,dt,buttons.skip)
 		sound_transition(old_mode,&g,buttons.skip || g.skip_fx)
 		ui_hint_tick(&g,buttons.hint,dt)

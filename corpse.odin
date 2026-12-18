@@ -13,11 +13,37 @@ Corpse :: struct {
 	pulse_due: f32,
 }
 
+echo_support :: proc(g:^Game) -> int {
+	i:=g.hero.ground-ECHO_BASE
+	if i>=0 && i<g.count { return i }
+	b:=g.hero.body
+	invert:=g.annex_id>0 && annex_inversion_for(g,b)
+	for e,j in g.bodies[:g.count] {
+		if !(b.x<e.box.x+e.box.width && e.box.x<b.x+b.width) { continue }
+		distance:=b.y-(e.box.y+e.box.height) if invert else b.y+b.height-e.box.y
+		if abs(distance)<0.55 { return j }
+	}
+	return -1
+}
+
+echo_retirement :: proc(g:^Game) -> int {
+	held:=echo_support(g)
+	for e,i in g.bodies[:g.count] {
+		if i==held || (g.annex_id==3 && e.number==g.annex.mirror_serial) { continue }
+		return i
+	}
+	return -1
+}
+
 leave_echo :: proc(g: ^Game) {
-	if g.count == MAX_BODIES {
-		g.fading, g.fade = g.bodies[0], 0.48
-		for i in 1..<MAX_BODIES { g.bodies[i-1] = g.bodies[i] }
-		g.count -= 1
+	if g.count==MAX_BODIES {
+		i:=echo_retirement(g)
+		assert(i>=0) // At most two protected bodies in a twelve-slot ledger.
+		g.fading,g.fade,g.echo_alert=g.bodies[i],0.48,1.20
+		for j in i+1..<g.count { g.bodies[j-1]=g.bodies[j] }
+		ground:=g.hero.ground-ECHO_BASE
+		if ground>i && ground<g.count { g.hero.ground-=1 }
+		g.count-=1
 	}
 	b := g.hero.body
 	g.serial += 1

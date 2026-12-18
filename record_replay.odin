@@ -11,12 +11,13 @@ RT_HEAD :: 40
 RT_LIMIT :: 144_000
 RT_MAGIC :: u32(0x31505752) // RWP1
 RT_ABI :: u8(1)
+RT_CUE_RESET :: u8(0x40)
 RT_Tape :: struct {
-	n: int,
+	n, active: int,
 	stage, mode: u8,
 	start:f32,
 	verify:u64,
-	valid, overflow:bool,
+	valid, overflow, practice:bool,
 	data:[]u8,
 }
 
@@ -89,30 +90,39 @@ rt_state_hash :: proc(g:^Game) -> u64 {
 record_input :: proc(r:^Run_Recorder,g:^Game,c:Controls) {
 	if r==nil || g.mode!=.Play { return }
 	rn_input(r,g)
-	if r.practice { return }
 	t:=&r.tape
+	t.active+=1
 	if t.data==nil { t.data=make([]u8,RT_LIMIT) }
 	if t.n>=len(t.data) { t.overflow=true; return }
 	t.data[t.n]=rec_encode(c)
 	t.n+=1
 }
 
+record_practice_reset :: proc(r:^Run_Recorder,g:^Game) {
+	if r==nil || !r.practice || g.mode!=.Play { return }
+	t:=&r.tape
+	if t.data==nil { t.data=make([]u8,RT_LIMIT) }
+	if t.n>=len(t.data) { t.overflow=true; return }
+	t.data[t.n]=RT_CUE_RESET
+	t.n+=1
+}
+
 rt_begin :: proc(r:^Run_Recorder,g:^Game) {
 	t:=&r.tape
 	t.n,t.stage,t.mode,t.start=0,u8(g.stage),u8(g.difficulty),g.time
-	t.valid,t.overflow=false,false
+	t.valid,t.overflow,t.practice,t.active=false,false,g.practice,0
 }
 
 rt_finish :: proc(r:^Run_Recorder,g:^Game) {
 	t:=&r.tape
-	t.valid=!r.practice && !t.overflow && t.n>0 && t.n==g.ticks && g.mode==.Review
+	t.valid=!t.overflow && t.active>0 && t.active==g.ticks && g.mode==.Review
 	t.verify=rt_state_hash(g)
 }
 
 rt_header :: proc(t:^RT_Tape) -> [RT_HEAD]u8 {
 	h:[RT_HEAD]u8
 	rt_u32(h[:],0,RT_MAGIC)
-	h[4],h[5],h[6]=t.stage,t.mode,RT_ABI
+	h[4],h[5],h[6],h[7]=t.stage,t.mode,RT_ABI,u8(t.practice)
 	rt_u64(h[:],8,rec_sim_checksum())
 	rt_u32(h[:],16,transmute(u32)t.start)
 	rt_u32(h[:],20,u32(t.n))
@@ -123,8 +133,8 @@ rt_header :: proc(t:^RT_Tape) -> [RT_HEAD]u8 {
 
 rt_export :: proc(r:^Run_Recorder) -> string {
 	t:=&r.tape
-	if !t.valid || r.practice { return "NO CAMPAIGN REPLAY AVAILABLE" }
-	dir:=rec_directory()
+	if !t.valid { return "NO FINISHED REPLAY AVAILABLE" }
+	dir:=rs_profile_dir(t.practice)
 	defer delete(dir)
 	if dir=="" { return "REPLAY EXPORT DISABLED" }
 	savedir:=fmt.aprintf("%s/replays",dir)
@@ -152,6 +162,7 @@ rt_export :: proc(r:^Run_Recorder) -> string {
 }
 
 rt_load :: proc(path:string,t:^RT_Tape) -> string {
+	t.valid=false
 	info,e:=os.lstat(path,context.allocator)
 	if e!=nil { return "cannot read replay file" }
 	defer os.file_info_delete(info,context.allocator)
@@ -165,7 +176,7 @@ rt_load :: proc(path:string,t:^RT_Tape) -> string {
 	if fi.type!=.Regular || !os.same_file(info,fi) || fi.size!=info.size { return "file changed while opening" }
 	h:[RT_HEAD]u8
 	_,err:=os.read_full(f,h[:])
-	if err!=nil || rt_get32(h[:],0)!=RT_MAGIC || h[6]!=RT_ABI || h[7]!=0 { return "unknown replay format" }
+	if err!=nil || rt_get32(h[:],0)!=RT_MAGIC || h[6]!=RT_ABI || h[7]>1 { return "unknown replay format" }
 	if h[4]>=ROOM_COUNT || h[5]>=3 { return "unknown room or difficulty" }
 	n:=int(rt_get32(h[:],20))
 	start:=transmute(f32)rt_get32(h[:],16)
@@ -173,7 +184,14 @@ rt_load :: proc(path:string,t:^RT_Tape) -> string {
 	if len(t.data)<n { delete(t.data); t.data=make([]u8,n) }
 	_,err=os.read_full(f,t.data[:n])
 	if err!=nil || hash.fnv64a(t.data[:n],hash.fnv64a(h[:32]))!=rt_get64(h[:],32) { return "replay integrity check failed" }
-	for byte in t.data[:n] { if !rec_valid_word(byte) { return "invalid input word" } }
+	t.practice=h[7]==1
+	t.active=0
+	for byte in t.data[:n] {
+		if t.practice && byte==RT_CUE_RESET { continue }
+		if !rec_valid_word(byte) { return "invalid input word" }
+		t.active+=1
+	}
+	if t.active<=0 { return "no play frames in replay" }
 	if rt_get64(h[:],8)!=rec_sim_checksum() { return "different room or simulation version" }
 	t.stage,t.mode,t.n,t.start,t.verify=h[4],h[5],n,start,rt_get64(h[:],24)
 	t.valid=true
@@ -181,21 +199,12 @@ rt_load :: proc(path:string,t:^RT_Tape) -> string {
 }
 
 rt_start_room :: proc(t:^RT_Tape,g:^Game) {
-	g^=Game{time=t.start,difficulty=Difficulty(t.mode)}
+	g^=Game{time=t.start,difficulty=Difficulty(t.mode),practice=t.practice}
 	load_room(g,int(t.stage))
 	assert(g.rec==nil)
 }
 
-rt_replay_verify :: proc(t:^RT_Tape) -> bool {
-	g:Game
-	rt_start_room(t,&g)
-	for i in 0..<t.n {
-		if g.mode==.Rewinding { finish_rewind(&g) }
-		if g.mode!=.Play { return false }
-		step(&g,rec_decode(t.data[i]))
-	}
-	return g.mode==.Review && rt_state_hash(&g)==t.verify && g.rec==nil
-}
+rt_replay_verify :: proc(t:^RT_Tape) -> bool { return rt_run(t,nil) }
 
 record_review_input :: proc(r:^Run_Recorder) {
 	if r==nil || !r.showcase { return }
@@ -216,57 +225,7 @@ replay_file_entry :: proc(args:[]string, visual:bool) {
 	defer delete(t.data)
 	err:=rt_load(args[2],t)
 	if err!="" { fmt.eprintln("Replay rejected:",err); os.exit(2) }
+	if visual { rt_view(t); return }
 	if !rt_replay_verify(t) { fmt.eprintln("Replay rejected: simulation does not reach its stated finish"); os.exit(2) }
-	fmt.println("Verified replay / room",t.stage+1,"/",t.n,"active ticks / no profile changes")
-	if visual { rt_view(t) }
-}
-
-rt_view :: proc(t:^RT_Tape) {
-	rl.SetConfigFlags({.WINDOW_RESIZABLE,.MSAA_4X_HINT})
-	rl.InitWindow(W,H,"REWIND / OFFLINE REPLAY")
-	defer rl.CloseWindow()
-	if !rl.IsWindowReady() { return }
-	ui_frame_init()
-	defer ui_frame_close()
-	rl.SetTargetFPS(60)
-	g:Game
-	rt_start_room(t,&g)
-	accum:f32
-	i:=0
-	paused:=false
-	for !rl.WindowShouldClose() {
-		_, keys:=ui_controls(&g,false)
-		if keys.confirm && i==t.n { rt_start_room(t,&g); i=0 }
-		if rl.IsKeyPressed(.P) { paused=!paused }
-		if keys.skip && g.mode==.Rewinding { finish_rewind(&g) }
-		if !paused { accum+=min(rl.GetFrameTime(),0.1) }
-		for accum>=STEP {
-			accum-=STEP
-			if g.mode==.Rewinding { step(&g,{}); continue }
-			if i>=t.n || g.mode!=.Play { break }
-			step(&g,rec_decode(t.data[i]))
-			i+=1
-		}
-		rt_draw_view(&g,i,t.n,paused)
-	}
-}
-
-rt_draw_view :: proc(g:^Game, frame,total:int, paused:bool) {
-	ui_frame_begin()
-	defer ui_frame_end()
-	rl.ClearBackground(INK)
-	draw_scenery(g.time,g.scroll,g.stage)
-	world(g)
-	block(0,0,W,83,alpha(INK,233))
-	label("OFFLINE REPLAY",34,29,2.5,TEAL)
-	center_text("VIEW ONLY / NO SAVE CHANGES",W/2,32,1.8,LIGHT)
-	buf:[80]u8
-	position:=fmt.bprintf(buf[:],"%.2f / %.2f S",f32(frame)*STEP,f32(total)*STEP)
-	label(position,1002,32,1.9,GOLD)
-	block(0,79,W*f32(frame)/f32(max(total,1)),4,TEAL)
-	block(0,H-49,W,49,alpha(INK,230))
-	controls:="P / PAUSE       ENTER / SKIP REWIND       ESC / CLOSE"
-	if paused { controls="PAUSED       P / RESUME       ESC / CLOSE" }
-	if frame==total { controls="FINISH VERIFIED       ENTER / WATCH AGAIN       ESC / CLOSE" }
-	center_text(controls,W/2,H-33,1.9,LIGHT)
+	fmt.println("Verified replay / room",t.stage+1,"/",t.n,"frames /",t.active,"active ticks / no profile changes")
 }

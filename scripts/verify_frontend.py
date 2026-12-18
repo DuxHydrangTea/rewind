@@ -1,0 +1,203 @@
+"""Drive a normal game launch and assert that two lethal jumps really rewind.
+
+Requires Linux, Pillow with XCB, libX11/libXtst, xwininfo, and Xvfb.
+Starts only a private X server; defaults to no profile and no audible device.
+"""
+import argparse
+import ctypes as C
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess as S
+import tempfile
+import time as T
+
+from PIL import ImageGrab
+
+GOLD = (255, 199, 103)
+TEAL = (113, 238, 220)
+LIGHT = (246, 245, 220)
+
+
+def connect(display):
+    x = C.CDLL("libX11.so.6")
+    xt = C.CDLL("libXtst.so.6")
+    x.XOpenDisplay.restype = C.c_void_p
+    x.XOpenDisplay.argtypes = [C.c_char_p]
+    x.XSetInputFocus.argtypes = [C.c_void_p, C.c_ulong, C.c_int, C.c_ulong]
+    x.XKeysymToKeycode.restype = C.c_ubyte
+    x.XKeysymToKeycode.argtypes = [C.c_void_p, C.c_ulong]
+    x.XFlush.argtypes = [C.c_void_p]
+    x.XCloseDisplay.argtypes = [C.c_void_p]
+    xt.XTestFakeKeyEvent.argtypes = [C.c_void_p, C.c_uint, C.c_int, C.c_ulong]
+    d = x.XOpenDisplay(display.encode())
+    if not d:
+        raise RuntimeError("Could not connect to our private display.")
+
+    def key(symbol, down):
+        if not xt.XTestFakeKeyEvent(d, x.XKeysymToKeycode(d, symbol), down, 0):
+            raise RuntimeError("XTest extension did not accept input.")
+        x.XFlush(d)
+
+    return d, x, key
+
+
+def sample(im):
+    crop = im.crop((0, 280, 491, 562))
+    raw = crop.get_flattened_data() if hasattr(crop, "get_flattened_data") else crop.getdata()
+    # The bright actor has a golden belt adjacent to ivory suit pixels.
+    pts = [
+        (i % 491, 280 + i // 491)
+        for i, c in enumerate(raw)
+        if c[:3] == GOLD
+    ]
+    pts = [(x, y) for x, y in pts if y < 552 and im.getpixel((x, min(559, y + 6)))[:3] == LIGHT]
+    actor = tuple(sorted(p[c] for p in pts)[len(pts) // 2] for c in (0, 1)) if len(pts) > 20 else (None, None)
+    bar = im.getpixel((412, 667))[:3] in (GOLD, TEAL)
+    hearts = sum(im.getpixel((1093 + k * 30, 39))[:3] == GOLD for k in range(5))
+    echo1 = sum(im.getpixel((x, 513))[:3] == TEAL for x in range(360, 399))
+    echo2 = max(sum(im.getpixel((x, y))[:3] == TEAL for x in range(430, 489)) for y in range(490, 520))
+    return (*actor, bar, hearts, echo1, echo2)
+
+
+def run_input(game, env, scratch, artifacts, check_drill):
+    d, x, key = connect(env["DISPLAY"])
+    with (scratch / "game.log").open("w") as log:
+        child = S.Popen([str(game)], cwd=scratch, env=env, stdout=log, stderr=S.STDOUT)
+        try:
+            for _ in range(75):
+                result = S.check_output(["xwininfo", "-root", "-tree"], text=True, env=env)
+                match = re.search(r'\s(0x[0-9a-f]+) "REWIND', result)
+                if match:
+                    break
+                if child.poll() is not None:
+                    raise RuntimeError("Game exited before creating its test window.")
+                T.sleep(0.07)
+            else:
+                raise RuntimeError("Game did not create its test window.")
+            T.sleep(0.5)
+            x.XSetInputFocus(d, int(match[1], 16), 1, 0)
+            x.XFlush(d)
+            key(0xFF0D, 1)
+            T.sleep(0.08)
+            key(0xFF0D, 0)
+            T.sleep(0.28)
+            if check_drill:
+                key(ord("p"), 1)
+                T.sleep(0.08)
+                key(ord("p"), 0)
+                T.sleep(0.15)
+                key(0xFF0D, 1)
+                T.sleep(0.08)
+                key(0xFF0D, 0)
+                T.sleep(0.17)
+                drill = ImageGrab.grab(xdisplay=env["DISPLAY"])
+                assert sample(drill)[3] == 0, "Expected unlimited checkpoint drill HUD."
+                key(0xFF08, 1)
+                T.sleep(0.08)
+                key(0xFF08, 0)
+                T.sleep(0.16)
+                key(ord("p"), 1)
+                T.sleep(0.08)
+                key(ord("p"), 0)
+                T.sleep(0.17)
+                restored = ImageGrab.grab(xdisplay=env["DISPLAY"])
+                assert sample(restored)[3] == 5, "Expected paused campaign and its 5 lives restored."
+                print("PASS: actual pause menu enters unlimited checkpoint drill, then resumes campaign.")
+            key(ord("d"), 1)
+            start = T.monotonic()
+            nearby = 0
+            jumped = released = False
+            frames = {4: [], 3: []}
+            for i in range(180):
+                tm = T.monotonic() - start
+                im = ImageGrab.grab(xdisplay=env["DISPLAY"])
+                ax, ay, bar, lives, e1, e2 = sample(im)
+                if bar and lives in frames and ax is not None:
+                    frames[lives].append((tm, ax, ay, e1, e2))
+                    if artifacts is not None and i % 3 == 0:
+                        im.save(artifacts / f"rewind-{lives}-{i:03}.png")
+                if not jumped and lives == 4 and not bar and ax is not None and 331 <= ax <= 347:
+                    nearby += 1
+                    if nearby >= 5:
+                        print(f"First echo stops forward walk at x={ax}.")
+                        key(0x20, 1)
+                        jumped = True
+                else:
+                    nearby = 0
+                if jumped and lives == 3 and not released:
+                    key(ord("d"), 0)
+                    key(0x20, 0)
+                    released = True
+                if released and lives == 3 and not bar and ax is not None and len(frames[3]) >= 7:
+                    break
+                T.sleep(max(0, start + (i + 1) * 0.04 - T.monotonic()))
+
+            for lives, fs in frames.items():
+                if len(fs) < 7:
+                    raise AssertionError(f"Only {len(fs)} visible rewind frames at {lives} lives.")
+                elapsed = fs[-1][0] - fs[0][0]
+                print(f"{lives} lives: {len(fs)} frames, x={fs[0][1]} → {fs[-1][1]}, {elapsed:.3f}s sampled.")
+                assert fs[0][1] - fs[-1][1] > 200, fs
+                assert 0.48 <= elapsed <= 0.96, fs
+            assert jumped and released
+            assert min(v[2] for v in frames[3]) < 450
+            assert all(v[3] >= 28 for v in frames[3][-4:] + frames[4][-4:])
+            assert all(v[4] >= 28 for v in frames[3][-4:])
+            print("PASS: normal menu, two solid echoes, two automatic rewinds and one life per death.")
+        finally:
+            child.terminate()
+            child.wait(timeout=8)
+            x.XCloseDisplay(d)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--game", type=Path, default=Path("./ghost_ledger"))
+    parser.add_argument("--xvfb", default="Xvfb")
+    parser.add_argument("--check-drill", action="store_true")
+    parser.add_argument("--artifacts", type=Path, help="Optional destination for our own game frames")
+    args = parser.parse_args()
+    game = args.game.resolve(strict=True)
+    with tempfile.TemporaryDirectory(prefix="rewind-front-") as tmp:
+        scratch = Path(tmp)
+        if args.artifacts is not None:
+            args.artifacts = args.artifacts.resolve()
+            args.artifacts.mkdir(parents=True, exist_ok=True)
+        alsa = scratch / "asound.conf"
+        alsa.write_text("pcm.!default { type null }\nctl.!default { type hw card 99 }\n")
+        env = os.environ.copy()
+        env.pop("WAYLAND_DISPLAY", None)
+        env.update(
+            REWIND_SAVE_DIR="",
+            XDG_CONFIG_HOME=str(scratch / "profile"),
+            ALSA_CONFIG_PATH=str(alsa),
+            PULSE_SERVER=f"unix:{scratch / 'no-pulse-socket'}",
+            PIPEWIRE_REMOTE="rewind-test-no-pipewire",
+        )
+        read_fd, write_fd = os.pipe()
+        with (scratch / "x.log").open("w") as log:
+            xvfb = S.Popen(
+                [args.xvfb, "-displayfd", str(write_fd), "-screen", "0", "1280x720x24", "-nolisten", "tcp"],
+                pass_fds=(write_fd,), stdout=log, stderr=S.STDOUT,
+            )
+            os.close(write_fd)
+            try:
+                # Xvfb writes only after its private screen is ready.
+                import select
+                if not select.select([read_fd], [], [], 7)[0]:
+                    raise RuntimeError("Private Xvfb screen did not start in time.")
+                n = os.read(read_fd, 32).decode().strip()
+                if not n.isdecimal():
+                    raise RuntimeError("Xvfb did not return a valid display number.")
+                env["DISPLAY"] = f":{n}"
+                run_input(game, env, scratch, args.artifacts, args.check_drill)
+            finally:
+                os.close(read_fd)
+                xvfb.send_signal(signal.SIGTERM)
+                xvfb.wait(timeout=8)
+
+
+if __name__ == "__main__":
+    main()

@@ -85,6 +85,7 @@ ui_jump_trace :: proc(g:^Game, axis:f32) -> UI_Arc {
 
 ui_assist_world :: proc(g:^Game) {
 	ui_contrast_world(g)
+	ui_return_marker(g)
 	if g.mode!=.Play || g.difficulty!=.Assist || !ui_settings().jump_guide || ui_settings_open { return }
 	dir:=f32(1) if g.hero.face>=0 else -1
 	arc:=ui_jump_trace(g,dir)
@@ -181,7 +182,7 @@ ui_cause_draw :: proc(g:^Game) {
 	case .Annex: rw_brackets({x-8,y-8,16,16},HOT)
 	case .None: rl.DrawRing({x,y},5,8,0,360,16,HOT)
 	}
-	label(ui_cause_text(g.death_kind),555,129,1.9,LIGHT)
+	ui_label(ui_cause_text(g.death_kind),ui_cause_vi(g.death_kind),555,129,1.75,LIGHT)
 }
 
 ui_assist_hud :: proc(g:^Game) {
@@ -190,19 +191,19 @@ ui_assist_hud :: proc(g:^Game) {
 	ui_cause_draw(g)
 	if g.mode!=.Play { return }
 	s:=ui_settings()
-	pad:=rl.IsGamepadAvailable(0)
 	if ui_hint_time>0 {
 		rw_card({178,590,924,86},GOLD,247)
 		number(ui_hint_depth,215,607,1.6,GOLD)
-		label("/ 3  OPTIONAL HINT",231,607,1.55,GOLD)
-		rw_text(ui_hint_text(g,ui_hint_depth),206,637,22,LIGHT)
+		ui_label("/ 3  OPTIONAL HINT","/ 3  GỢI Ý TÙY CHỌN",231,607,1.55,GOLD)
+		ui_copy(ui_hint_text(g,ui_hint_depth),ui_hint_vi(g,ui_hint_depth),206,637,20,LIGHT)
 	} else {
 		buf:[20]u8
-		rw_text(ui_pad_name(s.pad[.Hint]) if pad else ui_key_name(s.keys[.Hint],buf[:]),1060,77,17,GOLD)
-		rw_text("Optional hint",1107,77,17,LIGHT)
+		key:=ui_input_label(.Hint,buf[:])
+		ui_copy(key,key,997,77,17,GOLD)
+		ui_copy("Optional hint","Gợi ý tùy chọn",1103,77,17,LIGHT)
 	}
 	if g.difficulty==.Assist && s.jump_guide {
-		rw_text("Held jump preview",49,129 if ui_large_hud() else 111,16,TEAL)
+		ui_copy("Held jump preview","Đường nhảy khi giữ nút",49,129 if ui_large_hud() else 111,16,TEAL)
 	}
 }
 
@@ -235,4 +236,18 @@ ui_contrast_world :: proc(g:^Game) {
 		block(b.x,b.y-3,b.width,10,HOT)
 		for i in 0..<max(1,int(b.width/8)) { block(b.x+f32(i)*8,b.y,4,4,LIGHT) }
 	}
+}
+
+ui_return_marker :: proc(g:^Game) {
+	if g.mode!=.Play || g.return_landing_time<=0 || g.hero.ground>=0 { return }
+	r,ok:=landing_hint(g,g.hero)
+	if !ok { return }
+	x:=r.x+r.width/2
+	y:=r.y+r.height
+	rw_march({x-24,y},{x+24,y},2,TEAL)
+	line(x-24,y,x-24,y-6,2,TEAL)
+	line(x+24,y,x+24,y-6,2,TEAL)
+	w:f32=204
+	rw_card({x-w/2,y-41,w,24},TEAL,224)
+	ui_label("POSSIBLE LANDING","CHỖ CÓ THỂ ĐÁP",x-86,y-35,1.25,LIGHT)
 }

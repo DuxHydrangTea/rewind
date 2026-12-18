@@ -1,5 +1,6 @@
 package main
 
+import "core:fmt"
 import rl "vendor:raylib"
 
 ANNEX_TAGS :: [annex_count]string{"TEACH / MASS","VARY / CONDUCTION","COMBINE / RETURN"}
@@ -80,8 +81,9 @@ annex_draw :: proc(g:^Game) {
     block(g.scroll+31,114,452,32,alpha(INK,218))
     label("ANNEX /",g.scroll+45,124,1.35,TEAL)
     label(annex_title(g.annex_id),g.scroll+123,123,1.62,LIGHT)
-    annex_label_pad(annex_stamp(g),"E / LEAVE IMPRINT",GOLD)
-    annex_label_pad(annex_archive(g),"E / ARCHIVE",TEAL)
+    key:[96]u8
+    annex_label_pad(annex_stamp(g),ui_interact_caption("LEAVE IMPRINT",key[:]),GOLD)
+    annex_label_pad(annex_archive(g),ui_interact_caption("ARCHIVE",key[:]),TEAL)
     if a.imprint_flash>0 {
         p:=annex_stamp(g)
         rl.DrawCircleGradient({p.x+p.width*0.5,p.y+p.height},76,alpha(GOLD,108*a.imprint_flash),alpha(GOLD,0))
@@ -115,7 +117,8 @@ annex_draw_weight :: proc(g:^Game) {
 
 annex_draw_rail :: proc(g:^Game) {
     a:=&g.annex
-    annex_label_pad(annex_lever(g),"E / MAGNET",TEAL if annex_power(g) else GOLD)
+    key:[96]u8
+    annex_label_pad(annex_lever(g),ui_interact_caption("MAGNET",key[:]),TEAL if annex_power(g) else GOLD)
     dst:=annex_anchor(g)
     x,y:=dst.x+PW*0.5,dst.y+PH*0.5
     start:=annex_stamp(g)
@@ -151,7 +154,10 @@ annex_draw_conduct :: proc(g:^Game) {
         rl.DrawCircle(i32(r.x+2),i32(r.y+1),3,LIGHT)
     }
     center_text("ONE WAY / JUMP THROUGH",f32(x)-52,426,1.25,GOLD)
-    center_text("SHIFT E / PREVIEW RECLAIM",888,403,1.35,TEAL)
+    push,action:[24]u8
+    caption:[96]u8
+    msg:=fmt.bprintf(caption[:],"%s + %s / PREVIEW RECLAIM",ui_input_label(.Push,push[:]),ui_input_label(.Action,action[:]))
+    center_text(msg,888,403,1.35,TEAL)
 }
 
 annex_draw_combo :: proc(g:^Game) {

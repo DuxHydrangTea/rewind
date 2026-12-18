@@ -88,6 +88,7 @@ editor_verify :: proc() {
 	}
 	editor_verify_rewind()
 	editor_verify_switch()
+	editor_verify_lan()
 
 	fmt.println("PASS: workshop grid/geometry, real room clear, versioned JSON and exact checksum input proof")
 }

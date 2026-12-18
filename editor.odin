@@ -17,8 +17,11 @@ editor_validation: Editor_Check
 editor_certificate: Editor_Proof
 editor_recording: Editor_Proof
 editor_previous: Game
-editor_undo: [ED_UNDO_CAP]Editor_Room
-editor_undo_at,editor_undo_count: int
+editor_undo,editor_redo:Editor_History
+editor_clipboard:Editor_Clipboard
+editor_selected:Editor_Selection
+editor_selection_start:int
+editor_select_mode,editor_stroke_saved,editor_proof_stale:bool
 editor_drag_cell: int
 editor_drag_active: bool
 editor_brush: Editor_Brush
@@ -34,12 +37,12 @@ editor_init :: proc() {
 	editor_ready=true
 	editor_brush=.Solid
 	editor_draft=editor_default()
-	editor_drag_cell=-1
+	editor_drag_cell,editor_selection_start=-1,-1
 	dir:=rec_directory()
 	defer delete(dir)
 	path:=editor_path(dir)
 	defer delete(path)
-	if editor_read_file(path,&editor_draft,&editor_certificate) { editor_status="Loaded local workshop room." }
+	if editor_read_file(path,&editor_draft,&editor_certificate) { editor_status="Legacy room loaded as a copy. Ctrl+S names it." }
 	editor_validation=editor_check(&editor_draft)
 }
 editor_load :: proc(g:^Game) -> bool {
@@ -64,60 +67,67 @@ editor_tick_done :: proc(g:^Game) {
 		editor_status="Run ended; replay exceeds the 90 s limit."
 	} else if editor_replay(&editor_draft,editor_recording.tape[:n],editor_recording.checksum) {
 		editor_certificate=editor_recording
+		editor_proof_stale=false
+		editor_dirty=true
 		editor_status="Clear verified. Ctrl+S saves its proof."
 	} else {
 		editor_status="Finished; current input could not prove the clear."
 	}
 	editor_recording.len=0
 }
-editor_push_undo :: proc() {
-	editor_undo[editor_undo_at]=editor_draft
-	editor_undo_at=(editor_undo_at+1)%ED_UNDO_CAP
-	editor_undo_count=min(editor_undo_count+1,ED_UNDO_CAP)
-}
-editor_pop_undo :: proc() {
-	if editor_undo_count==0 { editor_status="Nothing to undo."; return }
-	editor_undo_at=(editor_undo_at+ED_UNDO_CAP-1)%ED_UNDO_CAP
-	editor_undo_count-=1
-	editor_draft=editor_undo[editor_undo_at]
+editor_refresh :: proc() {
 	editor_validation=editor_check(&editor_draft)
-	editor_status="Undid last edit."
+	editor_proof_stale=editor_proof_stale || editor_certificate.len>0
+	editor_dirty=true
+}
+editor_commit :: proc(before:Editor_Room) {
+	if editor_draft==before { return }
+	editor_history_push(&editor_undo,before)
+	editor_redo={}
+	editor_refresh()
+}
+editor_change_history :: proc(redo:bool) {
+	before:=editor_draft
+	source:=&editor_redo if redo else &editor_undo
+	dest:=&editor_undo if redo else &editor_redo
+	if !editor_history_pop(source,&editor_draft) {
+		editor_status="Nothing to redo." if redo else "Nothing to undo."
+		return
+	}
+	editor_history_push(dest,before)
+	editor_refresh()
+	editor_drag_active=false
+	editor_status="Restored next edit." if redo else "Undid last edit."
 }
 editor_has_proof :: proc() -> bool {
-	return editor_certificate.len>0 && editor_certificate.checksum==editor_checksum(&editor_draft)
+	return !editor_proof_stale && editor_certificate.len>0 && editor_certificate.checksum==editor_checksum(&editor_draft)
 }
-
-editor_save :: proc() {
-	dir:=rec_directory()
-	defer delete(dir)
-	path:=editor_path(dir)
-	defer delete(path)
-	n:=editor_certificate.len if editor_has_proof() else 0
-	if editor_write_file(dir,path,&editor_draft,editor_certificate.tape[:n]) {
-		editor_status="Saved room and replay proof." if n>0 else "Saved workshop room locally."
-	} else {
-		editor_status="Not saved: invalid file or no write permission."
+editor_stroke :: proc(hit:int,brush:Editor_Brush) {
+	if !editor_cell_valid(hit) { editor_drag_cell=-1; return }
+	before:=editor_draft
+	editor_brush_line(&editor_draft,brush,editor_drag_cell if editor_drag_cell>=0 else hit,hit)
+	if editor_draft!=before {
+		if !editor_stroke_saved {
+			editor_commit(before)
+			editor_stroke_saved=true
+		} else { editor_refresh() }
+		editor_status=""
 	}
+	editor_drag_cell=hit
 }
-editor_restore :: proc() {
-	dir:=rec_directory()
-	defer delete(dir)
-	path:=editor_path(dir)
-	defer delete(path)
-	room:Editor_Room
-	proof:Editor_Proof
-	if !editor_read_file(path,&room,&proof) { editor_status="No valid saved workshop room."; return }
-	editor_push_undo()
-	editor_draft,editor_certificate=room,proof
+editor_start_copy :: proc(with_template:bool) {
+	editor_draft=editor_template() if with_template else editor_default()
+	editor_undo,editor_redo={},{}
+	editor_current_name,editor_certificate={},{}
+	editor_proof_stale=false
+	editor_dirty=true
+	editor_selected={}
 	editor_validation=editor_check(&editor_draft)
-	editor_status="Loaded room; replay checked." if proof.len>0 else "Loaded local workshop room."
+	editor_status="Template copied. E opens the gate; ride the ferry, then jump." if with_template else "New starter. Ctrl+S to name it."
 }
 editor_mouse_position :: proc() -> Vec {
-	point:=rl.GetMousePosition()
-	if ui_target.id==0 { return point }
-	dst:=ui_letterbox(rl.GetScreenWidth(),rl.GetScreenHeight())
-	if dst.width<=0 || dst.height<=0 { return {-1,-1} }
-	return (point-Vec{dst.x,dst.y})*(f32(W)/dst.width)
+	p,ok:=ui_pointer()
+	return p if ok else {-1,-1}
 }
 editor_grid_at :: proc(p:Vec) -> int {
 	x,y:=p.x-ED_GRID_X,p.y-ED_GRID_Y
@@ -139,6 +149,7 @@ editor_menu :: proc(g:^Game) -> bool {
 	editor_init()
 	if rl.IsKeyPressed(.F2) {
 		if editor_open {
+			editor_dialog=.Closed
 			editor_open=false
 			if editor_have_previous { g^=editor_previous }
 			editor_have_previous=false
@@ -158,31 +169,48 @@ editor_menu :: proc(g:^Game) -> bool {
 		return true
 	}
 	if !editor_open { return false }
-	keys := [9]rl.KeyboardKey{.ZERO,.ONE,.TWO,.THREE,.FOUR,.FIVE,.SIX,.SEVEN,.EIGHT}
-	for key,i in keys { if rl.IsKeyPressed(key) { editor_brush=Editor_Brush(i) } }
 	point:=editor_mouse_position()
-	left:=rl.IsMouseButtonDown(.LEFT)
-	right:=rl.IsMouseButtonDown(.RIGHT)
+	left,right:=rl.IsMouseButtonDown(.LEFT),rl.IsMouseButtonDown(.RIGHT)
 	tap:=rl.IsMouseButtonPressed(.LEFT)
+	right_tap:=rl.IsMouseButtonPressed(.RIGHT)
+	if editor_dialog!=.Closed { editor_dialog_input(point,tap); return true }
 	ctrl:=rl.IsKeyDown(.LEFT_CONTROL) || rl.IsKeyDown(.RIGHT_CONTROL)
-	undo:=rl.IsKeyPressed(.Z) || tap && editor_hover(point,editor_button_box(0))
-	save:=ctrl && rl.IsKeyPressed(.S) || tap && editor_hover(point,editor_button_box(1))
-	load:=ctrl && rl.IsKeyPressed(.O) || tap && editor_hover(point,editor_button_box(2))
-	play:=rl.IsKeyPressed(.T) || tap && editor_hover(point,editor_button_box(3))
-	for i in 0..<len(editor_brush_names) {
-		if tap && editor_hover(point,editor_palette_box(i)) { editor_brush=Editor_Brush(i) }
+	shift:=rl.IsKeyDown(.LEFT_SHIFT) || rl.IsKeyDown(.RIGHT_SHIFT)
+	button:=-1
+	for i in 0..<8 {
+		if tap && editor_hover(point,editor_button_box(i)) { button=i }
 	}
-	if undo { editor_pop_undo() }
-	if save { editor_save() }
-	if load { editor_restore() }
-	if rl.IsKeyPressed(.N) {
-		editor_push_undo()
-		editor_draft=editor_default()
-		editor_validation=editor_check(&editor_draft)
-		editor_status="Starter floor restored. Z can undo."
+	if button==0 || rl.IsKeyPressed(.Z) && !shift {
+		editor_change_history(false)
+		return true
 	}
-	if play {
-		if editor_validation.problem!="" { editor_status="Fix the red issue before testing." }
+	if button==1 || ctrl && rl.IsKeyPressed(.Y) || shift && rl.IsKeyPressed(.Z) {
+		editor_change_history(true)
+		return true
+	}
+	if button==2 || ctrl && rl.IsKeyPressed(.S) {
+		if editor_current_name.len==0 || shift { editor_new_name_dialog(false) }
+		else { editor_store_current(false) }
+		return true
+	}
+	if button==3 || ctrl && rl.IsKeyPressed(.D) { editor_new_name_dialog(true); return true }
+	if button==4 || ctrl && rl.IsKeyPressed(.O) { editor_open_room_dialog(); return true }
+	if button==6 || rl.IsKeyPressed(.Q) {
+		editor_select_mode=!editor_select_mode
+		editor_drag_active=false
+		editor_selection_start=-1
+		editor_status="Drag a region; Ctrl+C then Ctrl+V at the destination." if editor_select_mode else "Paint mode restored."
+		return true
+	}
+	if button==7 || rl.IsKeyPressed(.B) || rl.IsKeyPressed(.N) {
+		template:=button==7 || !rl.IsKeyPressed(.N)
+		prompt:="Unsaved draft. Click Template or press B again to replace." if template else "Unsaved draft. Press N again to replace."
+		if editor_dirty && editor_status!=prompt { editor_status=prompt }
+		else { editor_start_copy(template) }
+		return true
+	}
+	if button==5 || rl.IsKeyPressed(.T) {
+		if editor_validation.problem!="" { editor_status="Fix the outlined red issue before testing." }
 		else {
 			launch_editor_game(g)
 			if g.editor_room>0 {
@@ -193,26 +221,42 @@ editor_menu :: proc(g:^Game) -> bool {
 		}
 		return true
 	}
+	keys := [9]rl.KeyboardKey{.ZERO,.ONE,.TWO,.THREE,.FOUR,.FIVE,.SIX,.SEVEN,.EIGHT}
+	for key,i in keys {
+		if rl.IsKeyPressed(key) || tap && editor_hover(point,editor_palette_box(i)) {
+			editor_brush=Editor_Brush(i)
+			editor_select_mode=false
+			editor_drag_active=false
+			return true
+		}
+	}
 	hit:=editor_grid_at(point)
+	if ctrl && rl.IsKeyPressed(.C) {
+		if editor_copy_rectangle(&editor_draft,editor_selected,&editor_clipboard) { editor_status="Copied region including empty cells and markers." }
+		else { editor_status="Press Q and drag a grid region to copy." }
+		return true
+	}
+	if ctrl && rl.IsKeyPressed(.V) {
+		before:=editor_draft
+		if editor_paste_rectangle(&editor_draft,&editor_clipboard,hit) {
+			editor_commit(before)
+			editor_status="Pasted. Included unique markers moved here."
+		} else { editor_status="Paste needs a copied region that fits at the pointer." }
+		return true
+	}
 	if !left && !right {
 		editor_drag_active=false
-		editor_drag_cell=-1
-	} else if hit>=0 {
-		if !editor_drag_active {
-			editor_push_undo()
-			editor_drag_active=true
+		editor_drag_cell,editor_selection_start=-1,-1
+	} else if editor_select_mode && !right {
+		if tap { editor_selection_start=hit }
+		if hit>=0 && editor_selection_start>=0 { editor_selected=editor_selection(editor_selection_start,hit) }
+	} else {
+		if tap || right_tap {
+			editor_stroke_saved=false
+			editor_drag_active=hit>=0
 			editor_drag_cell=hit
 		}
-		if left || right {
-			brush:=Editor_Brush.Erase if right else editor_brush
-			before:=editor_draft
-			editor_brush_line(&editor_draft,brush,editor_drag_cell,hit)
-			if editor_draft!=before {
-				editor_validation=editor_check(&editor_draft)
-				editor_status=""
-			}
-		}
-		editor_drag_cell=hit
+		if editor_drag_active { editor_stroke(hit,Editor_Brush.Erase if right else editor_brush) }
 	}
 	return true
 }
@@ -247,6 +291,8 @@ editor_draw :: proc(g:^Game) {
 	block(0,0,W,H,INK)
 	rw_text("REWIND  /  LOCAL WORKSHOP",24,20,31,LIGHT)
 	rw_text("Paint a room, then prove it with a real run.",25,60,18,TEAL)
+	room_title:="UNNAMED DRAFT" if editor_current_name.len==0 else editor_name_text(&editor_current_name)
+	rw_text(room_title,550,62,19,GOLD if editor_dirty else LIGHT)
 	rw_text("F2   CLOSE WORKSHOP",1006,29,17,LIGHT)
 	block(ED_GRID_X,ED_GRID_Y,ED_GRID_W,ED_GRID_H,rl.Color{17,33,53,255})
 	point:=editor_mouse_position()
@@ -260,10 +306,26 @@ editor_draw :: proc(g:^Game) {
 			block(b.x+1,b.y+4,b.width-2,17,alpha(TEAL,140))
 			for j in 0..<int(w/9) { block(b.x+f32(j*9),b.y+24,5,2,alpha(TEAL,160)) }
 		}
+		if editor_validation.marked[i] {
+			color:=HOT if editor_validation.problem!="" else GOLD
+			block(b.x+2,b.y+2,b.width-4,b.height-4,alpha(color,55))
+			rl.DrawRectangleLinesEx({b.x+2,b.y+2,b.width-4,b.height-4},2,color)
+		}
 		rl.DrawRectangleLinesEx(b,1,alpha(LIGHT,25))
 	}
 	hit:=editor_grid_at(point)
 	if hit>=0 { rl.DrawRectangleLinesEx(editor_grid_box(hit),2,editor_brush_colors[editor_brush]) }
+	q:=editor_selected
+	if q.w>0 && q.h>0 {
+		b:=Rect{ED_GRID_X+f32(q.x*ED_UI_CELL),ED_GRID_Y+f32(q.y*ED_UI_CELL),f32(q.w*ED_UI_CELL),f32(q.h*ED_UI_CELL)}
+		rl.DrawRectangleLinesEx(b,3,TEAL)
+	}
+	if hit>=0 && (rl.IsKeyDown(.LEFT_CONTROL) || rl.IsKeyDown(.RIGHT_CONTROL)) && editor_clipboard.box.w>0 {
+		b:=editor_grid_box(hit)
+		b.width,b.height=f32(editor_clipboard.box.w*ED_UI_CELL),f32(editor_clipboard.box.h*ED_UI_CELL)
+		color:=TEAL if b.x+b.width<=ED_GRID_X+ED_GRID_W && b.y+b.height<=ED_GRID_Y+ED_GRID_H else HOT
+		rl.DrawRectangleLinesEx(b,2,alpha(color,190))
+	}
 	editor_draw_marker(editor_draft.spawn,"S",editor_brush_colors[4])
 	editor_draw_marker(editor_draft.exit,"X",editor_brush_colors[5])
 	editor_draw_marker(editor_draft.checkpoint,"C",editor_brush_colors[6])
@@ -276,22 +338,22 @@ editor_draw :: proc(g:^Game) {
 	}
 	rw_text("BRUSHES   /   0-8",ED_PANEL_X,112,17,LIGHT)
 	for name,i in editor_brush_names { editor_draw_button(editor_palette_box(i),name,editor_brush_colors[i],int(editor_brush)==i,point) }
-	for name,i in ([4]string{"UNDO  Z","SAVE","LOAD","TEST  T"}) {
-		editor_draw_button(editor_button_box(i),name,TEAL,false,point)
+	for name,i in ([8]string{"UNDO Z","REDO ^Y","SAVE","DUPLICATE","OPEN","TEST T","SELECT Q","TEMPLATE B"}) {
+		editor_draw_button(editor_button_box(i),name,TEAL,i==6 && editor_select_mode,point)
 	}
-	rw_text("L-drag paints / R-drag erases",ED_PANEL_X,453,15,LIGHT)
-	rw_text("Ctrl+S save / Ctrl+O load",ED_PANEL_X,476,15,LIGHT)
-	rw_text("N starter / ferry goes right",ED_PANEL_X,499,15,LIGHT)
-	rw_text("E: trigger switch in test",ED_PANEL_X,522,14,LIGHT)
-	if editor_has_proof() { rw_text("SOLUTION REPLAY VERIFIED",ED_PANEL_X,568,16,TEAL) }
-	else { rw_text("NO VERIFIED SOLUTION",ED_PANEL_X,568,16,GOLD) }
-	rw_text("Only this exact room is certified.",ED_PANEL_X,594,14,LIGHT)
+	rw_text("Ctrl+C / V: region at pointer",ED_PANEL_X,535,14,LIGHT)
+	rw_text("Ctrl+Shift+S: save as new",ED_PANEL_X,554,14,LIGHT)
+	if editor_has_proof() { rw_text("SOLUTION REPLAY VERIFIED",ED_PANEL_X,582,16,TEAL) }
+	else if editor_proof_stale { rw_text("STALE PROOF / RUN AGAIN",ED_PANEL_X,582,16,GOLD) }
+	else { rw_text("NO VERIFIED SOLUTION",ED_PANEL_X,582,16,GOLD) }
+	rw_text("E: trigger switch during test",ED_PANEL_X,606,14,LIGHT)
 	status:="Layout check passed. Complete a test run to prove the route."
 	color:=TEAL
 	if editor_validation.problem!="" { status,color=editor_validation.problem,HOT }
 	else if editor_validation.caution!="" { status,color=editor_validation.caution,GOLD }
 	rw_text(status,24,645,21,color)
 	rw_text(editor_status,24,679,17,LIGHT)
+	if editor_dialog!=.Closed { editor_dialog_draw(point) }
 }
 
 editor_mechanism_step :: proc(g:^Game, cmd:Controls) {
