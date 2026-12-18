@@ -1,3 +1,41 @@
+# Rewind – Lần 9: Đài Nhịp
+
+Bảy phòng tùy chọn từ hub bằng **Ctrl+F7**. Giữ nguyên nhịp 120 Hz, năm
+màn gốc, hiệu ứng lùi và hành vi cũ khi không có thiết bị nhịp.
+
+| Mục | Thay đổi |
+|---:|---|
+| 1 | Chu kỳ nhóm dùng số bước nguyên, có pha khởi đầu và cửa sổ nửa mở. |
+| 2 | Cửa chỉ khép khi chỗ đó trống; người hoặc bóng chặn cửa không bị kẹp. Điểm lùi cũng xét cửa đang đóng theo nhịp. |
+| 3 | Bục hiện/mất theo pha riêng của từng nhóm; không dùng lại một bục đã mất làm chỗ đứng khi tua. |
+| 4 | Chỉ bóng đè bàn hãm mới giữ đồng hồ nhóm tương ứng; nhóm khác vẫn chạy. |
+| 5 | E ở công tắc dịch nhóm đó nửa chu kỳ, không lùi hoặc viết lại đồng hồ. |
+| 6 | Trong đoạn lùi, đồng hồ và thiết bị giữ nguyên trạng thái; chơi lại trả về pha mở màn. |
+| 7 | Wait for Green: đọc trạng thái cửa và qua theo nhịp. |
+| 8 | Offset Steps: hai bục lệch pha, không đoán theo cùng một nhịp. |
+| 9 | The Echo Brake: giữ một nhóm bằng bóng, nhóm khác chạy; có cách qua nếu giữ cửa lúc đóng. |
+| 10 | Half a Beat: gạt đúng công tắc để hiện điểm đáp thật. |
+| 11 | Two Ways Through: đường thấp chờ cửa hoặc đường cao ngắn hơn. |
+| 12 | The Second Pass: làm quen cửa sổ pha ở đoạn qua kế tiếp. |
+| 13 | Clockwork Relay: kết hợp cửa, bục, hãm và công tắc phục hồi từ bờ khô. |
+| 14 | Nhân vật nghiêng khi đổi hướng dựa vào lịch sử thật, bàn chân và va chạm không đổi. |
+| 15 | Nền bánh răng, trục và vạch nhịp vẽ cục bộ, không cần asset. |
+| 16 | Thanh pha, biểu tượng đứng/mất và tín hiệu cửa giữ đọc được không cần tiếng hay nháy. |
+| 17 | Bộ chọn bảy phòng có Anh/Việt, chuẩn hình nhỏ và nút theo thiết bị. |
+| 18 | Workshop H đặt cửa nhịp. |
+| 19 | Workshop Y đặt bục hai pha; F chọn nửa chu kỳ đặc. |
+| 20 | Workshop X đặt bàn hãm bóng gắn nhóm cụ thể. |
+| 21 | Chọn nhóm, chỉnh chu kỳ và lệch pha bằng các bước nguyên. |
+| 22 | Cảnh báo cấu hình/pha rủi ro, không biến lời giải chưa chạy thành chứng nhận. |
+| 23 | V7 chỉ khi có thiết bị nhịp; phòng cũ và lời giải chuẩn giữ định dạng, đổi nhịp phải xác minh lại. |
+| 24 | Replay ghi cửa mở/đóng/giữ và hãm theo sự kiện thật. |
+| 25 | Giữ riêng các mốc hãm quan trọng khi các mốc pha đã đầy. |
+| 26 | Hồ sơ Đài Nhịp tách riêng theo phòng và bố cục; luyện không ghi. |
+| 27 | RWR1 kiểm lại đúng chu kỳ, bố cục, từng input và kết quả. |
+| 28 | Hai lượt stress 32.400 bước với bảo vệ người/bóng và vòng sự kiện. |
+| 29 | 15 tổ hợp chiến dịch và các proof cũ, gồm đủ năm phòng chùm LAN8, tái hiện nguyên kết quả. |
+| 30 | Gói chạy riêng thử đường bằng mắt khi không có tiếng và cả hai lần chết gai thông thường. |
+
 # Rewind – Lần 8: Xưởng Thử Máy và chùm phòng Workshop
 
 Ctrl+F4 ở hub mở chùm mẫu năm phòng. Gói RPK/RPX tùy chọn chạy riêng,

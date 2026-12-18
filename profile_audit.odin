@@ -18,20 +18,22 @@ rpa_replay :: proc(src:[]byte, expected:string) -> RPA_Status {
 	p:=RT_File_Stamp{size=i64(len(src))}
 	copy(p.h[:],src[:RT_HEAD])
 	pos:=RT_HEAD
-	if rt_get32(p.h[:],0)==RCH_MAGIC {
-		if len(src)<RT_HEAD+RCH_META { return .MALFORMED }
-		copy(p.meta[:],src[RT_HEAD:RT_HEAD+RCH_META])
-		pos+=RCH_META
+	magic:=rt_get32(p.h[:],0)
+	if magic==RCH_MAGIC || magic==RT_RHYTHM_MAGIC {
+		if len(src)<RT_HEAD+len(p.meta) { return .MALFORMED }
+		copy(p.meta[:],src[RT_HEAD:RT_HEAD+len(p.meta)])
+		pos+=len(p.meta)
 	}
 	t:RT_Tape
-	known:bool
-	if rt_parse_stamp(&p,&t,&known)!="" { return .MALFORMED }
+	known,layout:bool
+	if rt_parse_stamp(&p,&t,&known,&layout)!="" { return .MALFORMED }
 	if t.challenge.board_n>0 {
 		n:=t.challenge.board_n
 		copy(t.challenge.board[:n],src[pos:pos+n])
 		pos+=n
 	}
 	fingerprint:=hash.fnv64a(p.h[:32])
+	if t.rhythm_id>0 { fingerprint=hash.fnv64a(p.meta[:],fingerprint) }
 	if t.challenge.id>0 {
 		fingerprint=hash.fnv64a(p.meta[:],fingerprint)
 		fingerprint=hash.fnv64a(t.challenge.board[:t.challenge.board_n],fingerprint)
@@ -49,6 +51,7 @@ rpa_replay :: proc(src:[]byte, expected:string) -> RPA_Status {
 	route,matched:=rpa_scope(&t,expected)
 	if !matched { return .HASH_OR_LAYOUT_MISMATCH }
 	if !known { return .UNSUPPORTED_VERSION }
+	if !layout { return .HASH_OR_LAYOUT_MISMATCH }
 	if t.challenge.id>0 {
 		g:Game
 		if !rch_launch(&t,&g) { return .HASH_OR_LAYOUT_MISMATCH }
@@ -75,6 +78,7 @@ rpa_scope :: proc(t:^RT_Tape,expected:string) -> (int,bool) {
 	if t.practice { scope="p" }
 	if t.wind_id>0 { scope,room="s",rt_station_scope(t) }
 	if t.water_id>0 { scope,room="t",rt_tide_scope(t) }
+	if t.rhythm_id>0 { scope,room="r",rt_rhythm_scope(t) }
 	if t.challenge.id>0 { scope,room="h",t.challenge.id }
 	id,ok:=strconv.parse_int(slots[1])
 	if !ok || id!=room || slots[0]!=scope { return -1,false }
@@ -222,7 +226,7 @@ rpa_pack_replay :: proc(src:[]byte,hint:string) -> RPA_Status {
 			}
 		}
 	}
-	if h[4]!=PK_REPLAY_ABI || rt_get64(h,56)!=pk_engine() { return .UNSUPPORTED_VERSION }
+	if h[4]!=PK_REPLAY_ABI || !pk_version_ok(rt_get64(h,56)) { return .UNSUPPORTED_VERSION }
 	return .STRUCTURE_ONLY
 }
 

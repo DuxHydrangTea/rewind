@@ -18,12 +18,14 @@ main :: proc() {
 		os.exit(2)
 	}
 	if arg=="--verify-water" { verify_water_suite(); return }
+	if arg=="--verify-rhythm" { verify_rhythm_suite(); return }
 	if arg=="--verify-packs" { verify_pack_suite(); return }
 	if arg=="--audit-profile-item" { profile_audit_entry(os.args); return }
 	if arg=="--workshop-transfer" { editor_transfer_entry(os.args); return }
 	if arg=="--verify-legacy-profile" { verify_legacy_profile(); return }
 	if arg=="--fixture-challenge" { challenge_fixture_entry(os.args); return }
 	if arg=="--fixture-water" { water_fixture_entry(os.args); return }
+	if arg=="--fixture-rhythm" { rhythm_fixture_entry(os.args); return }
 	if arg=="--fixture-replay" { replay_fixture_entry(os.args); return }
 	if arg=="--replay" || arg=="--verify-replay" { replay_file_entry(os.args,arg=="--replay"); return }
 	hidden:=arg=="--smoke" || arg=="--snap" || arg=="--benchmark"
@@ -44,6 +46,10 @@ main :: proc() {
 	editor_init()
 	if hidden { smoke(arg=="--snap"); return }
 	run(arg=="--demo",&initial_pack if pack_requested else nil)
+}
+
+rhythm_shortcut :: proc() -> bool {
+	return rl.IsKeyPressed(.F7) && (rl.IsKeyDown(.LEFT_CONTROL) || rl.IsKeyDown(.RIGHT_CONTROL))
 }
 
 water_shortcut :: proc() -> bool {
@@ -85,6 +91,22 @@ menu_controls :: proc(g,drill:^Game, demo:^bool, r:^Run_Recorder, selection:^int
 	if g.editor_room>0 {
 		if buttons.pause && g.mode==.Pause { g.mode=.Play }
 		else if buttons.pause && g.mode==.Play { g.mode=.Pause }
+		return
+	}
+	if g.mode==.Rhythm_Menu {
+		if rhythm_picker_back(buttons) || rhythm_shortcut() { g.mode=.Menu; return }
+		selection^=rhythm_picker_move(selection^,buttons)
+		if room:=rhythm_picker_click(); room>0 || enter || buttons.practice {
+			g.rec=r
+			launch_rhythm(g,room if room>0 else selection^,!buttons.practice)
+			demo^=false
+		}
+		return
+	}
+	if (rhythm_shortcut() && (g.mode==.Menu || g.mode==.Over || g.mode==.Won || g.mode==.Pause ||
+	    (g.rhythm_id>0 && g.mode==.Play))) || (g.mode==.Menu && rhythm_hub_click()) {
+		selection^=max(1,g.rhythm_id)
+		g.mode=.Rhythm_Menu
 		return
 	}
 	if g.mode==.Water_Menu {
@@ -133,7 +155,7 @@ menu_controls :: proc(g,drill:^Game, demo:^bool, r:^Run_Recorder, selection:^int
 		return
 	}
 	if (g.mode==.Menu || g.mode==.Over || g.mode==.Won || g.remix_id>0) &&
-	   (rl.IsKeyPressed(.F7) || (g.remix_id>0 && rl.IsKeyPressed(.F8))) {
+	   ((rl.IsKeyPressed(.F7) && !rhythm_shortcut()) || (g.remix_id>0 && rl.IsKeyPressed(.F8))) {
 		id:=weekly_now() if rl.IsKeyPressed(.F7) else g.remix_id%WEEKLY_COUNT+1
 		load_weekly(g,id)
 		demo^=false
@@ -166,7 +188,8 @@ menu_controls :: proc(g,drill:^Game, demo:^bool, r:^Run_Recorder, selection:^int
 		if rl.IsKeyPressed(.K) { g.skip_fx=!g.skip_fx }
 		if buttons.practice { selection^=0; g.mode=.Practice_Menu; return }
 		if enter {
-			if g.water_id>0 { g.rec=r; launch_water(g,g.water_id) }
+			if g.rhythm_id>0 { g.rec=r; launch_rhythm(g,g.rhythm_id,!g.rhythm_practice) }
+			else if g.water_id>0 { g.rec=r; launch_water(g,g.water_id) }
 			else if g.wind_id>0 { g.rec=r; launch_wind(g,g.wind_id) }
 			else if g.remix_id>0 { load_weekly(g,g.remix_id) }
 			else if g.annex_id>0 { launch_annex(g,g.annex_id) }
@@ -174,7 +197,7 @@ menu_controls :: proc(g,drill:^Game, demo:^bool, r:^Run_Recorder, selection:^int
 			else { restart(g) }
 		}
 	}
-	if g.mode==.Play && g.practice && g.wind_id==0 && g.water_id==0 && rl.IsKeyPressed(.C) {
+	if g.mode==.Play && g.practice && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && rl.IsKeyPressed(.C) {
 		p:=safe_beacon(g)
 		if past_clear(g,p) {
 			record_practice_reset(g.rec,g)
@@ -199,6 +222,7 @@ restart_current :: proc(g,drill:^Game,t:^Training,demo:bool,r:^Run_Recorder) {
 	if g.editor_room>0 { launch_editor_game(g); return }
 	if g.checkpoint_drill { reset_checkpoint_drill(g,drill); training_clean(t); return }
 	if t.kind!=.None { training_start(g,t,t.kind); return }
+	if g.rhythm_id>0 { g.rec=r; launch_rhythm(g,g.rhythm_id,!g.rhythm_practice); return }
 	if g.water_id>0 { launch_water(g,g.water_id); return }
 	if g.wind_id>0 { launch_wind(g,g.wind_id); return }
 	if g.annex_id>0 { launch_annex(g,g.annex_id); return }
@@ -261,7 +285,7 @@ resolve_overlay :: proc(g:^Game,dt:f32,action:bool) {
 		if g.rec!=nil { record_review_input(g.rec) }
 		if g.rec!=nil { highlight_update(g.rec,dt,action,g.skip_fx) }
 		if g.rec==nil || !g.rec.showcase { advance_room(g) }
-	case .Menu,.Play,.Over,.Won,.Pause,.Practice_Menu,.Annex_Menu,.Wind_Menu,.Challenge_Menu,.Challenge_Countdown,.Water_Menu,.Pack_Menu:
+	case .Menu,.Play,.Over,.Won,.Pause,.Practice_Menu,.Annex_Menu,.Wind_Menu,.Challenge_Menu,.Challenge_Countdown,.Water_Menu,.Pack_Menu,.Rhythm_Menu:
 	}
 }
 
@@ -386,7 +410,7 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
 			continue
 		}
-		if a:=ui_hub_request(&g,buttons); a!=.None {
+		if a:=ui_hub_request(&g,buttons); a!=.None && !(g.mode==.Menu && (rhythm_shortcut() || rhythm_hub_click())) {
 			dispatch_hub(&g,&training,&demo,r,&selection,a)
 			pending,pending_action,accum=false,false,0
 			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
@@ -408,7 +432,7 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 		   (training_regular(&g) && (g.stage!=old_stage || g.ticks<old_ticks || buttons.reset)) {
 			training_clean(&training)
 		}
-		if g.mode==.Play && g.practice && g.wind_id==0 && g.water_id==0 && rl.IsKeyPressed(.C) { training.attempt_open=false }
+		if g.mode==.Play && g.practice && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && rl.IsKeyPressed(.C) { training.attempt_open=false }
 		ui_pause_input(&g,cmd,dt)
 		resolve_overlay(&g,dt,buttons.skip)
 		sound_transition(old_mode,&g,buttons.skip || g.skip_fx)
@@ -426,7 +450,7 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 			accum-=STEP
 		}
 		if g.mode==.Over && g.challenge.id!=0 { record_challenge_attempt(g.rec,&g) }
-		journey_observe(&g,r,demo,training.kind!=.None || g.challenge.id!=0 || g.water_id>0 || g.pack!=nil)
+		journey_observe(&g,r,demo,training.kind!=.None || g.challenge.id!=0 || g.water_id>0 || g.rhythm_id>0 || g.pack!=nil)
 		paint(&g,demo,selection,&training,&challenge_menu,started_frame)
 	}
 }

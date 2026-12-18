@@ -30,8 +30,9 @@ rs_scope_dir :: proc(wind:int,practice:bool) -> string {
 	if base=="" { return "" }
 	return fmt.aprintf("%s/ga-gio/room-%d",base,100+wind)
 }
-rec_station_scope :: proc(r:^Run_Recorder) -> bool { return r.wind_id>0 || r.water_id>0 }
+rec_station_scope :: proc(r:^Run_Recorder) -> bool { return r.wind_id>0 || r.water_id>0 || r.rhythm_id>0 }
 rec_run_dir :: proc(r:^Run_Recorder) -> string {
+	if r.rhythm_id>0 { return rs_rhythm_dir(r.rhythm_id) }
 	if r.water_id>0 { return rs_tide_dir(r.water_id) }
 	return rs_scope_dir(r.wind_id,r.practice)
 }
@@ -39,11 +40,11 @@ rec_run_slot :: proc(r:^Run_Recorder) -> int {
 	return r.mode if rec_station_scope(r) else r.stage*3+r.mode
 }
 rec_run_room :: proc(r:^Run_Recorder) -> int {
-	return 300+r.water_id if r.water_id>0 else 100+r.wind_id if r.wind_id>0 else r.stage+1
+	return 400+r.rhythm_id if r.rhythm_id>0 else 300+r.water_id if r.water_id>0 else 100+r.wind_id if r.wind_id>0 else r.stage+1
 }
 
 rec_station_reset :: proc(r:^Run_Recorder,fresh:bool) {
-	r.wind_proof,r.tide_proof={},{}
+	r.wind_proof,r.tide_proof,r.rhythm_proof={},{},{}
 	if !rec_station_scope(r) || !fresh { return }
 	mem.zero_item(&r.wind_best)
 	mem.zero_item(&r.wind_notes)
@@ -94,8 +95,9 @@ rec_station_archive :: proc(r:^Run_Recorder) {
 	dir:=rec_run_dir(r)
 	defer delete(dir)
 	if dir=="" { return }
-	archive:=fmt.aprintf("%s/archive",dir)
+	archive:=pk_child(dir,"archive")
 	defer delete(archive)
+	if archive=="" { return }
 	if err:=os.mkdir_all(archive,{.Read_User,.Write_User,.Execute_User}); err!=nil && err!=.Exist { return }
 	path:=fmt.aprintf("%s/pb-m%d-%016x.rewind",archive,r.mode,t.version)
 	defer delete(path)
@@ -104,12 +106,13 @@ rec_station_archive :: proc(r:^Run_Recorder) {
 		old:=new(RT_Tape)
 		defer free(old)
 		defer { delete(old.data) }
-		if rt_load(path,old)!="" || old.wind_id!=t.wind_id || old.water_id!=t.water_id || old.mode!=t.mode ||
+		if rt_load(path,old)!="" || old.wind_id!=t.wind_id || old.water_id!=t.water_id || old.rhythm_id!=t.rhythm_id || old.mode!=t.mode ||
 			old.practice!=t.practice || old.version!=t.version || !rt_replay_verify(old) { return }
 		if old.active<=t.active { return }
 	} else if e!=.Not_Exist { return }
 	h:=rt_header(t)
-	rs_replace(archive,path,h[:],t.data[:t.n])
+	if t.rhythm_id>0 { rs_replace(archive,path,h[:],t.rhythm_meta[:],t.data[:t.n]) }
+	else { rs_replace(archive,path,h[:],t.data[:t.n]) }
 }
 rt_device_caption :: proc(e:Device_Event,buf:[]byte) -> string {
 	if e.kind==.Collapse {

@@ -7,7 +7,7 @@ RT_STRIDE :: 3600
 RT_MAX_SEEK :: 8
 RT_FRAME_BUDGET :: 192
 RT_MAX_MARKS :: RT_LIMIT
-RT_Milestone :: union { Device_Event, Water_Event }
+RT_Milestone :: union { Device_Event, Water_Event, Rhythm_Event }
 RT_Mark :: struct { frame:int, death,beacon:bool, event:RT_Milestone }
 RT_Snapshot :: struct {frame:int,g:Game}
 RT_Index :: struct {
@@ -17,6 +17,7 @@ RT_Index :: struct {
 RT_Work :: enum {Pending, Good, Bad}
 RT_Validation :: struct {
 	g:Game,
+	rhythm_proof:RR_Proof,
 	frame,stride:int,
 	state:RT_Work,
 }
@@ -35,14 +36,18 @@ RT_View :: struct {
 
 rt_verify_begin :: proc(t:^RT_Tape,job:^RT_Validation,index:^RT_Index,cache:=true) {
 	job.frame,job.state=0,.Bad
+	job.rhythm_proof={}
 	if t==nil || !t.valid || t.n<=0 || t.n>RT_LIMIT || t.n>len(t.data) ||
-	   t.stage>=ROOM_COUNT || t.mode>=3 || t.wind_id>RT_WIND_COUNT || t.water_id>RT_TIDE_COUNT ||
+	   t.stage>=ROOM_COUNT || t.mode>=3 || t.wind_id>RT_WIND_COUNT || t.water_id>RT_TIDE_COUNT || t.rhythm_id>RT_RHYTHM_COUNT ||
 	   (t.challenge.id>0 && !rch_id_ok(t.challenge.id)) || ((t.wind_id>0 || t.water_id>0) && (!t.practice || t.start!=0)) ||
 	   (t.water_id>0 && (t.wind_id>0 || t.challenge.id>0 || t.active!=t.n)) || t.active<=0 || t.active>t.n ||
 	   !(t.start>=0 && t.start<=86400*7) { return }
 	if t.pack!=nil && (!pk_identity_ok(t.pack.layout,t.pack.index) || t.practice || t.start!=0 ||
-	   t.active!=t.n || t.challenge.id!=0 || t.wind_id!=0 || t.water_id!=0 || t.version!=pk_engine()) { return }
+	   t.active!=t.n || t.challenge.id!=0 || t.wind_id!=0 || t.water_id!=0 || t.rhythm_id!=0 || !pk_version_ok(t.version)) { return }
+	if t.rhythm_id>0 && (!t.practice || t.start!=0 || t.active!=t.n || t.wind_id!=0 ||
+	   t.water_id!=0 || t.challenge.id!=0 || t.version!=rt_rhythm_hash(int(t.rhythm_id))) { return }
 	rt_start_room(t,&job.g)
+	if t.rhythm_id>0 && (job.g.rhythm_id!=int(t.rhythm_id) || rr_meta(&job.g)!=t.rhythm_meta) { return }
 	job.state=.Pending
 	job.stride=max(RT_STRIDE,(t.n+RT_MAX_SEEK-1)/RT_MAX_SEEK)
 	if index!=nil {
@@ -68,6 +73,7 @@ rt_verify_batch :: proc(t:^RT_Tape,job:^RT_Validation,index:^RT_Index,budget:int
 		if g.mode==.Rewinding { finish_rewind(g) }
 		s,c:=g.serial,g.level.checkpoint
 		if g.mode!=.Play || !rt_apply(t,g,i) { job.state=.Bad; return .Bad }
+		if index!=nil && t.rhythm_id>0 { rr_capture(&job.rhythm_proof,g) }
 		if index!=nil && (s!=g.serial || c!=g.level.checkpoint) && len(index.marks)<RT_MAX_MARKS {
 			append(&index.marks,RT_Mark{frame=i+1,death=s!=g.serial,beacon=c!=g.level.checkpoint})
 		}
@@ -84,6 +90,7 @@ rt_verify_batch :: proc(t:^RT_Tape,job:^RT_Validation,index:^RT_Index,budget:int
 	if ok && index!=nil {
 		if g.wind_id>0 { rt_insert_wind_marks(t,index,g) }
 		if g.water_id>0 { rt_insert_tide_marks(t,index,g) }
+		if g.rhythm_id>0 { rt_insert_rhythm_marks(t,index,&job.rhythm_proof) }
 	}
 	job.state=.Good if ok else .Bad
 	return job.state
@@ -122,6 +129,19 @@ rt_insert_tide_marks :: proc(t:^RT_Tape,index:^RT_Index,g:^Game) {
 	rt_tide_events(g,&p)
 	for e in p.events[:p.n] {
 		// Tide has no practice-reset words: packet index equals active tick.
+		if e.tick<=t.n { rt_insert_mark(index,{frame=e.tick,event=e}) }
+	}
+}
+
+rt_insert_rhythm_marks :: proc(t:^RT_Tape,index:^RT_Index,p:^RR_Proof) {
+	// Insert brake markers first at shared ticks, for both event-seek and
+	// the two visible caption rows. The quotas have no effect on physics.
+	for i in max(0,p.brake_total-RR_BRAKE_CAP)..<p.brake_total {
+		e:=p.brakes[i%RR_BRAKE_CAP]
+		if e.tick<=t.n { rt_insert_mark(index,{frame=e.tick,event=e}) }
+	}
+	for i in max(0,p.phase_total-RR_PHASE_CAP)..<p.phase_total {
+		e:=p.phases[i%RR_PHASE_CAP]
 		if e.tick<=t.n { rt_insert_mark(index,{frame=e.tick,event=e}) }
 	}
 }
@@ -225,13 +245,13 @@ rt_confirm_card :: proc(t:^RT_Tape, hint:string) {
 	block(168,131,944,439,alpha(INK,240))
 	center_text("REPLAY DETAILS",W/2,168,4,LIGHT)
 	rooms:=ROOMS
-	heading:=rt_tide_name(int(t.water_id)) if t.water_id>0 else rt_scope_name(int(t.wind_id)) if t.wind_id>0 else rooms[t.stage]
+	heading:=rt_rhythm_name(int(t.rhythm_id)) if t.rhythm_id>0 else rt_tide_name(int(t.water_id)) if t.water_id>0 else rt_scope_name(int(t.wind_id)) if t.wind_id>0 else rooms[t.stage]
 	if t.challenge.id>0 { heading=rch_heading(&t.challenge) }
 	if t.pack!=nil { heading="EXACT PACK REPLAY" }
 	center_text(heading,W/2,247,2.6,TEAL)
 	buf:[120]u8
 	difficulty:=[3]string{"STANDARD","ASSIST","HARD"}
-	label:="TIDE" if t.water_id>0 else "STATION" if t.wind_id>0 else "PRACTICE" if t.practice else "CAMPAIGN"
+	label:="RHYTHM" if t.rhythm_id>0 else "TIDE" if t.water_id>0 else "STATION" if t.wind_id>0 else "PRACTICE" if t.practice else "CAMPAIGN"
 	room:=rt_scope_room(t)
 	descr:=fmt.bprintf(buf[:],"ROOM %d / %s / %s / %d INPUT FRAMES",room,label,difficulty[t.mode],t.n)
 	if t.valid { descr=fmt.bprintf(buf[:],"ROOM %d / %s / %s / %.2f ACTIVE S",room,label,difficulty[t.mode],f32(t.active)*STEP) }
@@ -247,7 +267,7 @@ rt_confirm_card :: proc(t:^RT_Tape, hint:string) {
 			t.pack.index+1,t.pack.layout.count,difficulty[t.mode],t.n,prefix)
 	}
 	center_text(descr,W/2,292,1.9,LIGHT)
-	version_text:="MATCHED TIDE LAYOUT / VERSION" if t.water_id>0 else "ACCEPTED STATION VERSION" if t.wind_id>0 else "MATCHED SIMULATION VERSION" if t.version==rec_sim_checksum() else "COMPATIBLE EARLIER REPLAY VERSION"
+	version_text:="MATCHED RHYTHM ROOM / PERIOD SNAPSHOT" if t.rhythm_id>0 else "MATCHED TIDE LAYOUT / VERSION" if t.water_id>0 else "ACCEPTED STATION VERSION" if t.wind_id>0 else "MATCHED SIMULATION VERSION" if t.version==rec_sim_checksum() else "COMPATIBLE EARLIER REPLAY VERSION"
 	checksum:=fmt.bprintf(buf[:],"%s %016X",version_text,t.version)
 	if t.challenge.id>0 {
 		checksum=fmt.bprintf(buf[:],"%s %016X / ENGINE %016X",
@@ -288,6 +308,7 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 		help:="RED / DEATH     TEAL / CHECKPOINT"
 		if g.wind_id>0 { help="RED DEATH / TEAL BEACON / GOLD COLLAPSE / WHITE CARRY" }
 		if g.water_id>0 { help="RED DEATH / TEAL BEACON / GOLD VALVE / WHITE FLOAT" }
+		if g.rhythm_id>0 { help="GOLD PHASE / WHITE BRAKE / T: ACTIVE TICK" }
 		center_text(help,W/2,64,1.4,LIGHT)
 	}
 	track:=f32(W-48)
@@ -302,13 +323,17 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 			block(f32(x)-1,77,3,9,GOLD if d.kind==.Collapse else LIGHT)
 		} else if e,tide:=m.event.(Water_Event); tide {
 			block(f32(x)-1,74,3,10,rt_tide_color(e))
+		} else if e,rhythm:=m.event.(Rhythm_Event); rhythm {
+			y:=f32(76)
+			if rr_brake(e) { y=70 }
+			block(f32(x)-1,y,3,10,rr_color(e))
 		} else {
 			if x==last { continue }
 			last=x
 			block(f32(x)-1,83,3,14,HOT if m.death else TEAL)
 		}
 	}
-	if g.wind_id>0 || g.water_id>0 {
+	if g.wind_id>0 || g.water_id>0 || g.rhythm_id>0 {
 		shown:=0
 		for m in index.marks {
 			if m.frame!=v.frame { continue }
@@ -321,6 +346,9 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 			} else if e,tide:=m.event.(Water_Event); tide {
 				caption=rt_tide_caption(e,buf[:])
 				color=rt_tide_color(e)
+			} else if e,rhythm:=m.event.(Rhythm_Event); rhythm {
+				caption=rr_caption(e,buf[:])
+				color=rr_color(e)
 			}
 			if caption!="" {
 				y:=f32(131+shown*28)

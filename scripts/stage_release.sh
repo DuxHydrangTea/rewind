@@ -38,36 +38,39 @@ tar -xzf "$archive" -C "$scratch/extracted"
 if [[ $version == rewind-lan-2 ]]; then
   bash "$scratch/extracted/scripts/verify_release_round_two.sh" "$root" "$tree" "$scratch/standalone/$version" "$scratch"
 fi
-if [[ $version == rewind-lan-[345678] ]]; then
+if [[ $version == rewind-lan-[3456789] ]]; then
   bash "$scratch/extracted/scripts/verify_release_round_three.sh" "$root" "$scratch/standalone/$version" "$scratch"
 fi
-if [[ $version == rewind-lan-[45678] ]]; then
+if [[ $version == rewind-lan-[456789] ]]; then
   bash "$scratch/extracted/scripts/verify_release_round_four.sh" "$root" "$scratch/standalone/$version" "$scratch"
 fi
-if [[ $version == rewind-lan-[5678] ]]; then
+if [[ $version == rewind-lan-[56789] ]]; then
   bash "$scratch/extracted/scripts/verify_release_round_five.sh" "$root" "$scratch/standalone/$version" "$scratch"
   if [[ $version == rewind-lan-5 && ${REWIND_QA_COMPARE:-0} == 1 ]]; then
     bash "$scratch/extracted/scripts/compare_perf_round_five.sh" "$root" "$scratch/standalone/$version" "$scratch"
   fi
 fi
-if [[ $version == rewind-lan-[678] ]]; then
+if [[ $version == rewind-lan-[6789] ]]; then
   PYTHONDONTWRITEBYTECODE=1 python3 "$scratch/extracted/scripts/test_rewind_profiles.py"
   python3 "$scratch/extracted/scripts/rewind_profiles.py" --vault "$scratch/profile-vault" create standalone
   python3 "$scratch/extracted/scripts/rewind_profiles.py" --vault "$scratch/profile-vault" snapshot standalone clean
   python3 "$scratch/extracted/scripts/rewind_profiles.py" --vault "$scratch/profile-vault" verify clean
   python3 "$scratch/extracted/scripts/rewind_profiles.py" --vault "$scratch/profile-vault" restore clean new-copy
 fi
-if [[ $version == rewind-lan-[78] ]]; then
+if [[ $version == rewind-lan-[789] ]]; then
   bash "$scratch/extracted/scripts/verify_release_round_seven.sh" "$root" "$scratch/standalone/$version" "$scratch"
 fi
-if [[ $version == rewind-lan-8 ]]; then
+if [[ $version == rewind-lan-[89] ]]; then
   bash "$scratch/extracted/scripts/verify_release_round_eight.sh" "$root" "$scratch/standalone/$version" "$scratch"
+fi
+if [[ $version == rewind-lan-9 ]]; then
+  bash "$scratch/extracted/scripts/verify_release_round_nine.sh" "$root" "$scratch/standalone/$version" "$scratch"
 fi
 if [[ -n ${REWIND_QA_XVFB:-} ]]; then
   flags=(--check-drill)
-  if [[ $version == rewind-lan-[2345678] ]]; then flags+=(--check-training); fi
-  if [[ $version == rewind-lan-[345678] ]]; then flags+=(--check-station); fi
-  if [[ $version == rewind-lan-[45678] ]]; then flags+=(--check-challenge --check-journey); fi
+  if [[ $version == rewind-lan-[23456789] ]]; then flags+=(--check-training); fi
+  if [[ $version == rewind-lan-[3456789] ]]; then flags+=(--check-station); fi
+  if [[ $version == rewind-lan-[456789] ]]; then flags+=(--check-challenge --check-journey); fi
   python3 "$scratch/extracted/scripts/verify_frontend.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB" "${flags[@]}"
   if [[ $version == rewind-lan-6 ]]; then
     PYTHONDONTWRITEBYTECODE=1 python3 "$scratch/extracted/scripts/verify_profile_help_frontend.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB"
@@ -77,6 +80,9 @@ if [[ -n ${REWIND_QA_XVFB:-} ]]; then
   fi
   if [[ $version == rewind-lan-8 ]]; then
     PYTHONDONTWRITEBYTECODE=1 python3 "$scratch/extracted/scripts/verify_pack_frontend.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB"
+  fi
+  if [[ $version == rewind-lan-9 ]]; then
+    PYTHONDONTWRITEBYTECODE=1 python3 "$scratch/extracted/scripts/verify_rhythm_frontend.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB"
   fi
   if [[ $version == rewind-lan-5 && ${REWIND_QA_STRESS:-0} == 1 ]]; then
     python3 "$scratch/extracted/scripts/verify_perf_round_five.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB" --expect-cooperative

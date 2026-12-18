@@ -9,13 +9,16 @@ rt_write_tape :: proc(t:^RT_Tape,path:string) -> os.Error {
 	h:=rt_header(t)
 	f,e:=os.open(path,{.Write,.Create,.Excl},{.Read_User,.Write_User})
 	if e!=nil { return e }
-		a,e1:=os.write(f,h[:])
+	a,e1:=os.write(f,h[:])
 	meta_ok:=true
 	if t.challenge.id>0 {
 		m:=rch_encode_meta(&t.challenge)
 		x,er:=os.write(f,m[:])
 		y,er2:=os.write(f,t.challenge.board[:t.challenge.board_n])
 		meta_ok=x==RCH_META && y==t.challenge.board_n && er==nil && er2==nil
+	} else if t.rhythm_id>0 {
+		n,err:=os.write(f,t.rhythm_meta[:])
+		meta_ok=n==RR_META && err==nil
 	}
 	b,e2:=os.write(f,t.data[:t.n])
 	e3:=os.close(f)

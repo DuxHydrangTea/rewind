@@ -59,6 +59,7 @@ editor_draw_gale_brush_hint :: proc() {
 		rw_text(labels[editor_tune_crumble],ED_PANEL_X,555,18,LIGHT)
 		rw_text("[ / ] changes delay",ED_PANEL_X,606,13,LIGHT)
 	case .Water,.Valve: editor_draw_tide_hint()
+	case .Shutter,.Phase,.Brake: editor_draw_beat_hint()
 	case .Belt:
 		rw_text("BELT / MARKED ECHOES ONLY",ED_PANEL_X,535,13,TEAL)
 		rw_text("RIGHT >" if editor_tune_belt==1 else "< LEFT",ED_PANEL_X,555,18,LIGHT)

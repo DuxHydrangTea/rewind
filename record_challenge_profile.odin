@@ -32,6 +32,7 @@ rch_dir :: proc(z:^RCH_Stamp) -> string {
 }
 rec_tape_dir :: proc(t:^RT_Tape) -> string {
 	if t.challenge.id>0 { return rch_dir(&t.challenge) }
+	if t.rhythm_id>0 { return rs_rhythm_dir(int(t.rhythm_id),t.version) }
 	if t.water_id>0 { return rs_tide_dir(int(t.water_id),t.version) }
 	return rs_scope_dir(int(t.wind_id),t.practice)
 }
@@ -101,13 +102,13 @@ rch_load_other :: proc(z:^RCH_Stamp) -> bool {
 
 rch_begin :: proc(r:^Run_Recorder,g:^Game) {
 	r.chall={}
-	r.stage,r.mode,r.practice,r.wind_id,r.water_id=g.stage,int(g.difficulty),true,g.wind_id,0
+	r.stage,r.mode,r.practice,r.wind_id,r.water_id,r.rhythm_id=g.stage,int(g.difficulty),true,g.wind_id,0,0
 	rt_begin(r,g)
 	t:=&r.tape
 	z:=&t.challenge
 	z.id,z.rules,z.layout=g.challenge.id,g.challenge.rules,g.challenge.layout
 	z.scope,z.room=rch_scope(g)
-	t.wind_id,t.water_id,t.version=0,0,rch_engine()
+	t.wind_id,t.water_id,t.rhythm_id,t.version=0,0,0,rch_engine()
 	if z.id==RCH_WORKSHOP {
 		board:=editor_challenge_snapshot()
 		defer delete(board)

@@ -59,6 +59,7 @@ past_clear :: proc(g:^Game,p:Player) -> bool {
 	if g.annex_id>0 {
 		for box in annex_solids(g) { if overlap(b,box) { return false } }
 	}
+	if g.rhythm.layout.group_count>0 && !rhythm_restore_clear(g,p,projected) { return false }
 	beam:=beam_rect(g)
 	return !overlap(b,beam) && !overlap(projected,beam) &&
 	       (g.annex_id==0 || (!annex_hazard(g,b) && !annex_hazard(g,projected)))
@@ -123,6 +124,7 @@ landing_hint :: proc(g:^Game,p:Player) -> (Rect,bool) {
 		tmp.time+=STEP
 		tmp.ticks+=1
 		move_ferry(&tmp)
+		if tmp.rhythm.layout.group_count>0 { rhythm_step(&tmp,{}) }
 		if tmp.devices.layout.crumble_count>0 || tmp.devices.layout.belt_count>0 { device_step(&tmp) }
 		if tmp.annex_id>0 { annex_tick(&tmp,{}) }
 		if tmp.water.layout.basin_count>0 { water_step(&tmp,{}) }
@@ -295,6 +297,9 @@ finish_rewind :: proc(g:^Game) {
 	}
 	if p.ground<0 && g.annex_id>0 {
 		for b,i in annex_solids(g) { if overlap(test,b) { p.ground=ANNEX_BASE+i; break } }
+	}
+	if p.ground<0 && g.rhythm.layout.group_count>0 {
+		for b,i in rhythm_solid_boxes(g) { if overlap(test,b) { p.ground=RHYTHM_BASE+i; break } }
 	}
 	if p.ground<0 && old_ground>=0 { p.grace=0 }
 	g.hero,g.mode=p,.Play

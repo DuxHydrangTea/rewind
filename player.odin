@@ -38,13 +38,16 @@ solve_y :: proc(p: ^Player, target: Rect, id: int) {
 	p.vy = 0
 }
 
-room_solids :: proc(g:^Game) -> [ANNEX_BASE+MAX_ANNEX_SOLIDS]Rect {
-	out:[ANNEX_BASE+MAX_ANNEX_SOLIDS]Rect
+room_solids :: proc(g:^Game) -> [RHYTHM_BASE+RHYTHM_SOLIDS]Rect {
+	out:[RHYTHM_BASE+RHYTHM_SOLIDS]Rect
 	for t,i in g.level.tiles[:g.level.count] { if tile_active(g,i) { out[i]=t.box } }
 	for e,i in g.bodies[:g.count] { out[ECHO_BASE+i]=e.box }
 	for b,i in extra_solids(g) { out[AUX_BASE+i]=b }
 	if g.annex_id>0 {
 		for b,i in annex_solids(g) { if i<MAX_ANNEX_SOLIDS { out[ANNEX_BASE+i]=b } }
+	}
+	if g.rhythm.layout.group_count>0 {
+		for b,i in rhythm_solid_boxes(g) { out[RHYTHM_BASE+i]=b }
 	}
 	return out
 }
@@ -115,6 +118,9 @@ advance_player :: proc(g: ^Game, cmd: Controls) {
 	// after that side effect, just as the original ordered solver did.
 	aux := extra_solids(g)
 	if dx!=0 { for box in aux { if x_candidate(p,box) { solve_x(p,box,dx) } } }
+	if g.rhythm.layout.group_count>0 && dx!=0 {
+		for box in rhythm_solid_boxes(g) { if x_candidate(p,box) { solve_x(p,box,dx) } }
+	}
 	p.ground = GROUND_AIR
 	pre_y:=p.body.y
 	p.body.y += p.vy*STEP
@@ -127,5 +133,8 @@ advance_player :: proc(g: ^Game, cmd: Controls) {
 	for tile,i in g.level.tiles[:g.level.count] { if y_candidate(p,tile.box) && tile_active(g,i) { solve_y(p,tile.box,i) } }
 	for echo,i in g.bodies[:g.count] { if y_candidate(p,echo.box) { solve_y(p,echo.box,ECHO_BASE+i) } }
 	for box,i in aux { if y_candidate(p,box) { solve_y(p,box,AUX_BASE+i) } }
+	if g.rhythm.layout.group_count>0 {
+		for box,i in rhythm_solid_boxes(g) { if y_candidate(p,box) { solve_y(p,box,RHYTHM_BASE+i) } }
+	}
 	if g.stage==3 && p.ground==3 && g.serial==1 && g.mechanisms.high_power { g.route_high=true }
 }

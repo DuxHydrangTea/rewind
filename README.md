@@ -31,6 +31,7 @@ bằng mã; nếu thiết bị không sẵn sàng, game vẫn chạy. Không c�
 | C (khi đang tập) | Về checkpoint ngay và giữ các bóng đã đặt trong luyện tập thường |
 | F12 | Mở bộ chọn bảy phòng Ga Gió từ hub hoặc khi đang ở Ga Gió |
 | Ctrl+F5 | Mở bảy phòng Trạm Thủy Triều; F5 không Ctrl vẫn mở Thử thách |
+| Ctrl+F7 | Mở Đài Nhịp; F7 không Ctrl giữ tác dụng cũ theo ngữ cảnh |
 | Ctrl+F4 | Mở chùm năm phòng Xưởng Thử Máy; F4 không Ctrl vẫn mở Annex |
 | J / F5 | Sổ Hành trình / bảng thử thách tự chọn |
 | F6 (hub / Pause) | Phiên bản, hồ sơ đang dùng và hướng dẫn thử bản cũ an toàn |
@@ -46,6 +47,23 @@ bóng và nhân vật tự lùi. Khi điều khiển lại được, chạy tớ
 gần bóng xanh số 1, nhảy lên đó rồi nhảy thêm một lần sang gờ đá cao. Bước vào
 vòng vàng. Bấm V nếu muốn xem mẫu. Cờ chuyển từ trắng sang xanh khi đã lưu
 checkpoint; biểu tượng mũ vàng góc phải là mạng còn lại.
+
+## Đài Nhịp (bảy phòng tùy chọn)
+
+Mở thẻ **Đài Nhịp** hoặc bấm **Ctrl+F7** ở hub. Nhìn thanh pha và biểu
+tượng cửa/bục để canh đường đi, kể cả khi tắt âm. E ở công tắc dịch
+nửa pha cho **một** nhóm; E trên bàn hãm đặt bóng nếu không cạnh công
+tắc. Bóng giữ đúng nhóm đứng lại, những nhóm khác vẫn chạy. Cửa chờ
+khi chỗ khép có người hoặc bóng; trong hiệu ứng lùi, thế giới giữ
+nguyên pha và chỉ nhân vật lùi lại. Tab ở bộ chọn là luyện tập không
+ghi kết quả. Hai lối của **Two Ways Through** khác nhau về thời điểm
+và đường đi, không phải chỉ thay tên.
+
+Trong Workshop: **H** cửa, **Y** bục nhịp, **X** bàn hãm;
+**, / .** chọn nhóm, **[ / ]** đặt chu kỳ, **mũi tên** chỉnh lệch pha,
+**F** đổi nửa chu kỳ đặc. Chỉ phòng có nhịp dùng V7; thay nhịp thì
+cần kiểm lại lời giải. Đài Nhịp lưu riêng theo phòng và bố cục.
+Kiểm tra riêng bằng `./ghost_ledger --verify-rhythm`.
 
 ## Xưởng Thử Máy và chùm phòng Workshop
 

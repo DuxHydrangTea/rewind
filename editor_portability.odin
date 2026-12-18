@@ -67,6 +67,19 @@ editor_portable_identity :: proc(r:^Editor_Room,m:^Editor_Metadata,p:^Editor_Pro
 			sha2.update(&c,packed[:])
 		}
 	}
+	if editor_beat_present(r) {
+		editor_digest_text(&c,"Workshop rhythm slots/v1")
+		for g in r.beat_groups {
+			editor_digest_num(&c,int(g.period))
+			editor_digest_num(&c,int(g.offset))
+		}
+		for b in ([3]Editor_Brush{.Shutter,.Phase,.Brake}) {
+			for p in editor_beat_parts(r,b) {
+				packed:=[3]u8{p.cell,p.group,p.half}
+				sha2.update(&c,packed[:])
+			}
+		}
+	}
 	sha2.final(&c,out.layout[:])
 
 	sha2.init_256(&c)

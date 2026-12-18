@@ -96,6 +96,7 @@ editor_verify :: proc() {
 	editor_verify_round6()
 	editor_verify_round7()
 	editor_verify_round8()
+	editor_verify_round9()
 
 	fmt.println("PASS: workshop grid/geometry, real room clear, versioned JSON and exact checksum input proof")
 }

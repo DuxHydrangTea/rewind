@@ -131,6 +131,7 @@ device_move_echo :: proc(g:^Game,id:int) {
 	next_x:=min(e.box.x+v,max(e.box.x,hi)) if v>0 else max(e.box.x+v,min(e.box.x,lo))
 	next:=e.box
 	next.x=next_x
+	if g.rhythm.layout.group_count>0 && rhythm_solid_overlap(g,next) { return }
 	for b,i in g.level.tiles[:g.level.count] {
 		if tile_active(g,i) && overlap(next,b.box) { return }
 	}

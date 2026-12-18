@@ -43,8 +43,8 @@ faint_shadow :: proc(x,y,width:f32) {
 	}
 }
 
-actor :: proc(p:Player,clock:f32,moving:bool=true,rewinding:bool=false) {
-	draw_hero_avatar(p,clock,moving,rewinding)
+actor :: proc(p:Player,clock:f32,moving:bool=true,rewinding:bool=false,turn:f32=0) {
+	draw_hero_avatar(p,clock,moving,rewinding,turn)
 }
 
 spike_belt :: proc(x,y,w:f32) {
@@ -160,6 +160,7 @@ world :: proc(g:^Game,t:^Training=nil) {
 	rl.BeginMode2D({target={scroll,0},zoom=1})
 	defer rl.EndMode2D()
 	if g.water_id>0 { draw_water_backdrop(g) }
+	if g.rhythm_id>0 { draw_rhythm_backdrop(g) }
 	if g.pack!=nil && g.mode!=.Pack_Menu { draw_pack_room_backdrop(g) }
 	has_crumble:=g.devices.layout.crumble_count>0
 	for t,i in g.level.tiles[:g.level.count] {
@@ -190,11 +191,12 @@ world :: proc(g:^Game,t:^Training=nil) {
 		}
 	}
 	if g.water.layout.basin_count>0 { draw_water_volumes(g) }
+	if g.rhythm.layout.group_count>0 { draw_rhythm_world(g) }
 	if g.level.portal.x>=0 && render_x_seen(vw,g.level.portal.x-104,g.level.portal.x+104) { gateway(g.level.portal,g.time) }
 	if t!=nil { training_draw_marks(g,t) }
 	if custom_physics(g) { editor_mechanism_draw(g) }
 	if g.annex_id>0 { annex_draw(g) }
-	else if g.remix_id==0 && !custom_physics(g) && g.wind_id==0 && g.water_id==0 {
+	else if g.remix_id==0 && !custom_physics(g) && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 {
 		draw_mechanisms(g)
 		if t==nil || t.kind==.None || t.kind==.Echo { draw_clue(g) }
 		draw_etchings(g)
@@ -232,7 +234,7 @@ world :: proc(g:^Game,t:^Training=nil) {
 		}
 	} else if g.mode!=.Over {
 		moving:=g.history_count>0 && abs(g.hero.stride-history_ago(g,0).stride)>0.001
-		actor(g.hero,g.time,moving)
+		actor(g.hero,g.time,moving,turn=hero_turn_live(g))
 	}
 }
 

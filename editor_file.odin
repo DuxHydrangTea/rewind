@@ -18,6 +18,8 @@ Editor_Document :: struct {
 	goal_checksum_high,goal_checksum_low:u32,
 	water_basins:[]int `json:"water_basins,omitempty"`,
 	water_valves:[]int `json:"water_valves,omitempty"`,
+	rhythm_groups:[]int `json:"rhythm_groups,omitempty"`,
+	rhythm_parts:[]int `json:"rhythm_parts,omitempty"`,
 }
 
 // The cap applies before parsing. Bound recursion too, including unknown keys.
@@ -68,7 +70,24 @@ editor_serialize :: proc(r:^Editor_Room,tape:[]u8,metadata:^Editor_Metadata=nil,
 			basins[i*3],basins[i*3+1],basins[i*3+2]=int(z.first),int(z.last),int(z.tune)
 			valves[i*2],valves[i*2+1]=int(v.cell),int(v.depth)
 		}
-		d.version,d.water_basins,d.water_valves=ED_VERSION,basins[:],valves[:]
+		d.version,d.water_basins,d.water_valves=ED_TIDE_VERSION,basins[:],valves[:]
+	}
+	groups:[ED_BEAT_GROUP_FIELDS]int
+	parts:[ED_BEAT_PART_FIELDS]int
+	if editor_beat_present(r) {
+		for g,i in r.beat_groups {
+			if !editor_beat_group_ok(g) { return nil }
+			groups[i*2],groups[i*2+1]=int(g.period),int(g.offset)
+		}
+		at:=0
+		for b in ([3]Editor_Brush{.Shutter,.Phase,.Brake}) {
+			for part in editor_beat_parts(r,b) {
+				if !editor_beat_part_ok(part,b) { return nil }
+				parts[at],parts[at+1],parts[at+2]=int(part.cell),int(part.group),int(part.half)
+				at+=3
+			}
+		}
+		d.version,d.rhythm_groups,d.rhythm_parts=ED_VERSION,groups[:],parts[:]
 	}
 	output,err:=json.marshal(d)
 	if err!=nil || len(output)>ED_FILE_CAP { delete(output); return nil }
@@ -100,6 +119,13 @@ editor_json_schema :: proc(bytes:[]byte) -> bool {
 				n,integer:=item.(json.Integer)
 				if !integer || n<0 || n>255 { return false }
 			}
+		case "rhythm_groups","rhythm_parts":
+			items,ok:=v.(json.Array)
+			if !ok || len(items)!=(ED_BEAT_GROUP_FIELDS if key=="rhythm_groups" else ED_BEAT_PART_FIELDS) { return false }
+			for item in items {
+				n,integer:=item.(json.Integer)
+				if !integer || n<0 || n>(1200 if key=="rhythm_groups" else 255) { return false }
+			}
 		case "author_notes":
 			notes,ok:=v.(json.String)
 			if !ok || len(notes)>ED_NOTE_CAP { return false }
@@ -117,7 +143,10 @@ editor_json_schema :: proc(bytes:[]byte) -> bool {
 	if obj["version"].(json.Integer)>=4 && "devices" not_in obj { return false }
 	has_basins:="water_basins" in obj
 	has_valves:="water_valves" in obj
-	if has_basins!=has_valves || (has_basins && obj["version"].(json.Integer)<ED_VERSION) { return false }
+	if has_basins!=has_valves || (has_basins && obj["version"].(json.Integer)<ED_TIDE_VERSION) { return false }
+	has_groups:="rhythm_groups" in obj
+	has_parts:="rhythm_parts" in obj
+	if has_groups!=has_parts || (has_groups && obj["version"].(json.Integer)<ED_VERSION) { return false }
 	if obj["version"].(json.Integer)>1 {
 		if "switch_cell" not_in obj || "gate_cell" not_in obj { return false }
 	} else {
@@ -143,6 +172,8 @@ editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=f
 	defer delete(d.author_notes)
 	defer delete(d.water_basins)
 	defer delete(d.water_valves)
+	defer delete(d.rhythm_groups)
+	defer delete(d.rhythm_parts)
 	if err!=nil || d.version<1 || d.version>ED_VERSION || len(d.cells)!=ED_SIZE || len(d.inputs)>ED_PROOF_CAP { return false }
 	if d.version==1 { d.switch_cell,d.gate_cell=-1,-1 }
 	if d.version>=4 && len(d.devices)!=ED_SIZE { return false }
@@ -165,7 +196,7 @@ editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=f
 		}
 	}
 	if len(d.water_basins)>0 || len(d.water_valves)>0 {
-		if d.version!=ED_VERSION || len(d.water_basins)!=ED_TIDE_LAYOUT_FIELDS || len(d.water_valves)!=ED_TIDE_VALVE_FIELDS { return false }
+		if d.version<ED_TIDE_VERSION || len(d.water_basins)!=ED_TIDE_LAYOUT_FIELDS || len(d.water_valves)!=ED_TIDE_VALVE_FIELDS { return false }
 		for n in d.water_basins { if n<0 || n>255 { return false } }
 		for n in d.water_valves { if n<0 || n>255 { return false } }
 		for i in 0..<ED_TIDE_CAP {
@@ -173,6 +204,25 @@ editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=f
 			v:=Editor_Tide_Valve{u8(d.water_valves[i*2]),u8(d.water_valves[i*2+1])}
 			if !editor_tide_box_valid(z) || !editor_tide_valve_valid(v) { return false }
 			room.tide[i],room.valves[i]=z,v
+		}
+	}
+	if len(d.rhythm_groups)>0 || len(d.rhythm_parts)>0 {
+		if d.version!=ED_VERSION || len(d.rhythm_groups)!=ED_BEAT_GROUP_FIELDS || len(d.rhythm_parts)!=ED_BEAT_PART_FIELDS { return false }
+		for n in d.rhythm_groups { if n<0 || n>1200 { return false } }
+		for n in d.rhythm_parts { if n<0 || n>255 { return false } }
+		for i in 0..<ED_BEAT_GROUPS {
+			g:=Editor_Beat_Group{u16(d.rhythm_groups[i*2]),u16(d.rhythm_groups[i*2+1])}
+			if !editor_beat_group_ok(g) { return false }
+			room.beat_groups[i]=g
+		}
+		at:=0
+		for b in ([3]Editor_Brush{.Shutter,.Phase,.Brake}) {
+			for &p in editor_beat_parts(&room,b) {
+				value:=Editor_Beat_Part{u8(d.rhythm_parts[at]),u8(d.rhythm_parts[at+1]),u8(d.rhythm_parts[at+2])}
+				if !editor_beat_part_ok(value,b) { return false }
+				p=value
+				at+=3
+			}
 		}
 	}
 	m:=editor_default_metadata()

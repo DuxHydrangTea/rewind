@@ -38,7 +38,7 @@ Rec_Edit :: struct {
 
 Run_Recorder :: struct {
 	visible, showcase, practice, improved, persist, high_power: bool,
-	unlocked, stage, mode, wind_id, water_id: int,
+	unlocked, stage, mode, wind_id, water_id, rhythm_id: int,
 	elapsed: f32,
 	flags: u8,
 	best, practice_best: [ROOM_COUNT][3]Rec_Track,
@@ -56,6 +56,7 @@ Run_Recorder :: struct {
 	wind_notes:Rec_Journal,
 	wind_proof:RT_Wind_Proof,
 	tide_proof:RT_Tide_Proof,
+	rhythm_proof:RR_Proof,
 	chall:RCH_Run,
 	review_block:bool,
 }
@@ -149,13 +150,14 @@ record_reset :: proc(r:^Run_Recorder,g:^Game) {
 	if r==nil { return }
 	rc_panel_close(r)
 	r.review_block=false
+	if g.rhythm_practice { r.showcase,r.tape.valid=false,false; return }
 	if g.pack!=nil { pk_record_reset(r,g); return }
 	if g.challenge.id>0 {
 		rch_begin(r,g)
 		return
 	}
-	fresh_station:=r.wind_id!=g.wind_id || r.water_id!=g.water_id || r.mode!=int(g.difficulty)
-	r.stage,r.mode,r.practice,r.wind_id,r.water_id=g.stage,int(g.difficulty),g.practice,g.wind_id,g.water_id
+	fresh_station:=r.wind_id!=g.wind_id || r.water_id!=g.water_id || r.rhythm_id!=g.rhythm_id || r.mode!=int(g.difficulty)
+	r.stage,r.mode,r.practice,r.wind_id,r.water_id,r.rhythm_id=g.stage,int(g.difficulty),g.practice,g.wind_id,g.water_id,g.rhythm_id
 	rec_station_reset(r,fresh_station)
 	r.current={magic=REC_MAGIC,slot=u8(rec_run_slot(r)),stride=4}
 	r.rolling,r.placed,r.cut={},{},{}
@@ -190,7 +192,7 @@ rec_push :: proc(s:^Rec_Shot,p:Player) {
 }
 
 record_death :: proc(r:^Run_Recorder,g:^Game) {
-	if r==nil || g.count==0 || g.challenge.id>0 || g.pack!=nil { return }
+	if r==nil || g.count==0 || g.challenge.id>0 || g.pack!=nil || g.rhythm_practice { return }
 	rn_mark(r,g,false)
 	r.notes.awaiting_return=true
 	rn_save(r)
@@ -202,7 +204,7 @@ record_death :: proc(r:^Run_Recorder,g:^Game) {
 }
 
 record_tick :: proc(r:^Run_Recorder,g:^Game) {
-	if r==nil || g.challenge.id>0 || g.pack!=nil { return }
+	if r==nil || g.challenge.id>0 || g.pack!=nil || g.rhythm_practice { return }
 	rn_landing(r,g)
 	if !rec_station_scope(r) { rec_sample(&r.current,g.hero) }
 	if r.current.ticks%4==0 { rec_push(&r.rolling,g.hero) }
@@ -226,6 +228,7 @@ record_tick :: proc(r:^Run_Recorder,g:^Game) {
 }
 
 record_finish :: proc(r:^Run_Recorder,g:^Game) {
+	if g.rhythm_practice { return }
 	if g.pack!=nil { pk_record_finish(r,g); return }
 	if g.challenge.id>0 { record_challenge_attempt(r,g); return }
 	if r==nil || r.showcase { return }
@@ -234,6 +237,7 @@ record_finish :: proc(r:^Run_Recorder,g:^Game) {
 	rt_finish(r,g)
 	if g.wind_id>0 { rt_wind_events(g,&r.wind_proof) }
 	if g.water_id>0 { rt_tide_events(g,&r.tide_proof) }
+	if g.rhythm_id>0 { rr_capture(&r.rhythm_proof,g) }
 	rc_archive_route(r,g)
 	if r.cut.landing.number==0 {
 		r.cut.after=r.rolling
@@ -264,7 +268,7 @@ rec_best :: proc(r:^Run_Recorder) -> ^Rec_Track {
 
 // Never touch Game.hero or any collider: this is paint, not a simulation.
 draw_best_ghost :: proc(r:^Run_Recorder,g:^Game) {
-	if r==nil || !r.visible || r.stage!=g.stage || r.wind_id!=g.wind_id || r.water_id!=g.water_id || r.mode!=int(g.difficulty) || g.challenge.id>0 || g.pack!=nil { return }
+	if r==nil || !r.visible || r.stage!=g.stage || r.wind_id!=g.wind_id || r.water_id!=g.water_id || r.rhythm_id!=g.rhythm_id || r.mode!=int(g.difficulty) || g.challenge.id>0 || g.pack!=nil { return }
 	t:=rec_best(r)
 	if t.n==0 { return }
 	idx:=int(min(r.current.ticks,t.ticks-1)/t.stride)
@@ -341,6 +345,10 @@ draw_highlight :: proc(r:^Run_Recorder) {
 rec_results :: proc(r:^Run_Recorder) {
 	block(0,559,W,161,alpha(INK,238))
 	block(0,559,W*min(r.elapsed/REC_DURATION,1),4,TEAL)
+	if r.rhythm_id>0 {
+		center_text(rt_rhythm_name(r.rhythm_id),W/2,622,2,TEAL)
+		return
+	}
 	if r.water_id>0 {
 		center_text(rt_tide_name(r.water_id),W/2,622,2,TEAL)
 		return

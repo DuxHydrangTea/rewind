@@ -64,6 +64,7 @@ nudge :: proc(g: ^Game, id: int, dx: f32) {
 	e := &g.bodies[id]
 	next := e.box
 	next.x = clamp(next.x+dx*0.28,e.anchor-MAX_PUSH,e.anchor+MAX_PUSH)
+	if g.rhythm.layout.group_count>0 && rhythm_solid_overlap(g,next) { return }
 	for t,i in g.level.tiles[:g.level.count] {
 		if overlap(next,t.box) && (g.devices.layout.crumble_count==0 || device_tile_live(g,i)) { return }
 	}

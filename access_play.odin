@@ -83,6 +83,7 @@ ui_hub_render :: proc(g:^Game) {
 	ui_copy(ctx,ctx,76,667,18,LIGHT)
 	ui_copy("F11 / Fullscreen    Esc / Quit","F11 / Toàn màn hình    ESC / Thoát",868,667,18,LIGHT)
 	draw_pack_hub_link()
+	draw_rhythm_hub_link()
 	profile_help_link(g)
 }
 
@@ -262,6 +263,7 @@ ui_compact_status :: proc(g:^Game) {
 	rw_card({22,16,445,38},TEAL,246)
 	ix:=g.water_id if g.water_id>0 else (g.wind_id if g.wind_id>0 else (g.annex_id if g.annex_id>0 else g.stage+1))
 	if g.pack!=nil { ix=g.pack.index+1 }
+	if g.rhythm_id>0 { ix=g.rhythm_id }
 	ui_label("ROOM","MÀN",36,29,1.36,TEAL)
 	number(ix,89,28,1.6,TEAL)
 	buf:[86]u8

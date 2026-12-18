@@ -55,7 +55,7 @@ rc_build_csv :: proc(r:^Run_Recorder,bookmarks:^RB_File,out:^strings.Builder) {
 	strings.write_string(out,"room,profile,difficulty,segment,checkpoint_from,checkpoint_to,active_ticks,active_seconds,end_active_tick,echoes,rewinds,bookmark_labels\r\n")
 	sum:=0
 	buf:[200]byte
-	profile:="tram-thuy-trieu" if r.water_id>0 else "ga-gio" if r.wind_id>0 else "practice" if r.practice else "campaign"
+	profile:="dai-nhip" if r.rhythm_id>0 else "tram-thuy-trieu" if r.water_id>0 else "ga-gio" if r.wind_id>0 else "practice" if r.practice else "campaign"
 	room:=rec_run_room(r)
 	a:=&r.notes.report
 	for i in 0..<a.splits_n {

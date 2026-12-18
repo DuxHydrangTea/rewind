@@ -29,6 +29,7 @@ ui_register_room_hints :: proc(annex_id:int, hints:[3]string) {
 ui_hint_text :: proc(g:^Game, depth:int) -> string {
 	if g.wind_id>0 { return station_hint_tier(g.wind_id,depth,false) }
 	if g.water_id>0 { return water_hint_tier(depth,false) }
+	if g.rhythm_id>0 { hints:=RHYTHM_HINT_EN; return hints[clamp(g.rhythm_id,1,RHYTHM_COUNT)-1] }
 	if depth<1 { return "" }
 	i:=clamp(depth-1,0,2)
 	if g.annex_id>0 && g.annex_id<len(ui_alt_hints) && ui_alt_hints[g.annex_id][i]!="" {
@@ -44,11 +45,11 @@ ui_hint_text :: proc(g:^Game, depth:int) -> string {
 	return hints[g.stage][i]
 }
 
-ui_hint_depth,ui_hint_room,ui_hint_annex,ui_hint_remix,ui_hint_wind,ui_hint_water: int
+ui_hint_depth,ui_hint_room,ui_hint_annex,ui_hint_remix,ui_hint_wind,ui_hint_water,ui_hint_rhythm: int
 ui_hint_time: f32
 ui_hint_tick :: proc(g:^Game, pressed:bool, dt:f32) {
-	if g.stage!=ui_hint_room || g.annex_id!=ui_hint_annex || g.remix_id!=ui_hint_remix || g.wind_id!=ui_hint_wind || g.water_id!=ui_hint_water {
-		ui_hint_room,ui_hint_annex,ui_hint_remix,ui_hint_wind,ui_hint_water=g.stage,g.annex_id,g.remix_id,g.wind_id,g.water_id
+	if g.stage!=ui_hint_room || g.annex_id!=ui_hint_annex || g.remix_id!=ui_hint_remix || g.wind_id!=ui_hint_wind || g.water_id!=ui_hint_water || g.rhythm_id!=ui_hint_rhythm {
+		ui_hint_room,ui_hint_annex,ui_hint_remix,ui_hint_wind,ui_hint_water,ui_hint_rhythm=g.stage,g.annex_id,g.remix_id,g.wind_id,g.water_id,g.rhythm_id
 		ui_hint_depth,ui_hint_time=0,0
 	}
 	if pressed && g.mode==.Play {
@@ -71,8 +72,9 @@ ui_jump_trace :: proc(g:^Game, axis:f32) -> UI_Arc {
 		move_ferry(&sim)
 		device_step(&sim)
 		if sim.water.layout.basin_count>0 { water_step(&sim,{}) }
+		if sim.rhythm.layout.group_count>0 { rhythm_step(&sim,{}) }
 		if sim.annex_id>0 { annex_tick(&sim,{}) }
-		else if !custom_physics(&sim) && sim.remix_id==0 && sim.wind_id==0 && sim.water_id==0 { update_mechanisms(&sim,{}) }
+		else if !custom_physics(&sim) && sim.remix_id==0 && sim.wind_id==0 && sim.water_id==0 && sim.rhythm_id==0 { update_mechanisms(&sim,{}) }
 		advance_player(&sim,return_command(&sim,{axis=axis,jump=i==0,held=true}))
 		if sim.annex_id>0 { annex_post(&sim) }
 		if sim.water.layout.basin_count>0 { water_air_step(&sim) }
@@ -157,6 +159,7 @@ ui_cause_text :: proc(kind:Death_Kind) -> string {
 	case .Belt: return "CONVEYOR ECHO"
 	case .Drown: return "OUT OF AIR"
 	case .Water: return "FLOATING ECHO"
+	case .Rhythm: return "BRAKE ECHO"
 	case .Annex: return "CHAMBER TRAP"
 	}
 	return "ECHO LEFT"
@@ -187,7 +190,7 @@ ui_cause_draw :: proc(g:^Game) {
 	case .Thorns: rl.DrawTriangle({x-9,y+8},{x+9,y+8},{x,y-9},HOT)
 	case .Laser: line(x-10,y,x+10,y,3,HOT); line(x-9,y+5,x+9,y+5,1,LIGHT)
 	case .Void: line(x-7,y,x,y+7,2,HOT); line(x,y+7,x+7,y,2,HOT); line(x,y-8,x,y+7,2,HOT)
-	case .Ferry,.Belt,.Water: block(x-10,y-8,20,5,GOLD); line(x-10,y+5,x+10,y+5,2,TEAL)
+	case .Ferry,.Belt,.Water,.Rhythm: block(x-10,y-8,20,5,GOLD); line(x-10,y+5,x+10,y+5,2,TEAL)
 	case .Drown: rl.DrawRing({x,y},4,8,0,360,16,HOT); line(x-7,y+7,x+7,y-7,2,LIGHT)
 	case .Annex: rw_brackets({x-8,y-8,16,16},HOT)
 	case .None: rl.DrawRing({x,y},5,8,0,360,16,HOT)
