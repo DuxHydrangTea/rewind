@@ -122,7 +122,7 @@ training_draw_hud :: proc(g:^Game,t:^Training) {
 	ui_copy("F9 Set bookmark     F10 Retry from bookmark","F9 Đánh dấu     F10 Tập lại từ dấu",232,633,17,TEAL)
 	if t.sandbox {
 		ui_copy("Bookmark sandbox / no record writes","Tập thử từ dấu / không ghi kỷ lục",59,663,15,GOLD)
-	} else if t.kind!=.None {
+	} else if t.kind!=.None && !trip_practicing(g) {
 		ui_copy("Back to exercise list","Quay lại danh sách bài tập",59,663,15,GOLD)
 	}
 	if t.notice_time<=0 { return }

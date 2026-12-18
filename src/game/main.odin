@@ -31,6 +31,7 @@ Run_App :: proc() {
 	if arg=="--verify-lien-khu" { verify_lien_khu_suite(); return }
 	if arg=="--verify-echo-links-core" { verify_echo_links_core(); verify_echo_links_boundaries(); verify_echo_overlap(); return }
 	if arg=="--verify-echo-links" { verify_echo_links_suite(); return }
+	if arg=="--verify-trip" { verify_trip_evidence(); verify_trip_visual(); return }
 	if arg=="--verify-ferry" { verify_ferry_core(); verify_ferry_exit_interlock(); verify_ferry_rooms(); verify_ferry_replay(); verify_ferry_progress(); verify_dispatch_visual(); return }
 	if arg=="--fixture-ferry" { ferry_fixture_entry(os.args); return }
 	if arg=="--verify-momentum" { verify_momentum_core(); verify_momentum_rooms(); verify_momentum_replay(); verify_momentum_progress(); verify_momentum_visual(); return }
@@ -365,6 +366,7 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 	defer if story_live(&g) { story_session={} }
 	defer momentum_close(&g)
 	defer ferry_close(&g)
+	defer trip_reset()
 	pack_session:=new(Pack_Session)
 	defer free(pack_session)
 	district_session:=new(Pack_Session)
@@ -420,6 +422,7 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 			if story_live(&g) { story_drop_input() }
 			if momentum_owned(&g) { momentum_reset_input() }
 			if ferry_owned(&g) { ferry_reset_input() }
+			if trip_practicing(&g) { trip_brake() }
 		}
 		if blocked {
 			if suspend_ui_modal_open() { suspend_ui_focus_lost() }
@@ -432,6 +435,12 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 			frame_clock.discard_next=true
 			pending,pending_action,accum=false,false,0
 			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
+			continue
+		}
+		if trip_control(&g,&training,demo,&selection,dt) {
+			pending,pending_action,accum=false,false,0
+			t:=&trip_state.exercise if trip_practicing(&g) else &training
+			paint(&g,demo,selection,t,&challenge_menu,started_frame)
 			continue
 		}
 		if ferry_owned(&g) {
@@ -608,7 +617,9 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 			if demo && g.editor_room==0 { cmd=navigator(&g) }
 			before:=g.mode
 			before_stage,before_beacon:=g.stage,g.level.checkpoint
+			observed:=trip_before(&g,cmd.axis==0,!demo && training.kind==.None,cmd.jump)
 			training_step(&g,&training,cmd)
+			trip_after(&g,observed)
 			if suspend_session.view.autosave && !demo && training.kind==.None {
 				suspend_autosave_tick(&g,before,before_stage,before_beacon)
 			}
@@ -642,6 +653,7 @@ smoke :: proc(snap:bool) {
 	restart(&g)
 	verify_ui_font()
 	verify_readability_pixels()
+	verify_trip_postcard_pixels()
 	verify_lien_khu_pixels()
 	verify_rewind_framebuffer()
 	verify_station_visuals()

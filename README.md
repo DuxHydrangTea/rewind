@@ -33,6 +33,7 @@ bằng mã; nếu thiết bị không sẵn sàng, game vẫn chạy. Không c�
 | Ctrl+F5 | Mở bảy phòng Trạm Thủy Triều; F5 không Ctrl vẫn mở Thử thách |
 | Ctrl+Shift+F5 (hub) | Mở năm phòng Xưởng Quán Tính |
 | Ctrl+Shift+F4 (hub) | Mở bốn phòng Ga Đổi Bến |
+| Ctrl+Shift+Y (hub / Pause khi chơi thường) | Bật/tắt gợi ý tập đúng chỗ vấp cho phiên hiện tại |
 | Ctrl+F7 | Mở Đài Nhịp; F7 không Ctrl giữ tác dụng cũ theo ngữ cảnh |
 | Ctrl+F4 | Mở chùm năm phòng Xưởng Thử Máy; F4 không Ctrl vẫn mở Annex |
 | J / F5 | Sổ Hành trình / bảng thử thách tự chọn |
@@ -49,6 +50,31 @@ bóng và nhân vật tự lùi. Khi điều khiển lại được, chạy tớ
 gần bóng xanh số 1, nhảy lên đó rồi nhảy thêm một lần sang gờ đá cao. Bước vào
 vòng vàng. Bấm V nếu muốn xem mẫu. Cờ chuyển từ trắng sang xanh khi đã lưu
 checkpoint; biểu tượng mũ vàng góc phải là mạng còn lại.
+
+## Tập lại đúng chỗ vấp (Lần 22)
+
+Mặc định **tắt**. Ở hub hoặc khi tạm dừng một màn chơi được hỗ trợ, bấm
+**Ctrl+Shift+Y** để bật/tắt cho phiên hiện tại. Khi cùng một hiện tượng đã
+được xác nhận hai lần trong cùng phòng và chế độ, thẻ nhắc chỉ xuất hiện
+sau khi chiếu tua xong. Thẻ không dừng trò chơi hoặc tự đưa bạn sang bài tập.
+
+Gợi ý dựa vào việc rời mặt đỡ mà không có cú nhảy thực sự, mặt phà đã
+rời chỗ cũ và game phải chọn điểm hồi khác, đà đo được trên sàn trơn khi
+không lái ngang, hoặc lần chạm tia đang bật thực sự gây chết. Sơ đồ minh họa
+không phải địa hình. Không đủ bằng chứng thì không chẩn đoán.
+
+Nếu thẻ có nút **Tập**, bấm phím Luyện tập đã gán (mặc định **Tab**)
+hoặc bấm nút để vào một bài tập có sẵn. Phím Quay lại (mặc định
+**Backspace**) đóng thẻ hoặc đưa bạn về đúng lượt đang chơi. Nếu không có
+bài phù hợp, thẻ chỉ có lời gợi ý. Bài tập không ghi tiến độ, kỷ lục hay
+replay; trạng thái lượt chính được giữ nguyên. Hệ thống không lưu phím
+bấm hay gợi ý vào hồ sơ và không quan sát lúc xem replay, tạm dừng hay tập.
+
+```sh
+./ghost_ledger --verify-trip
+```
+
+Bản Linux: `dist/rewind-lan-22`; gói `dist/rewind-lan-22-linux-x86_64.tar.gz`.
 
 ## Ga Đổi Bến (Lần 21)
 

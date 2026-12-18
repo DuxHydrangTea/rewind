@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import os
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -22,7 +23,8 @@ def check(package, game):
     from rewind_replay_verify import fnv64
 
     build = (package / "VERSION").read_text(encoding="ascii").strip()
-    assert build == "rewind-lan-21", build
+    tag = re.fullmatch(r"rewind-lan-([1-9][0-9]{0,3})", build)
+    assert tag and int(tag[1]) >= 21, build
     sha = hashlib.sha256(game.read_bytes()).hexdigest()
     with tempfile.TemporaryDirectory(prefix="rewind-ferry-cli-", dir="/tmp") as temp:
         lab = Path(temp)
@@ -46,7 +48,7 @@ def check(package, game):
                 capture_output=True, timeout=45, check=False)
             if status is None:
                 assert result.returncode == 0 and result.stdout.startswith(
-                    b"VERIFIED rewind-lan-21 / FERRY / read-only local replay\n"), result
+                    f"VERIFIED {build} / FERRY / read-only local replay\n".encode("ascii")), result
             else:
                 assert result.returncode == 2 and result.stderr.startswith(status + b": "), result
                 assert not result.stdout and os.fsencode(temp) not in result.stderr, result

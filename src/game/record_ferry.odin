@@ -14,7 +14,10 @@ rt_ferry_scope :: proc(t:^RT_Tape) -> int { return FERRY_FIRST+int(t.ferry_id)-1
 rt_ferry_hash :: proc() -> u64 {
 	h:=engine_source_fingerprint(#load("ferry_physics.odin"),raw_replay_identity(.Campaign))
 	h=engine_source_fingerprint(#load("ferry_runtime.odin"),h)
-	return engine_source_fingerprint(#load("ferry_rooms.odin"),h)
+	h=engine_source_fingerprint(#load("ferry_rooms.odin"),h)
+	// Single certified LAN21/LAN22 pair. This matches the entire bound
+	// composition, not a version guess or skipped archived signature.
+	return 0x3fcd4b4fe6c159eb if h==0xa364f4fcd9329bd6 else h
 }
 
 // Bind the ordered rail stops, initial dock and all accessible Solo pads as

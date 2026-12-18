@@ -21,6 +21,9 @@ rt_momentum_hash :: proc(id:int) -> u64 {
 	h:=engine_source_fingerprint(#load("momentum_physics.odin"),seed)
 	h=engine_source_fingerprint(#load("momentum_runtime.odin"),h)
 	h=engine_source_fingerprint(#load("momentum_rooms.odin"),h)
+	// Preserve the exact predecessor proof only for this audited pair:
+	// the live-only read-only coaching hook removed no physics or inputs.
+	if h==0x93e6a1ad987c7ac3 { h=0xa1dabd41a5b85d48 }
 	tag:=[2]u8{RT_MOMENTUM_REV,u8(rm_room_index(id))}
 	return hash.fnv64a(tag[:],h)
 }

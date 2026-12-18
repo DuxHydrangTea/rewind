@@ -90,7 +90,7 @@ hud :: proc(g:^Game, demo:bool,t:^Training=nil) {
 	}
 	if demo {
 		ui_face_center("Replay / Enter to play","Phát lại / Enter để chơi",W/2,39,2,TEAL)
-	} else if g.mode==.Play && g.stage==0 && g.remix_id==0 && g.annex_id==0 && g.editor_room==0 && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && g.trace_id==0 && g.momentum_id==0 && g.ferry_id==0 && g.pack==nil {
+	} else if g.mode==.Play && !trip_practicing(g) && g.stage==0 && g.remix_id==0 && g.annex_id==0 && g.editor_room==0 && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && g.trace_id==0 && g.momentum_id==0 && g.ferry_id==0 && g.pack==nil {
 		if g.count==0 { prompt("Thorns leave a solid echo. Then time rewinds.","Chạm gai để lại bóng làm bậc. Sau đó thời gian tua ngược.") }
 	} else if g.stage==2 && g.level.checkpoint==0 && g.momentum_id==0 && g.ferry_id==0 {
 		prompt("Ride the ferry. Jump near the far edge.","Đi phà. Nhảy khi gần tới mép bên kia.")
@@ -147,7 +147,7 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 		hud(g,demo,t)
 		if !demo && !story_live(g) {
 			draw_mode_hud(g)
-			ui_assist_hud(g)
+			if !trip_practicing(g) { ui_assist_hud(g) }
 			if g.wind_id>0 && !g.mixed.enabled { draw_station_hud(g) }
 			if g.water.layout.basin_count>0 { draw_water_hud(g) }
 			if g.pack!=nil { draw_pack_hud(g) }
@@ -195,6 +195,7 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 	case .Won:
 		if g.pack!=nil { draw_pack_result(g) }
 		else if g.challenge.id!=0 { challenge_ui_result(g); record_challenge_result_footer(g.rec) }
+		else if trip_practicing(g) { overlay("EXERCISE CLEAR","No progress or results saved",TEAL,"Đã xong bài tập","Không lưu tiến độ hay kết quả") }
 		else if t!=nil && t.kind!=.None { overlay("EXERCISE CLEAR","ENTER / AGAIN     BACKSPACE / EXERCISES",TEAL,"Đã xong bài tập","Enter / Tập lại     Backspace / Bài tập") }
 		else if g.checkpoint_drill { overlay("DRILL COMPLETE","ENTER / AGAIN     BACKSPACE / RETURN TO CAMPAIGN",TEAL,"Đã xong lượt tập","Enter / Tập lại     Backspace / Về chiến dịch") }
 		else if g.trace_id>0 { overlay("AFTERIMAGE CLEAR","ENTER / AGAIN    CTRL+F10 / ROOMS",TEAL,"Đã qua Dấu Vọng","Enter / Chơi lại    Ctrl+F10 / Chọn phòng") }
@@ -207,6 +208,12 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 		else if g.editor_room>0 { overlay("WORKSHOP CLEAR","F2 / BACK TO WORKSHOP",TEAL,"Đã qua màn tự tạo","F2 / Về xưởng màn chơi") }
 		else if g.practice { draw_preview_finish(g) }
 		else if !story_live(g) { overlay("DAWN RETURNS","FIVE ROOMS CLEARED      ENTER / PLAY AGAIN",GOLD,"Bình minh trở lại","Đã qua năm màn     Enter / Chơi lại") }
+	}
+	if !demo && trip_panel_free() {
+		if trip_practicing(g) { draw_trip_practice(g) }
+		else if g.mode==.Menu { draw_trip_hub(g) }
+		else if g.mode==.Pause && trip_toggle_available(g,false) { draw_trip_help(g) }
+		else if g.mode==.Play { draw_trip_offer(g) }
 	}
 	draw_render_scale_hud(g,demo)
 	if story_live(g) { draw_story_hud(g) }

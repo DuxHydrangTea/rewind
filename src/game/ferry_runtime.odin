@@ -196,7 +196,7 @@ ferry_frame :: proc(g:^Game,selection:^int,cmd:Controls,b:UI_Buttons,dt:f32) {
         s.accum-=STEP
         s.jump,s.action,s.dock=false,false,0
         before:=g.mode
-        step(g,input)
+        trip_observed_step(g,input)
         sound_transition(before,g)
         if g.mode==.Review { ferry_accept_portal(g,selection); return }
         if g.mode==.Over { return }
