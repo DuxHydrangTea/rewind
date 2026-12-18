@@ -100,14 +100,18 @@ ui_key_held :: proc(s:^UI_Bindings, action:UI_Action, pad:i32, pressed:bool=fals
 		if rl.IsKeyPressed(s.keys[action]) || (pad>=0 && rl.IsGamepadButtonPressed(pad,s.pad[action])) { return true }
 	} else if rl.IsKeyDown(s.keys[action]) || (pad>=0 && rl.IsGamepadButtonDown(pad,s.pad[action])) { return true }
 	if !s.aliases { return false }
+	key:=ui_alias_key(action)
+	return key!=.KEY_NULL && (rl.IsKeyPressed(key) if pressed else rl.IsKeyDown(key))
+}
+
+ui_alias_key :: proc(action:UI_Action) -> rl.KeyboardKey {
 	#partial switch action {
-	case .Left: return rl.IsKeyPressed(.LEFT) if pressed else rl.IsKeyDown(.LEFT)
-	case .Right: return rl.IsKeyPressed(.RIGHT) if pressed else rl.IsKeyDown(.RIGHT)
-	case .Jump: return rl.IsKeyPressed(.W) if pressed else rl.IsKeyDown(.W)
-	case .Push: return rl.IsKeyPressed(.RIGHT_SHIFT) if pressed else rl.IsKeyDown(.RIGHT_SHIFT)
-	case: return false
+	case .Left: return .LEFT
+	case .Right: return .RIGHT
+	case .Jump: return .W
+	case .Push: return .RIGHT_SHIFT
 	}
-	return false
+	return .KEY_NULL
 }
 
 ui_controls :: proc(g:^Game, demo:bool) -> (Controls,UI_Buttons) {

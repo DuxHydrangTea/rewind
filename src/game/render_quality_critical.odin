@@ -12,6 +12,7 @@ draw_world_critical :: proc(g:^Game) {
 	rl.BeginMode2D({target={scroll,0},zoom=1})
 	defer rl.EndMode2D()
 	if g.momentum_id>0 { draw_momentum_surfaces(g,true) }
+	if g.ferry_id>0 { draw_dispatch_ferry(g); draw_dispatch_pads(g); draw_dispatch_interlock(g) }
 	for tile,i in g.level.tiles[:g.level.count] {
 		if g.devices.layout.crumble_count>0 && !device_tile_live(g,i) { continue }
 		if tile.travel>0 || tile.spikes<=0 { continue }

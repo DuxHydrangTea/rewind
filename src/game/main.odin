@@ -31,6 +31,8 @@ Run_App :: proc() {
 	if arg=="--verify-lien-khu" { verify_lien_khu_suite(); return }
 	if arg=="--verify-echo-links-core" { verify_echo_links_core(); verify_echo_links_boundaries(); verify_echo_overlap(); return }
 	if arg=="--verify-echo-links" { verify_echo_links_suite(); return }
+	if arg=="--verify-ferry" { verify_ferry_core(); verify_ferry_exit_interlock(); verify_ferry_rooms(); verify_ferry_replay(); verify_ferry_progress(); verify_dispatch_visual(); return }
+	if arg=="--fixture-ferry" { ferry_fixture_entry(os.args); return }
 	if arg=="--verify-momentum" { verify_momentum_core(); verify_momentum_rooms(); verify_momentum_replay(); verify_momentum_progress(); verify_momentum_visual(); return }
 	if arg=="--fixture-momentum" { momentum_fixture_entry(os.args); return }
 	if arg=="--verify-story-boundary" { verify_story_boundary(); return }
@@ -354,7 +356,7 @@ resolve_overlay :: proc(g:^Game,dt:f32,action:bool) {
 		if g.rec!=nil { record_review_input(g.rec) }
 		if g.rec!=nil { highlight_update(g.rec,dt,action,g.skip_fx) }
 		if g.rec==nil || !g.rec.showcase { advance_room(g) }
-	case .Menu,.Play,.Over,.Won,.Pause,.Practice_Menu,.Annex_Menu,.Wind_Menu,.Challenge_Menu,.Challenge_Countdown,.Water_Menu,.Pack_Menu,.Rhythm_Menu,.Cable_Menu,.Trace_Menu,.Momentum_Menu:
+	case .Menu,.Play,.Over,.Won,.Pause,.Practice_Menu,.Annex_Menu,.Wind_Menu,.Challenge_Menu,.Challenge_Countdown,.Water_Menu,.Pack_Menu,.Rhythm_Menu,.Cable_Menu,.Trace_Menu,.Momentum_Menu,.Ferry_Menu:
 	}
 }
 
@@ -362,6 +364,7 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 	g:Game
 	defer if story_live(&g) { story_session={} }
 	defer momentum_close(&g)
+	defer ferry_close(&g)
 	pack_session:=new(Pack_Session)
 	defer free(pack_session)
 	district_session:=new(Pack_Session)
@@ -416,6 +419,7 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 			pending,pending_action,accum=false,false,0
 			if story_live(&g) { story_drop_input() }
 			if momentum_owned(&g) { momentum_reset_input() }
+			if ferry_owned(&g) { ferry_reset_input() }
 		}
 		if blocked {
 			if suspend_ui_modal_open() { suspend_ui_focus_lost() }
@@ -428,6 +432,19 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 			frame_clock.discard_next=true
 			pending,pending_action,accum=false,false,0
 			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
+			continue
+		}
+		if ferry_owned(&g) {
+			if perf_control(&g) || ui_settings_handle(&g) {
+				ferry_reset_input()
+			} else {
+				cmd,buttons:=ui_controls(&g,false)
+				ferry_frame(&g,&selection,cmd,buttons,dt)
+				if ferry_owned(&g) { ui_hint_tick(&g,buttons.hint,dt) }
+			}
+			if !ferry_owned(&g) { frame_clock.discard_next=true }
+			pending,pending_action,accum=false,false,0
+			paint(&g,false,selection,nil,nil,started_frame)
 			continue
 		}
 		if momentum_owned(&g) {
@@ -471,6 +488,15 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 			continue
 		}
 		cmd,buttons:=ui_controls(&g,demo)
+		if g.mode==.Menu && !profile_help_open && !suspend_ui_modal_open() && !journey_view.open &&
+		   !ui_restart_modal.open && !editor_open && !ui_settings_open &&
+		   (ferry_shortcut() || ferry_hub_click()) {
+			ferry_open(&g)
+			selection,demo=1,false
+			pending,pending_action,accum=false,false,0
+			paint(&g,false,selection,nil,nil,started_frame)
+			continue
+		}
 		if g.mode==.Menu && !profile_help_open && !suspend_ui_modal_open() && !journey_view.open &&
 		   !ui_restart_modal.open && !editor_open && !ui_settings_open &&
 		   (story_shortcut() || story_hub_click()) {

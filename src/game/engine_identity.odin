@@ -70,8 +70,16 @@ R20_CAMPAIGN_IDENTITY :: [2]u64{0x5301207fb7957bb6, 0x5a225038711e05c6}
 R20_MIXED_IDENTITY :: [2]u64{0xac17bd58a18fbfd1, 0x7d0b13b9d5833d64}
 R20_OPTICAL_IDENTITY :: [2]u64{0x94ffa291dc6e62dc, 0xe797f65be785543f}
 
+// LAN21 adds a role edge and dedicated rail movement only in Ga Đổi Bến.
+// Match these three exact raw source compositions, never an arbitrary
+// changed physics executable, when regenerating the established proofs.
+R21_CAMPAIGN_IDENTITY :: [2]u64{0x0b25cfe32398f582,0x5a225038711e05c6}
+R21_MIXED_IDENTITY :: [2]u64{0x0813ad25bb33ac9b,0x7d0b13b9d5833d64}
+R21_OPTICAL_IDENTITY :: [2]u64{0x621e5890cfd6bb90,0xe797f65be785543f}
+
 replay_identity :: proc(scope:Replay_Identity) -> u64 {
 	raw:=raw_replay_identity(scope)
+	if scope==.Campaign && raw==R21_CAMPAIGN_IDENTITY[0] { return R21_CAMPAIGN_IDENTITY[1] }
 	if scope==.Campaign && raw==R20_CAMPAIGN_IDENTITY[0] { return R20_CAMPAIGN_IDENTITY[1] }
 	allow:=REORG_IDENTITY
 	if raw==allow[scope][0] { return allow[scope][1] }
@@ -139,17 +147,17 @@ raw_replay_identity :: proc(scope:Replay_Identity) -> u64 {
 
 verify_source_fingerprints :: proc() {
 	identities:=R17_IDENTITY
-	identities[.Campaign]=R20_CAMPAIGN_IDENTITY
+	identities[.Campaign]=R21_CAMPAIGN_IDENTITY
 	for id in Replay_Identity {
 		raw,certified:=raw_replay_identity(id),replay_identity(id)
 		assert(raw==identities[id][0] && certified==identities[id][1])
 		fmt.printf("SOURCE_IDENTITY %v %016x %016x\n",id,raw,certified)
 	}
 	m:=pk_mixed_engine_raw()
-	assert(m==R20_MIXED_IDENTITY[0] && pk_mixed_engine()==R20_MIXED_IDENTITY[1])
+	assert(m==R21_MIXED_IDENTITY[0] && pk_mixed_engine()==R21_MIXED_IDENTITY[1])
 	fmt.printf("MIXED_IDENTITY %016x %016x\n",m,pk_mixed_engine())
 	t:=trace_code_hash(identities[.Campaign][1])
-	assert(t==R17_STANDALONE_TRACE_IDENTITY[1] && pk_optical_engine_raw()==R20_OPTICAL_IDENTITY[0] &&
-	       pk_optical_engine()==R20_OPTICAL_IDENTITY[1] && pk_optical_engine()!=pk_mixed_engine())
+	assert(t==R17_STANDALONE_TRACE_IDENTITY[1] && pk_optical_engine_raw()==R21_OPTICAL_IDENTITY[0] &&
+	       pk_optical_engine()==R21_OPTICAL_IDENTITY[1] && pk_optical_engine()!=pk_mixed_engine())
 	fmt.printf("TRACE_IDENTITY %016x / distinct optical Pack %016x\n",t,pk_optical_engine())
 }

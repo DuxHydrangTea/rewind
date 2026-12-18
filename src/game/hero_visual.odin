@@ -3,7 +3,7 @@ package game
 import "core:math"
 import rl "vendor:raylib"
 
-Hero_Pose :: enum {Idle,Run,Rise,Fall,Land,Skid}
+Hero_Pose :: enum {Idle,Run,Rise,Fall,Land,Skid,Ride}
 
 hero_pose :: proc(p:Player,moving:bool) -> Hero_Pose {
 	if p.ground<0 { return .Rise if p.vy < -55 else .Fall }
@@ -102,6 +102,16 @@ hero_silhouette :: proc(p:Player,pose:Hero_Pose,reduced:bool=false,turn:f32=0,re
 		trail={-10,0}
 		hand1={11,-17}
 		hand2={-13,-19}
+	case .Ride:
+		// Boots remain on the original deck line; the lowered hips and wide
+		// elbows read as balancing even in a fully motionless frame.
+		v.head+=2
+		v.collar+=3
+		v.hips+=3
+		lead={11,0}
+		trail={-11,0}
+		hand1={15,-25}
+		hand2={-14,-26}
 	case .Land:
 		// The same fixed boot positions as standing. Only the upper
 		// silhouette compresses and settles over the existing floor line.
@@ -149,16 +159,17 @@ hero_leg :: proc(hip,knee,foot:Vec,f:f32,near:bool) {
 	block(x+1,foot.y-2,9,1,alpha(GOLD,150) if near else HERO_SHADOW)
 }
 
-draw_hero_avatar :: proc(p:Player,clock:f32,moving,rewinding:bool,turn:f32=0,at_beacon:bool=false,skid:f32=0) {
+draw_hero_avatar :: proc(p:Player,clock:f32,moving,rewinding:bool,turn:f32=0,at_beacon:bool=false,skid:f32=0,riding:bool=false) {
 	reduced:=ui_reduce_motion()
 	pose:=.Skid if skid!=0 && p.ground>=0 && !rewinding else hero_pose(p,moving)
+	if riding && p.ground>=0 && !moving { pose=.Ride }
 	rest:=hero_rest_breath(p,clock,moving,at_beacon && !rewinding,reduced)
 	v:=hero_silhouette(p,pose,reduced,turn,rest,skid)
 	x,f:=v.center,v.face
 	if v.grounded { faint_shadow(x,p.body.y+p.body.height+3,22) }
 
 	// High-chroma scarf remains readable without being the only stance cue.
-	wave:=0 if reduced else (rest-0.5 if at_beacon && pose==.Idle && !rewinding else 2*math.sin(8*clock)+1.8*v.gait)
+	wave:=0 if reduced || pose==.Ride else (rest-0.5 if at_beacon && pose==.Idle && !rewinding else 2*math.sin(8*clock)+1.8*v.gait)
 	tail:=Vec{x-f*29,v.collar+1+wave}
 	fold:=Vec{x-f*20,v.collar+4+wave*0.7}
 	knot:=Vec{x-f*7+v.tilt*3.8,v.collar+1}

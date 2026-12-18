@@ -14,7 +14,11 @@ rm_room_index :: proc(id:int) -> int { return id-MOMENTUM_FIRST+1 }
 rm_room_ok :: proc(id:int) -> bool { return 1<=rm_room_index(id) && rm_room_index(id)<=MOMENTUM_COUNT }
 
 rt_momentum_hash :: proc(id:int) -> u64 {
-	h:=engine_source_fingerprint(#load("momentum_physics.odin"),raw_replay_identity(.Campaign))
+	seed:=raw_replay_identity(.Campaign)
+	// The unchanged LAN20 materials only see the predecessor branch.
+	// A raw engine other than this exact opt-in split is not normalized.
+	if seed==R21_CAMPAIGN_IDENTITY[0] { seed=R20_CAMPAIGN_IDENTITY[0] }
+	h:=engine_source_fingerprint(#load("momentum_physics.odin"),seed)
 	h=engine_source_fingerprint(#load("momentum_runtime.odin"),h)
 	h=engine_source_fingerprint(#load("momentum_rooms.odin"),h)
 	tag:=[2]u8{RT_MOMENTUM_REV,u8(rm_room_index(id))}

@@ -164,6 +164,7 @@ world :: proc(g:^Game,t:^Training=nil,low_detail:bool=false) {
 	if g.cable_id>0 && g.mode!=.Cable_Menu { draw_cable_backdrop(g) }
 	if g.trace_id>0 && g.mode!=.Trace_Menu { draw_trace_backdrop(g) }
 	if g.momentum_id>0 { draw_momentum_backdrop(g) }
+	if g.ferry_id>0 { draw_dispatch_backdrop(g) }
 	if g.pack!=nil && g.mode!=.Pack_Menu {
 		if g.pack.echo_links { draw_echo_links_backdrop(g) }
 		else if g.pack.district { draw_lien_khu_backdrop(g) }
@@ -172,7 +173,11 @@ world :: proc(g:^Game,t:^Training=nil,low_detail:bool=false) {
 	has_crumble:=g.devices.layout.crumble_count>0
 	rest_index:=beacon_rest_index(g)
 	for t,i in g.level.tiles[:g.level.count] {
-		if story_gate_tile(g,i) { continue }
+		if story_gate_tile(g,i) || (g.ferry_id>0 && i==g.ferry.gate_tile) { continue }
+		if g.ferry_id>0 && i==g.ferry.layout.tile {
+			if !low_detail { draw_dispatch_ferry(g) }
+			continue
+		}
 		if has_crumble && !device_tile_live(g,i) { continue }
 		if custom_physics(g) && t.box.height==0 && t.spikes>0 {
 			if render_x_seen(vw,t.box.x,t.box.x+t.spikes) { spike_belt(t.box.x,t.box.y,t.spikes) }
@@ -184,7 +189,7 @@ world :: proc(g:^Game,t:^Training=nil,low_detail:bool=false) {
 			if g.level.high_ferry==i { center_text("HIGH ROUTE",t.box.x+t.box.width/2,t.box.y+29,1.25,GOLD) }
 			continue
 		}
-		if i>0 && !custom_physics(g) && g.annex_id==0 && g.water_id==0 && g.momentum_id==0 {
+		if i>0 && !custom_physics(g) && g.annex_id==0 && g.water_id==0 && g.momentum_id==0 && g.ferry_id==0 {
 			k:=i-1
 			for k>=0 && g.level.tiles[k].travel>0 { k-=1 }
 			if k>=0 {
@@ -203,6 +208,7 @@ world :: proc(g:^Game,t:^Training=nil,low_detail:bool=false) {
 		}
 	}
 	if !low_detail && g.momentum_id>0 { draw_momentum_surfaces(g) }
+	if !low_detail && g.ferry_id>0 { draw_dispatch_pads(g); draw_dispatch_interlock(g) }
 	if g.water.layout.basin_count>0 { draw_water_volumes(g) }
 	if g.rhythm.layout.group_count>0 { draw_rhythm_world(g) }
 	if cable_station(g) { draw_cable_devices(g) }
@@ -211,7 +217,7 @@ world :: proc(g:^Game,t:^Training=nil,low_detail:bool=false) {
 	if t!=nil { training_draw_marks(g,t) }
 	if custom_physics(g) { editor_mechanism_draw(g) }
 	if g.annex_id>0 { annex_draw(g) }
-	else if g.remix_id==0 && !custom_physics(g) && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && g.trace_id==0 && g.momentum_id==0 {
+	else if g.remix_id==0 && !custom_physics(g) && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && g.trace_id==0 && g.momentum_id==0 && g.ferry_id==0 {
 		draw_mechanisms(g)
 		if t==nil || t.kind==.None || t.kind==.Echo { draw_clue(g) }
 		draw_etchings(g)
@@ -285,6 +291,8 @@ draw_world_actor :: proc(g:^Game,rest_index:int) {
 			if g.mixed.enabled { draw_lien_khu_contour(lien_khu_hero_contour(g.hero,moving,turn,rest)) }
 			if skid:=momentum_skid(g); skid!=0 {
 				draw_hero_avatar(g.hero,g.time,moving,false,skid=skid)
+			} else if dispatch_riding(g) {
+				draw_hero_avatar(g.hero,g.time,moving,false,riding=true)
 			} else { actor(g.hero,g.time,moving,turn=turn,at_beacon=rest) }
 		}
 		if g.mixed.enabled { draw_lien_khu_depth(g,g.hero) }

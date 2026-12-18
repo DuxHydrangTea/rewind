@@ -1,6 +1,7 @@
 package game
 
 import "core:fmt"
+import rp "../replay"
 import rl "vendor:raylib"
 
 RT_STRIDE :: 3600
@@ -47,7 +48,7 @@ rt_verify_begin :: proc(t:^RT_Tape,job:^RT_Validation,index:^RT_Index,cache:=tru
 	   (t.water_id>0 && (t.wind_id>0 || t.challenge.id>0 || t.active!=t.n)) || t.active<=0 || t.active>t.n ||
 	   !(t.start>=0 && t.start<=86400*7) { return }
 	if t.pack!=nil && (!pk_identity_ok(t.pack.layout,t.pack.index) || t.practice || t.start!=0 ||
-	   t.active!=t.n || t.challenge.id!=0 || t.wind_id!=0 || t.water_id!=0 || t.rhythm_id!=0 || t.cable_id!=0 || t.trace_id!=0 || t.momentum_id!=0 || !pk_version_for(t.pack.layout,t.pack.index,t.version)) { return }
+	   t.active!=t.n || t.challenge.id!=0 || t.wind_id!=0 || t.water_id!=0 || t.rhythm_id!=0 || t.cable_id!=0 || t.trace_id!=0 || t.momentum_id!=0 || t.ferry_id!=0 || !pk_version_for(t.pack.layout,t.pack.index,t.version)) { return }
 	if t.rhythm_id>0 && (!t.practice || t.start!=0 || t.active!=t.n || t.wind_id!=0 ||
 	   t.water_id!=0 || t.cable_id!=0 || t.challenge.id!=0 || !rt_rhythm_version_ok(int(t.rhythm_id),t.version)) { return }
 	if t.cable_id>0 && (!t.practice || t.start!=0 || t.active!=t.n || t.wind_id!=0 ||
@@ -60,7 +61,11 @@ rt_verify_begin :: proc(t:^RT_Tape,job:^RT_Validation,index:^RT_Index,cache:=tru
 	   t.water_id!=0 || t.rhythm_id!=0 || t.cable_id!=0 || t.trace_id!=0 || t.challenge.id!=0 ||
 	   !rm_meta_shape(t.momentum_meta[:],int(t.momentum_id),t.n) ||
 	   t.version!=rt_momentum_hash(rt_momentum_scope(t))) { return }
+	if t.ferry_id>0 && (t.mode>1 || t.practice || t.start!=0 || t.active!=t.n || t.stage!=0 ||
+	   t.wind_id!=0 || t.water_id!=0 || t.rhythm_id!=0 || t.cable_id!=0 || t.trace_id!=0 || t.momentum_id!=0 || t.challenge.id!=0 ||
+	   !rf_meta_shape(t.ferry_meta[:],t.ferry_id,t.mode) || t.version!=rt_ferry_hash()) { return }
 	rt_start_room(t,&job.g)
+	if t.ferry_id>0 && (job.g.ferry_id!=rt_ferry_scope(t) || !rf_initial_matches(&job.g,&t.ferry_meta)) { return }
 	if t.momentum_id>0 && (job.g.momentum_id!=rt_momentum_scope(t) || !rm_initial_matches(&job.g,&t.momentum_meta)) { return }
 	if t.trace_id>0 && (job.g.trace_id!=int(t.trace_id) || !rd_initial_matches(&job.g,&t.trace_meta)) { return }
 	if t.cable_id>0 && (job.g.cable_id!=int(t.cable_id) || !rl_initial_matches(&job.g,&t.cable_meta)) { return }
@@ -102,6 +107,7 @@ rt_verify_batch :: proc(t:^RT_Tape,job:^RT_Validation,index:^RT_Index,budget:int
 	if ok && t.cable_id>0 { ok=rl_final_matches(t,g) }
 	if ok && t.trace_id>0 { ok=rd_final_matches(t,g) }
 	if ok && t.momentum_id>0 { ok=rm_final_matches(t,g) }
+	if ok && t.ferry_id>0 { ok=rf_final_matches(t,g) }
 	if ok && t.challenge.id>0 {
 		z:=&t.challenge
 		ok=g.challenge.outcome==z.outcome && g.challenge.layout==z.layout && g.challenge.rules==z.rules
@@ -187,6 +193,13 @@ rt_insert_trace_marks :: proc(t:^RT_Tape,index:^RT_Index,g:^Game) {
 
 rt_apply :: proc(t:^RT_Tape,g:^Game,i:int) -> bool {
 	b:=t.data[i]
+	if t.ferry_id>0 {
+		if !rp.ferry_word(b,t.mode,t.ferry_meta[36]) { return false }
+		c:=rec_decode(b&0x3f)
+		c.dock=b>>6
+		step(g,c)
+		return true
+	}
 	if b==RT_CUE_RESET && rt_has_reset(t) {
 		pose:=safe_beacon(g)
 		if !past_clear(g,pose) { return false }
@@ -289,6 +302,7 @@ rt_display_room_vi :: proc(t:^RT_Tape) -> string {
 		return "Phát lại gói màn đã kiểm chứng"
 	}
 	if t.challenge.id>0 { return rch_heading(&t.challenge) }
+	if t.ferry_id>0 { return ferry_title_vi(rt_ferry_scope(t)) }
 	if t.momentum_id>0 { return momentum_title_vi(rt_momentum_scope(t)) }
 	if t.trace_id>0 { return rt_trace_name(int(t.trace_id)) }
 	if t.cable_id>0 { a:=CABLE_NAMES_VI; return a[clamp(int(t.cable_id),1,len(a))-1] }
@@ -318,6 +332,7 @@ rt_confirm_card :: proc(t:^RT_Tape, hint:string) {
 	rooms:=ROOMS
 	heading:=rt_trace_name(int(t.trace_id)) if t.trace_id>0 else rt_cable_name(int(t.cable_id)) if t.cable_id>0 else rt_rhythm_name(int(t.rhythm_id)) if t.rhythm_id>0 else rt_tide_name(int(t.water_id)) if t.water_id>0 else rt_scope_name(int(t.wind_id)) if t.wind_id>0 else rooms[t.stage]
 	if t.challenge.id>0 { heading=rch_heading(&t.challenge) }
+	if t.ferry_id>0 { heading=ferry_title(rt_ferry_scope(t)) }
 	if t.momentum_id>0 { heading=momentum_title(rt_momentum_scope(t)) }
 	if t.pack!=nil { heading="EXACT OPTICAL PACK REPLAY" if pk_optical_room(t.pack.layout,t.pack.index) else "EXACT PACK REPLAY" }
 	ui_face_center(heading,rt_display_room_vi(t),W/2,247,2.8,TEAL)
@@ -325,6 +340,7 @@ rt_confirm_card :: proc(t:^RT_Tape, hint:string) {
 	difficulty:=[3]string{"STANDARD","ASSIST","HARD"}
 	label:="AFTERIMAGE" if t.trace_id>0 else "CABLE" if t.cable_id>0 else "RHYTHM" if t.rhythm_id>0 else "TIDE" if t.water_id>0 else "STATION" if t.wind_id>0 else "PRACTICE" if t.practice else "CAMPAIGN"
 	if t.momentum_id>0 { label="MOMENTUM WORKS" }
+	if t.ferry_id>0 { label="SWITCHING STATION"; difficulty[t.mode]="DUO" if t.mode==1 else "SOLO" }
 	room:=rt_scope_room(t)
 	descr:=fmt.bprintf(buf[:],"ROOM %d / %s / %s / %d INPUT FRAMES",room,label,difficulty[t.mode],t.n)
 	if t.valid { descr=fmt.bprintf(buf[:],"ROOM %d / %s / %s / %.2f ACTIVE S",room,label,difficulty[t.mode],f32(t.active)*STEP) }
@@ -350,6 +366,7 @@ rt_confirm_card :: proc(t:^RT_Tape, hint:string) {
 	vibuf:[156]u8
 	vi:=fmt.bprintf(vibuf[:],"Màn %d / %s / %s / %d bước",room,vi_label,ui_difficulty_vi(Difficulty(t.mode)),t.n)
 	if t.valid { vi=fmt.bprintf(vibuf[:],"Màn %d / %s / %s / %.2f giây chơi",room,vi_label,ui_difficulty_vi(Difficulty(t.mode)),f32(t.active)*STEP) }
+	if t.ferry_id>0 { vi=fmt.bprintf(vibuf[:],"Ga Đổi Bến %d / %s / %d bước",room,"Hai vai" if t.mode==1 else "Một vai",t.n) }
 	if t.pack!=nil { vi=fmt.bprintf(vibuf[:],"Màn %d/%d / %s / %d thao tác",t.pack.index+1,t.pack.layout.count,ui_difficulty_vi(Difficulty(t.mode)),t.n) }
 	if t.challenge.id>0 { vi="Khi mở sẽ kiểm tra lại kết quả và điều kiện thử thách" }
 	ui_face_center(descr,vi,W/2,292,2.0,LIGHT)
@@ -359,6 +376,7 @@ rt_confirm_card :: proc(t:^RT_Tape, hint:string) {
 		checksum=fmt.bprintf(buf[:],"%s %016X / ENGINE %016X",
 			"EXACT LAYOUT" if t.valid else "CLAIMED LAYOUT",t.challenge.layout,t.version)
 	}
+	if t.ferry_id>0 { checksum=fmt.bprintf(buf[:],"DOCK LAYOUT %016X / ENGINE %016X",rt_get64(t.ferry_meta[:],0),t.version) }
 	if t.momentum_id>0 { checksum=fmt.bprintf(buf[:],"MATERIALS %016X / ENGINE %016X",rt_get64(t.momentum_meta[:],0),t.version) }
 	if t.trace_id>0 { checksum=fmt.bprintf(buf[:],"OPTICAL LAYOUT %016X / ENGINE %016X",rt_get64(t.trace_meta[:],0),t.version) }
 	if t.cable_id>0 {
@@ -369,6 +387,7 @@ rt_confirm_card :: proc(t:^RT_Tape, hint:string) {
 		checksum=fmt.bprintf(buf[:],"MATCHED ROOM %016X / ENGINE %016X",editor_checksum(&r.board),t.version)
 	}
 	verify_vi:=fmt.bprintf(vibuf[:],"Mã mô phỏng %016X",t.version)
+	if t.ferry_id>0 { verify_vi=fmt.bprintf(vibuf[:],"Bố cục bến %016X / Mô phỏng %016X",rt_get64(t.ferry_meta[:],0),t.version) }
 	if t.momentum_id>0 { verify_vi=fmt.bprintf(vibuf[:],"Chất sàn %016X / Mô phỏng %016X",rt_get64(t.momentum_meta[:],0),t.version) }
 	if t.trace_id>0 { verify_vi=fmt.bprintf(vibuf[:],"Bố cục quang %016X / Mô phỏng %016X",rt_get64(t.trace_meta[:],0),t.version) }
 	if t.cable_id>0 { verify_vi=fmt.bprintf(vibuf[:],"Bố cục cáp %016X / Mô phỏng %016X",rt_get64(t.cable_meta[:],0),t.version) }
@@ -674,7 +693,7 @@ rt_view :: proc(t:^RT_Tape,path:string="",preview:^RT_File_Stamp=nil,pack_previe
 	defer rt_view_close(&v)
 	bookmarks:RB_View
 	marks:^RB_View
-	if t.pack==nil && t.momentum_id==0 { rb_load(t,&bookmarks); marks=&bookmarks }
+	if t.pack==nil && t.momentum_id==0 && t.ferry_id==0 { rb_load(t,&bookmarks); marks=&bookmarks }
 	rt_seek(t,&v,&index,0)
 	for !rl.WindowShouldClose() {
 		if rl.IsKeyPressed(.ESCAPE) && !bookmarks.renaming && !rt_is_seeking(&v) { break }

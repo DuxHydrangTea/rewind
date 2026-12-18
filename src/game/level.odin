@@ -66,6 +66,7 @@ build :: proc(l: ^Level, data: []Row) {
 }
 
 move_ferry :: proc(g: ^Game) {
+	if g.ferry_id>0 { ferry_move(g); return }
 	for &tile,i in g.level.tiles[:g.level.count] {
 		if tile.travel <= 0 || !tile_active(g,i) { continue }
 		last := tile.box.x

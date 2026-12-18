@@ -96,6 +96,7 @@ ui_hub_render :: proc(g:^Game) {
 	draw_echo_links_hub_link()
 	draw_story_hub_link()
 	draw_momentum_hub_link()
+	draw_dispatch_hub_link()
 	profile_help_link(g)
 }
 
@@ -255,6 +256,10 @@ ui_pause_map :: proc(g:^Game) {
 
 ui_context_controls :: proc(g:^Game) {
 	if g.mode!=.Play || ui_compact_hud() || ui_hint_time>0 || g.beacon_notice>0 || g.echo_alert>0 { return }
+	if g.ferry_id>0 {
+		draw_dispatch_runner_controls()
+		return
+	}
 	a,b,c,d,e:[24]u8
 	if g.momentum_id>0 {
 		momentum_msg:[178]u8
@@ -290,6 +295,7 @@ ui_compact_status :: proc(g:^Game) {
 	if g.rhythm_id>0 { ix=g.rhythm_id }
 	if g.trace_id>0 { ix=g.trace_id }
 	if g.momentum_id>0 { ix=g.momentum_id-MOMENTUM_FIRST+1 }
+	if g.ferry_id>0 { ix=g.ferry_id-FERRY_FIRST+1 }
 	ui_label("ROOM","MÀN",36,29,1.36,TEAL)
 	number(ix,89,28,1.6,TEAL)
 	buf:[86]u8

@@ -54,6 +54,7 @@ UI_GENERIC_HINTS_VI :: [3]string{
 
 ui_hint_vi :: proc(g:^Game,depth:int) -> string {
 	if g.momentum_id>0 { return momentum_tip(g.momentum_id-MOMENTUM_FIRST+1,true) }
+	if g.ferry_id>0 { return dispatch_hint(g.ferry_id-FERRY_FIRST+1,true) }
 	if g.trace_id>0 { tips:=TRACE_HINTS_VI; return tips[clamp(g.trace_id,1,len(tips))-1] }
 	if g.wind_id>0 { return station_hint_tier(g.wind_id,depth,true) }
 	if g.water_id>0 { return water_hint_tier(depth,true) }

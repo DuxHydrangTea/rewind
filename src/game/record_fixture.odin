@@ -14,6 +14,7 @@ rt_write_tape :: proc(t:^RT_Tape,path:string) -> os.Error {
 		m:=rch_encode_meta(&t.challenge)
 		return rp.write_exclusive(path,false,h[:],m[:],t.challenge.board[:t.challenge.board_n],body)
 	}
+	if t.ferry_id>0 { return rp.write_exclusive(path,false,h[:],t.ferry_meta[:],body) }
 	if t.momentum_id>0 { return rp.write_exclusive(path,false,h[:],t.momentum_meta[:],body) }
 	if t.trace_id>0 { return rp.write_exclusive(path,false,h[:],t.trace_meta[:],body) }
 	if t.cable_id>0 { return rp.write_exclusive(path,false,h[:],t.cable_meta[:],body) }

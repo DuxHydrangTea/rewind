@@ -84,7 +84,7 @@ pk_parse_header :: proc(h:^PK_Header,size:i64,t:^RT_Tape,p:^PK_Tape_Context) -> 
 	v:=rt_get64(h[:],56)
 	if !pk_version_for(p.layout,index,v) { return "pack simulation version does not match" }
 	p.index=index
-	t.stage,t.wind_id,t.water_id,t.rhythm_id,t.cable_id,t.trace_id,t.momentum_id,t.challenge.id=0,0,0,0,0,0,0,0
+	t.stage,t.wind_id,t.water_id,t.rhythm_id,t.cable_id,t.trace_id,t.momentum_id,t.ferry_id,t.challenge.id=0,0,0,0,0,0,0,0,0
 	t.mode,t.n,t.active,t.start,t.version,t.verify=h[7],n,n,0,v,rt_get64(h[:],72)
 	t.practice,t.pack=false,p
 	return ""

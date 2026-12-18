@@ -60,6 +60,8 @@ for name in ("rewind-menu.png","rewind-game.png","rewind-last.png"):
         regions=[(80,14,342,66),(370,15,558,86)]
         if int(sys.argv[2])>=20:
             regions.append((75,536,446,567))  # Xưởng Quán Tính
+        if int(sys.argv[2])>=21:
+            regions.append((453,536,843,567))  # Ga Đổi Bến
         for region in regions:
             assert pixels.crop(region).getbbox() is not None,region
             pixels.paste((0,0,0),region)

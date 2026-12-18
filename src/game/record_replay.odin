@@ -41,10 +41,11 @@ RT_ABI :: rp.ABI
 RT_CUE_RESET :: rp.CUE_RESET
 RT_Tape :: struct {
 	n, active: int,
-	stage, mode, wind_id, water_id, rhythm_id, cable_id, trace_id, momentum_id: u8,
+	stage, mode, wind_id, water_id, rhythm_id, cable_id, trace_id, momentum_id, ferry_id: u8,
 	cable_meta:[RL_META]byte,
 	trace_meta:[RD_META]byte,
 	momentum_meta:[RM_META]byte,
+	ferry_meta:[RF_META]byte,
 	rhythm_meta:[RR_META]byte,
 	start:f32,
 	verify,version:u64,
@@ -67,7 +68,7 @@ rec_encode :: proc(c:Controls) -> u8 {
 
 rec_decode :: proc(b:u8) -> Controls {
 	c:=rp.decode_word(b)
-	return {c.axis,c.jump,c.held,c.push,c.action}
+	return {c.axis,c.jump,c.held,c.push,c.action,0}
 }
 
 // Source bytes are embedded in the binary, never read from user files at
@@ -97,12 +98,17 @@ rt_state_hash :: proc(g:^Game) -> u64 {
 	if g.cable_id>0 || g.cable.event_seq>0 { h=rt_cable_finish_hash(g,h) }
 	if g.trace_id>0 { h=rd_finish_hash(g,h) }
 	if g.momentum_id>0 { h=rm_motion_hash(g,h) }
+	if g.ferry_id>0 { h=rf_game_hash(g,h) }
 	if g.pack!=nil { h=pk_terminal_hash(g,h) }
 	return rch_challenge_hash(g,h) if g.challenge.id>0 else h
 }
 
 record_input :: proc(r:^Run_Recorder,g:^Game,c:Controls) {
 	if r==nil || g.mode!=.Play || g.rhythm_practice || g.cable_practice || g.trace_practice { return }
+	if g.ferry_id>0 {
+		if !g.ferry_practice && r.tape.ferry_id==u8(rf_room_index(g.ferry_id)) { rt_record_word(&r.tape,c) }
+		return
+	}
 	if g.momentum_id>0 {
 		if !g.momentum_practice && r.tape.momentum_id==u8(rm_room_index(g.momentum_id)) { rt_record_word(&r.tape,c) }
 		return
@@ -123,7 +129,13 @@ rt_record_word :: proc(t:^RT_Tape,c:Controls) {
 	t.active+=1
 	if t.data==nil { t.data=make([]u8,RT_LIMIT) }
 	if t.n>=len(t.data) { t.overflow=true; return }
-	t.data[t.n]=rec_encode(c)
+	word:=rec_encode(c)
+	if t.ferry_id>0 {
+		if c.dock>3 { t.overflow=true; return }
+		word|=c.dock<<6
+		if !rp.ferry_word(word,t.mode,t.ferry_meta[36]) { t.overflow=true; return }
+	}
+	t.data[t.n]=word
 	t.n+=1
 }
 
@@ -145,8 +157,15 @@ rt_begin :: proc(r:^Run_Recorder,g:^Game) {
 		u8(g.wind_id),u8(g.water_id),u8(g.rhythm_id),u8(g.cable_id)
 	t.valid,t.overflow,t.practice,t.active=false,false,g.practice,0
 	t.trace_id=u8(g.trace_id)
-	t.momentum_id=0
-	t.rhythm_meta,t.cable_meta,t.trace_meta,t.momentum_meta={},{},{},{}
+	t.momentum_id,t.ferry_id=0,0
+	t.rhythm_meta,t.cable_meta,t.trace_meta,t.momentum_meta,t.ferry_meta={},{},{},{},{}
+	if rf_room_ok(g.ferry_id) {
+		t.ferry_id=u8(rf_room_index(g.ferry_id))
+		t.mode=u8(g.ferry_mode)
+		t.ferry_meta=rf_initial_meta(g)
+		t.version=rt_ferry_hash()
+		return
+	}
 	if rm_room_ok(g.momentum_id) {
 		t.momentum_id=u8(rm_room_index(g.momentum_id))
 		t.momentum_meta=rm_initial_meta(g)
@@ -165,11 +184,16 @@ rt_finish :: proc(r:^Run_Recorder,g:^Game) {
 	if g.cable_id>0 { rl_finish_meta(t,g) }
 	if g.trace_id>0 { rd_finish_meta(t,g) }
 	if g.momentum_id>0 { rt_u64(t.momentum_meta[:],32,rm_terminal_stamp(g)) }
+	if g.ferry_id>0 { rt_u64(t.ferry_meta[:],16,rf_terminal_stamp(g)) }
 	t.verify=rt_state_hash(g)
 }
 
 rt_header :: proc(t:^RT_Tape) -> [RT_HEAD]u8 {
 	if t.challenge.id>0 { return rch_header(t) }
+	if t.ferry_id>0 {
+		return rp.native_header(RT_FERRY_MAGIC,t.ferry_id,t.mode,t.practice,t.version,t.start,t.verify,
+			t.ferry_meta[:],nil,t.data[:t.n])
+	}
 	if t.momentum_id>0 {
 		return rp.native_header(RT_MOMENTUM_MAGIC,t.momentum_id,t.mode,t.practice,t.version,t.start,t.verify,
 			t.momentum_meta[:],nil,t.data[:t.n])
@@ -187,11 +211,11 @@ rt_header :: proc(t:^RT_Tape) -> [RT_HEAD]u8 {
 }
 
 rt_has_reset :: proc(t:^RT_Tape) -> bool {
-	return t.practice && t.challenge.id==0 && t.water_id==0 && t.rhythm_id==0 && t.cable_id==0 && t.trace_id==0 && t.momentum_id==0 && t.pack==nil
+	return t.practice && t.challenge.id==0 && t.water_id==0 && t.rhythm_id==0 && t.cable_id==0 && t.trace_id==0 && t.momentum_id==0 && t.ferry_id==0 && t.pack==nil
 }
 
 rt_scope_room :: proc(t:^RT_Tape) -> int {
-	return rt_momentum_scope(t) if t.momentum_id>0 else rt_trace_scope(t) if t.trace_id>0 else rt_cable_scope(t) if t.cable_id>0 else rt_rhythm_scope(t) if t.rhythm_id>0 else rt_tide_scope(t) if t.water_id>0 else rt_station_scope(t) if t.wind_id>0 else int(t.stage)+1
+	return rt_ferry_scope(t) if t.ferry_id>0 else rt_momentum_scope(t) if t.momentum_id>0 else rt_trace_scope(t) if t.trace_id>0 else rt_cable_scope(t) if t.cable_id>0 else rt_rhythm_scope(t) if t.rhythm_id>0 else rt_tide_scope(t) if t.water_id>0 else rt_station_scope(t) if t.wind_id>0 else int(t.stage)+1
 }
 
 rt_export :: proc(r:^Run_Recorder) -> string {
@@ -231,7 +255,7 @@ rt_open_file :: proc(path:string) -> (^os.File,i64,string) {
 rt_parse_stamp :: proc(p:^RT_File_Stamp,t:^RT_Tape,known_version:^bool=nil,known_layout:^bool=nil) -> string {
 	t.valid,t.active=false,0
 	t.pack=nil
-	t.rhythm_id,t.cable_id,t.trace_id,t.momentum_id=0,0,0,0
+	t.rhythm_id,t.cable_id,t.trace_id,t.momentum_id,t.ferry_id=0,0,0,0,0
 	t.challenge.id,t.challenge.board_n,t.challenge.board_hash=0,0,0
 	if known_layout!=nil { known_layout^=true }
 	size:=p.size
@@ -246,8 +270,9 @@ rt_parse_stamp :: proc(p:^RT_File_Stamp,t:^RT_Tape,known_version:^bool=nil,known
 	cable:=magic==RT_CABLE_MAGIC
 	trace:=magic==RT_TRACE_MAGIC
 	momentum:=magic==RT_MOMENTUM_MAGIC
+	ferry:=magic==RT_FERRY_MAGIC
 	is_challenge:=magic==RCH_MAGIC
-	if (!wind && !tide && !rhythm && !cable && !trace && !momentum && !is_challenge && magic!=RT_MAGIC) || h[7]>1 { return "unknown replay format" }
+	if (!wind && !tide && !rhythm && !cable && !trace && !momentum && !ferry && !is_challenge && magic!=RT_MAGIC) || h[7]>1 { return "unknown replay format" }
 	if h[5]>=3 { return "unknown scope, room or difficulty" }
 	words:=rt_get32(h,20)
 	n:=int(words)
@@ -268,6 +293,19 @@ rt_parse_stamp :: proc(p:^RT_File_Stamp,t:^RT_Tape,known_version:^bool=nil,known
 		}
 		if z.outcome.ticks!=n { return "claimed challenge time conflicts with inputs" }
 		t.stage,t.wind_id,t.water_id=0,0,0
+	} else if ferry {
+		if !rp.native_header_length(size,words,magic) || h[7]!=0 || rt_get32(h,16)!=0 ||
+		   !rf_meta_shape(p.meta[:],h[4],h[5]) { return "invalid ferry replay scope, metadata or size" }
+		id:=FERRY_FIRST+int(h[4])-1
+		supported=supported && v==rt_ferry_hash()
+		if !supported && known_version==nil { return "different ferry simulation version" }
+		if supported {
+			layout_ok:=rf_layout_matches(id,h[5],&p.meta)
+			if known_layout!=nil { known_layout^=layout_ok }
+			else if !layout_ok { return "ferry dock order, layout or mode does not match" }
+		}
+		t.stage,t.wind_id,t.water_id,t.ferry_id=0,0,0,h[4]
+		t.ferry_meta=p.meta
 	} else if momentum {
 		if !rp.native_header_length(size,words,magic) || h[7]!=0 || h[5]!=u8(Difficulty.Standard) || rt_get32(h,16)!=0 ||
 		   !rm_meta_shape(p.meta[:],int(h[4]),n) { return "invalid momentum scope, replay metadata or size" }
@@ -384,7 +422,7 @@ rt_load :: proc(path:string,t:^RT_Tape,expected:^RT_File_Stamp=nil) -> string {
 	same,size_err:=rp.same_size(f,size)
 	if size_err!=nil { return "cannot read replay metadata" }
 	if !same { return "file size changed while reading" }
-	active,shape:=rp.count_words(body,rt_has_reset(t))
+	active,shape:=rt_count_words(t,body)
 	if shape==.Invalid { return "invalid input word" }
 	if shape==.Empty { return "no play frames in replay" }
 	t.active=active
@@ -397,6 +435,15 @@ rt_load :: proc(path:string,t:^RT_Tape,expected:^RT_File_Stamp=nil) -> string {
 	return ""
 }
 
+rt_count_words :: proc(t:^RT_Tape,body:[]u8) -> (int,rp.Word_Status) {
+	if t.ferry_id==0 { return rp.count_words(body,rt_has_reset(t)) }
+	if len(body)<=0 || len(body)>RT_LIMIT { return 0,.Invalid }
+	for b in body {
+		if !rp.ferry_word(b,t.mode,t.ferry_meta[36]) { return 0,.Invalid }
+	}
+	return len(body),.Good
+}
+
 rt_start_room :: proc(t:^RT_Tape,g:^Game) {
 	if t.pack!=nil { pk_start_replay(t,g); return }
 	if t.challenge.id>0 {
@@ -404,7 +451,8 @@ rt_start_room :: proc(t:^RT_Tape,g:^Game) {
 		return
 	}
 	g^=Game{time=t.start,difficulty=Difficulty(t.mode),practice=t.practice}
-	if t.momentum_id>0 { launch_momentum(g,rt_momentum_scope(t),false) }
+	if t.ferry_id>0 { launch_ferry(g,rt_ferry_scope(t),Ferry_Play_Mode(t.mode),false) }
+	else if t.momentum_id>0 { launch_momentum(g,rt_momentum_scope(t),false) }
 	else if t.trace_id>0 { launch_trace(g,int(t.trace_id),false) }
 	else if t.cable_id>0 { launch_cable(g,int(t.cable_id),false) }
 	else if t.rhythm_id>0 { launch_rhythm(g,int(t.rhythm_id),false) }
@@ -454,7 +502,10 @@ replay_file_entry :: proc(args:[]string, visual:bool) {
 	}
 	if err:=rt_load(args[2],t); err!="" { fmt.eprintln("Replay rejected:",err); os.exit(2) }
 	if !rt_replay_verify(t) { fmt.eprintln("Replay rejected: simulation does not reach its stated finish"); os.exit(2) }
-	if t.momentum_id>0 { fmt.println("Verified Momentum Works replay / room",rt_momentum_scope(t),"/",t.active,"active ticks / no profile changes") }
+	if t.ferry_id>0 {
+		fmt.println("Verified Switching Station replay / room",rt_ferry_scope(t),"/",Ferry_Play_Mode(t.mode),"/",t.active,"active ticks / no profile changes")
+		fmt.printf("REPLAY_FERRY %d %d %d\n",rt_ferry_scope(t),t.mode,t.active)
+	} else if t.momentum_id>0 { fmt.println("Verified Momentum Works replay / room",rt_momentum_scope(t),"/",t.active,"active ticks / no profile changes") }
 	else if t.trace_id>0 { fmt.println("Verified Dau Vong replay / Station",rt_trace_scope(t),"/",t.n,"frames /",t.active,"active ticks / no profile changes") }
 	else if t.challenge.id>0 { fmt.println("Reconstructed local challenge",t.challenge.id,"/ room",t.challenge.room,"/ passed",t.challenge.outcome.passed,"/ no profile changes") }
 	else if t.cable_id>0 { fmt.println("Verified Ga Cap replay / Station",rt_cable_scope(t),"/",t.n,"frames /",t.active,"active ticks / no profile changes") }

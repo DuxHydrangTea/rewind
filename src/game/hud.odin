@@ -33,11 +33,13 @@ hud :: proc(g:^Game, demo:bool,t:^Training=nil) {
 	if g.cable_id>0 { index=g.cable_id }
 	if g.trace_id>0 { index=g.trace_id }
 	if g.momentum_id>0 { index=g.momentum_id-MOMENTUM_FIRST+1 }
+	if g.ferry_id>0 { index=g.ferry_id-FERRY_FIRST+1 }
 	if g.pack!=nil { index=g.pack.index+1 }
 	number(index,92,39,2,TEAL)
 	total:="/ 03" if g.annex_id>0 else "/ 05"
 	if g.editor_room>0 || g.remix_id>0 { total="/ 01" }
 	if g.wind_id>0 || g.water_id>0 || g.rhythm_id>0 || g.cable_id>0 || g.trace_id>0 { total="/ 07" }
+	if g.ferry_id>0 { total="/ 04" }
 	if g.pack!=nil { total=fmt.tprintf("/ %02d",g.pack.layout.count) }
 	label(total,118,39,2,alpha(LIGHT,150))
 	block(185,40,2,12,SLATE)
@@ -55,6 +57,7 @@ hud :: proc(g:^Game, demo:bool,t:^Training=nil) {
 	else if g.cable_id>0 { titles:=CABLE_NAMES_VI; ui_label(cable_title(g.cable_id),titles[clamp(g.cable_id,1,len(titles))-1],208,39,2,LIGHT) }
 	else if g.trace_id>0 { ui_label(trace_title(g.trace_id),trace_title_vi(g.trace_id),208,39,2,LIGHT) }
 	else if g.momentum_id>0 { ui_label(momentum_title(g.momentum_id),momentum_title_vi(g.momentum_id),208,39,2,LIGHT) }
+	else if g.ferry_id>0 { ui_label(ferry_title(g.ferry_id),ferry_title_vi(g.ferry_id),208,39,2,LIGHT) }
 	else if g.annex_id>0 { label(annex_title(g.annex_id),208,39,2,LIGHT) }
 	else if g.editor_room>0 { ui_label("Workshop test","Chơi thử trong xưởng",208,39,2,LIGHT) }
 	else if t!=nil && t.kind!=.None {
@@ -87,9 +90,9 @@ hud :: proc(g:^Game, demo:bool,t:^Training=nil) {
 	}
 	if demo {
 		ui_face_center("Replay / Enter to play","Phát lại / Enter để chơi",W/2,39,2,TEAL)
-	} else if g.mode==.Play && g.stage==0 && g.remix_id==0 && g.annex_id==0 && g.editor_room==0 && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && g.trace_id==0 && g.momentum_id==0 && g.pack==nil {
+	} else if g.mode==.Play && g.stage==0 && g.remix_id==0 && g.annex_id==0 && g.editor_room==0 && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && g.trace_id==0 && g.momentum_id==0 && g.ferry_id==0 && g.pack==nil {
 		if g.count==0 { prompt("Thorns leave a solid echo. Then time rewinds.","Chạm gai để lại bóng làm bậc. Sau đó thời gian tua ngược.") }
-	} else if g.stage==2 && g.level.checkpoint==0 && g.momentum_id==0 {
+	} else if g.stage==2 && g.level.checkpoint==0 && g.momentum_id==0 && g.ferry_id==0 {
 		prompt("Ride the ferry. Jump near the far edge.","Đi phà. Nhảy khi gần tới mép bên kia.")
 	}
 }
@@ -152,10 +155,11 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 			if g.mixed.enabled { draw_lien_khu_focus(g) }
 			if g.trace.layout.zone_count>0 { draw_trace_hud(g) }
 			if g.momentum_id>0 { draw_momentum_hud(g) }
+			if g.ferry_id>0 { draw_dispatch_hud(g) }
 			if t!=nil { training_draw_hud(g,t) }
-			if g.momentum_id==0 { ui_context_controls(g) }
+			if g.momentum_id==0 && g.ferry_id==0 { ui_context_controls(g) }
 			if g.challenge.id!=0 { challenge_ui_meter(g) }
-			if g.mode==.Play && g.rec!=nil { draw_record_clock(g.rec,49 if g.water_id>0 || g.cable_id>0 || g.trace_id>0 || g.momentum_id>0 else 0) }
+			if g.mode==.Play && g.rec!=nil { draw_record_clock(g.rec,49 if g.water_id>0 || g.cable_id>0 || g.trace_id>0 || g.momentum_id>0 || g.ferry_id>0 else 0) }
 		}
 	case .Practice_Menu:
 		if t!=nil && t.picker { training_draw_picker(t,selected) }
@@ -169,20 +173,24 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 	case .Cable_Menu: draw_cable_picker(g,selected)
 	case .Trace_Menu: draw_trace_picker(g,selected)
 	case .Momentum_Menu: draw_momentum_picker(g,selected)
+	case .Ferry_Menu: draw_dispatch_picker(g,selected)
 	case .Rhythm_Menu: draw_rhythm_picker(g,selected)
 	case .Challenge_Menu: if c!=nil { challenge_ui_board(c) }
 	case .Challenge_Countdown: if c!=nil { challenge_ui_countdown(c) }
 	case .Review: if g.pack!=nil { draw_pack_result(g) }
 		else if g.momentum_id>0 { draw_momentum_review(g) }
+		else if g.ferry_id>0 { draw_dispatch_review(g) }
 		else if g.rec!=nil { draw_highlight(g.rec) }
 	case .Pause:
 		if g.momentum_id>0 { draw_momentum_pause(g) }
+		else if g.ferry_id>0 { draw_dispatch_pause(g) }
 		else if !story_live(g) { ui_pause_draw(g) }
 		if g.rhythm.layout.group_count>0 { draw_rhythm_hud(g) }; if g.cable_id>0 { draw_cable_hud(g) }
 	case .Over:
 		if g.pack!=nil { overlay("PACK ROOM OVER","ENTER / RETRY     BACKSPACE / PACK",HOT,"Hết lượt","Enter / Thử lại     Backspace / Về gói") }
 		else if g.challenge.id!=0 { challenge_ui_result(g); record_challenge_result_footer(g.rec) }
 		else if g.momentum_id>0 { draw_momentum_over(g) }
+		else if g.ferry_id>0 { draw_dispatch_over() }
 		else if !story_live(g) { overlay("GAME OVER","ENTER / BACK TO THE FIRST ROOM",HOT,"Hết mạng","Enter / Về màn đầu") }
 	case .Won:
 		if g.pack!=nil { draw_pack_result(g) }

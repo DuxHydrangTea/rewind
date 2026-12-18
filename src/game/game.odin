@@ -89,7 +89,7 @@ kill :: proc(g:^Game, kind: Death_Kind=.None) {
 }
 
 step :: proc(g: ^Game, cmd: Controls) {
-	if g.mode==.Pause || g.mode==.Practice_Menu || g.mode==.Annex_Menu || g.mode==.Wind_Menu || g.mode==.Water_Menu || g.mode==.Pack_Menu || g.mode==.Rhythm_Menu || g.mode==.Cable_Menu || g.mode==.Trace_Menu || g.mode==.Momentum_Menu || g.mode==.Review || g.mode==.Challenge_Menu || g.mode==.Challenge_Countdown { return }
+	if g.mode==.Pause || g.mode==.Practice_Menu || g.mode==.Annex_Menu || g.mode==.Wind_Menu || g.mode==.Water_Menu || g.mode==.Pack_Menu || g.mode==.Rhythm_Menu || g.mode==.Cable_Menu || g.mode==.Trace_Menu || g.mode==.Momentum_Menu || g.mode==.Ferry_Menu || g.mode==.Review || g.mode==.Challenge_Menu || g.mode==.Challenge_Countdown { return }
 	if g.mode==.Menu { g.time+=STEP }
 	g.fade=max(0,g.fade-STEP)
 	g.beacon_notice=max(0,g.beacon_notice-STEP)
@@ -101,7 +101,7 @@ step :: proc(g: ^Game, cmd: Controls) {
 		if g.timer<=0 { finish_rewind(g) }
 	case .Play:
 		play_step(g,cmd)
-	case .Menu,.Pause,.Over,.Won,.Practice_Menu,.Annex_Menu,.Review,.Wind_Menu,.Challenge_Menu,.Challenge_Countdown,.Water_Menu,.Pack_Menu,.Rhythm_Menu,.Cable_Menu,.Trace_Menu,.Momentum_Menu:
+	case .Menu,.Pause,.Over,.Won,.Practice_Menu,.Annex_Menu,.Review,.Wind_Menu,.Challenge_Menu,.Challenge_Countdown,.Water_Menu,.Pack_Menu,.Rhythm_Menu,.Cable_Menu,.Trace_Menu,.Momentum_Menu,.Ferry_Menu:
 	}
 	update_camera(g)
 }
@@ -117,6 +117,7 @@ play_step :: proc(g:^Game,input:Controls) {
 	add_past(g)
 	g.ticks+=1
 	g.time+=STEP
+	if g.ferry_id>0 { ferry_request(g,cmd) }
 	move_ferry(g)
 	if g.trace.layout.zone_count>0 {
 		if trace_step(g,cmd,target) { cmd.action=false }
@@ -144,7 +145,7 @@ play_step :: proc(g:^Game,input:Controls) {
 		if target.kind==.Workshop_Switch { mixed_applied(g,target); g.mechanisms.shortcut=true }
 		else { editor_mechanism_step(g,cmd) }
 	}
-	else if g.remix_id==0 && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && g.trace_id==0 && g.momentum_id==0 { update_mechanisms(g,cmd) }
+	else if g.remix_id==0 && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && g.trace_id==0 && g.momentum_id==0 && g.ferry_id==0 { update_mechanisms(g,cmd) }
 	if g.mode!=.Play || g.serial!=deaths { return }
 	before,impact:=g.hero.ground,abs(g.hero.vy)
 	if !cable_moved { advance_player(g,return_command(g,cmd)) }

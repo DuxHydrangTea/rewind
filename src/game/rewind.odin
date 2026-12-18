@@ -152,7 +152,7 @@ choose_past :: proc(g:^Game) -> (Player,int,bool) {
 	for sample in 0..<g.history_count {
 		f:=past_frame(g,sample)
 		age:=g.ticks-f.tick
-		if (g.water.layout.basin_count>0 || cable_station(g) || g.momentum_id>0) && age>REWIND_TICKS { break }
+		if (g.water.layout.basin_count>0 || cable_station(g) || g.momentum_id>0 || g.ferry_id>0) && age>REWIND_TICKS { break }
 		distance:=abs(REWIND_TICKS-age)
 		last_in_window=sample
 		if distance==0 { exact_sample=sample }

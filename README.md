@@ -32,6 +32,7 @@ bằng mã; nếu thiết bị không sẵn sàng, game vẫn chạy. Không c�
 | F12 | Mở bộ chọn bảy phòng Ga Gió từ hub hoặc khi đang ở Ga Gió |
 | Ctrl+F5 | Mở bảy phòng Trạm Thủy Triều; F5 không Ctrl vẫn mở Thử thách |
 | Ctrl+Shift+F5 (hub) | Mở năm phòng Xưởng Quán Tính |
+| Ctrl+Shift+F4 (hub) | Mở bốn phòng Ga Đổi Bến |
 | Ctrl+F7 | Mở Đài Nhịp; F7 không Ctrl giữ tác dụng cũ theo ngữ cảnh |
 | Ctrl+F4 | Mở chùm năm phòng Xưởng Thử Máy; F4 không Ctrl vẫn mở Annex |
 | J / F5 | Sổ Hành trình / bảng thử thách tự chọn |
@@ -48,6 +49,36 @@ bóng và nhân vật tự lùi. Khi điều khiển lại được, chạy tớ
 gần bóng xanh số 1, nhảy lên đó rồi nhảy thêm một lần sang gờ đá cao. Bước vào
 vòng vàng. Bấm V nếu muốn xem mẫu. Cờ chuyển từ trắng sang xanh khi đã lưu
 checkpoint; biểu tượng mũ vàng góc phải là mạng còn lại.
+
+## Ga Đổi Bến (Lần 21)
+
+Ở hub, bấm **Ctrl+Shift+F4** hoặc chọn **Ga Đổi Bến**. **Ctrl+F4**
+vẫn mở Xưởng Thử Máy. Bộ chọn mặc định **Một người**; nhấn **F7**
+hoặc bấm thẻ để đổi **Hai người**, cùng máy và cùng bàn phím.
+
+- **Một người:** đi và nhảy như trước. Đứng trên lối gọi có đánh dấu, bấm
+  **E** (hoặc phím Tương tác đã gán) để gọi đúng bến. Đứng giữa phà đã
+  dừng, bấm lại để đi bến kế. Không có người chơi do máy điều khiển.
+- **Hai người:** người chạy giữ phím đã gán; người điều độ bấm hàng số
+  **1 / 2 / 3** (không phải bàn phím số) để chọn bến hiện có. Phà có thể
+  đổi đích khi chạy và giữ ở bến đến khi nhận lệnh khác. Nếu một phím số
+  trùng phím người chạy, vào **F1** đổi phím hoặc chọn Một người.
+
+Ở phòng đầu, cổng chỉ mở khi người chạy đi trên phà từ A đến B;
+chuyến phà trống hay bóng rắn không mở cổng. Chết vẫn mất một mạng,
+tạo một bóng rắn và tự tua đường người chạy.
+Phà đứng yên trong lúc chiếu tua, rồi tiếp tục từ đúng vị trí và đích
+cũ. Tiến độ của hai cách chơi lưu riêng; qua cổng thật mới mở phòng
+kế, không đòi thời gian. **Tab** tập phòng đã mở, không ghi hoàn thành;
+**F6** ở kết quả lượt thường xuất replay cả hai luồng điều khiển
+(chế độ Một người không có lệnh điều độ riêng).
+
+```sh
+./ghost_ledger --verify-ferry
+./ghost_ledger --verify-replay /duong/dan/ga-doi-ben.rewind
+```
+
+Bản Linux: `dist/rewind-lan-21`; gói `dist/rewind-lan-21-linux-x86_64.tar.gz`.
 
 ## Xưởng Quán Tính (Lần 20)
 

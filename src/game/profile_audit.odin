@@ -32,7 +32,7 @@ rpa_replay :: proc(src:[]byte, expected:string) -> RPA_Status {
 	t.data=src[pos:]
 	if len(t.data)!=t.n { return .MALFORMED }
 	if rp.native_checksum(p.h[:],meta,board,t.data)!=rt_get64(p.h[:],32) { return .HASH_OR_LAYOUT_MISMATCH }
-	active,shape:=rp.count_words(t.data,rt_has_reset(&t))
+	active,shape:=rt_count_words(&t,t.data)
 	if shape!=.Good { return .MALFORMED }
 	t.active=active
 	route,matched:=rpa_scope(&t,expected)
@@ -68,6 +68,7 @@ rpa_scope :: proc(t:^RT_Tape,expected:string) -> (int,bool) {
 	if t.rhythm_id>0 { scope,room="r",rt_rhythm_scope(t) }
 	if t.cable_id>0 { scope,room="l",rt_cable_scope(t) }
 	if t.trace_id>0 { scope,room="d",rt_trace_scope(t) }
+	if t.ferry_id>0 { scope,room="f",rt_ferry_scope(t) }
 	if t.momentum_id>0 { scope,room="m",rt_momentum_scope(t) }
 	if t.challenge.id>0 { scope,room="h",t.challenge.id }
 	id,ok:=strconv.parse_int(slots[1])

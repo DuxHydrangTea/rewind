@@ -26,6 +26,7 @@ FAMILIES = {
     b"RWR1": ("RHYTHM", 9, 64),
     b"RWL1": ("CABLE", 11, 64),
     b"RWD1": ("AFTERIMAGE", 16, 64),
+    b"RWF1": ("FERRY", 21, 64),
     b"RWM1": ("MOMENTUM", 20, 64),
     b"RWC1": ("CHALLENGE", 4, 64),
     b"RPR1": ("PACK", 8, 0),
@@ -45,6 +46,9 @@ class ReplayHeader:
     kind: str
     earliest: int
     terminal: int
+    room: int = 0
+    mode: int = 0
+    frames: int = 0
 
 
 def selected_file(path, limit):
@@ -89,6 +93,7 @@ def replay_header(data):
     if magic not in FAMILIES or not 40 < len(data) <= MAX_REPLAY:
         malformed()
     kind, earliest, meta = FAMILIES[magic]
+    dock_limit = 0
     if kind == "PACK":
         if len(data) <= 112:
             malformed()
@@ -114,6 +119,9 @@ def replay_header(data):
         if kind == "CAMPAIGN":
             if room >= 5:
                 malformed()
+        elif kind == "FERRY":
+            if not 1 <= room <= 4 or practice != 0 or mode not in (0, 1) or u32(data, 16) != 0:
+                malformed()
         elif kind == "MOMENTUM":
             if not 1 <= room <= 5 or practice != 0 or mode != 0 or time != 0:
                 malformed()
@@ -124,6 +132,12 @@ def replay_header(data):
         start = 40 + meta
         if len(data) < start:
             malformed()
+        if kind == "FERRY":
+            count = data[76]
+            if (not 2 <= count <= 3 or u32(data, 72) != 120 or any(data[77:104])
+                    or any(u64(data, at) == 0 for at in (40, 48, 56, 64))):
+                malformed()
+            dock_limit = count if mode == 1 else 0
         if kind == "CHALLENGE":
             board = u32(data, 56)
             if board > MAX_BOARD or (board == 0) != (room != 99):
@@ -136,13 +150,15 @@ def replay_header(data):
     for word in memoryview(data)[start:]:
         if allow_reset and word == 0x40:
             continue
-        if word & 0xC0 or word & 3 == 3:
+        if word >> 6 > dock_limit or word & 3 == 3:
             malformed()
         active = True
     if not active:
         malformed()
     if abi != 1:
         raise ReplayRefusal("UNSUPPORTED_VERSION", "This replay declares a different wire version.")
+    if kind == "FERRY":
+        return ReplayHeader(kind, earliest, terminal, 800 + room, mode, n)
     return ReplayHeader(kind, earliest, terminal)
 
 
@@ -207,7 +223,7 @@ def verified_terminal(result, expected):
     raise ReplayRefusal("VERIFIER_UNAVAILABLE", "The selected verifier did not return a recognized result.")
 
 
-def verify_selected(tape_path, build, pack_path=None, expect_binary=None):
+def verify_selected(tape_path, build, pack_path=None, expect_binary=None, *, include_details=False):
     selected = BUILD.fullmatch(build)
     if not selected:
         raise ReplayRefusal("BUILD_REFUSED", "Select a numbered build such as rewind-lan-16.")
@@ -231,12 +247,17 @@ def verify_selected(tape_path, build, pack_path=None, expect_binary=None):
     from rewind_versions import Catalogue, GAME_DIR
     try:
         with Catalogue(root=GAME_DIR).verified_build(build, expect_binary=expect_binary) as (fd, _row):
-            terminal = verified_terminal(run_readonly(fd, tape, pack), header.terminal)
+            result = run_readonly(fd, tape, pack)
+            terminal = verified_terminal(result, header.terminal)
+            if header.kind == "FERRY":
+                declared = [line for line in result.stdout.splitlines() if line.startswith(b"REPLAY_FERRY ")]
+                if declared != [f"REPLAY_FERRY {header.room} {header.mode} {header.frames}".encode("ascii")]:
+                    raise ReplayRefusal("VERIFIER_UNAVAILABLE", "The selected verifier did not confirm the Ferry scope.")
     except ReplayRefusal:
         raise
     except (OSError, Refusal, ValueError):
         raise ReplayRefusal("BUILD_REFUSED", "The selected installed build could not be verified.") from None
-    return header.kind, terminal
+    return (header, terminal) if include_details else (header.kind, terminal)
 
 
 def main(argv=None):
@@ -247,11 +268,13 @@ def main(argv=None):
     cli.add_argument("--expect-binary", metavar="SHA256")
     args = cli.parse_args(argv)
     try:
-        kind, digest = verify_selected(args.tape, args.build, args.pack, args.expect_binary)
+        header, digest = verify_selected(args.tape, args.build, args.pack, args.expect_binary, include_details=True)
     except ReplayRefusal as e:
         print(f"{e.status}: {e}", file=sys.stderr)
         return 2
-    print(f"VERIFIED {args.build} / {kind} / read-only local replay")
+    print(f"VERIFIED {args.build} / {header.kind} / read-only local replay")
+    if header.kind == "FERRY":
+        print(f"ROOM {header.room} / {'DUO' if header.mode else 'SOLO'} / {header.frames} active ticks")
     print(f"REPLAY_DIGEST {digest:016x}")
     return 0
 

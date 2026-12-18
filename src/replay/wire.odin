@@ -16,6 +16,7 @@ MAGIC_TIDE :: u32(0x31545752) // RWT1
 MAGIC_RHYTHM :: u32(0x31525752) // RWR1
 MAGIC_CABLE :: u32(0x314c5752) // RWL1
 MAGIC_TRACE :: u32(0x31445752) // RWD1
+MAGIC_FERRY :: u32(0x31465752) // RWF1
 MAGIC_MOMENTUM :: u32(0x314d5752) // RWM1
 MAGIC_CHALLENGE :: u32(0x31435752) // RWC1
 ABI :: u8(1)
@@ -66,6 +67,11 @@ encode_word :: proc(axis:f32,jump,held,push,action:bool) -> byte {
 
 valid_word :: proc(b:byte) -> bool { return b&0xc0==0 && b&3!=3 }
 
+// High bits are a second local operator channel only in an explicit RWF1.
+ferry_word :: proc(b,mode,max_dock:u8) -> bool {
+	return mode<=1 && valid_word(b&0x3f) && b>>6<=(max_dock if mode==1 else 0)
+}
+
 decode_word :: proc(b:byte) -> Wire_Input {
 	axis:=f32(0)
 	if b&3==1 { axis=-1 }
@@ -86,7 +92,7 @@ count_words :: proc(words:[]byte,allow_reset:bool) -> (int,Word_Status) {
 }
 
 has_meta :: proc(magic:u32) -> bool {
-	return magic==MAGIC_RHYTHM || magic==MAGIC_CABLE || magic==MAGIC_TRACE || magic==MAGIC_MOMENTUM || magic==MAGIC_CHALLENGE
+	return magic==MAGIC_RHYTHM || magic==MAGIC_CABLE || magic==MAGIC_TRACE || magic==MAGIC_MOMENTUM || magic==MAGIC_FERRY || magic==MAGIC_CHALLENGE
 }
 
 native_header_length :: proc(size:i64,words:u32,magic:u32) -> bool {

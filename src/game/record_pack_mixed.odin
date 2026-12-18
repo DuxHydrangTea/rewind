@@ -40,6 +40,7 @@ pk_mixed_engine_raw :: proc() -> u64 {
 
 pk_mixed_engine :: proc() -> u64 {
 	raw:=pk_mixed_engine_raw()
+	if raw==R21_MIXED_IDENTITY[0] { return R21_MIXED_IDENTITY[1] }
 	if raw==R20_MIXED_IDENTITY[0] { return R20_MIXED_IDENTITY[1] }
 	if raw==TRACE_MIXED_IDENTITY[0] { return TRACE_MIXED_IDENTITY[1] }
 	return R17_MIXED_IDENTITY[1] if raw==R17_MIXED_IDENTITY[0] else raw
@@ -63,6 +64,7 @@ pk_optical_engine_raw :: proc() -> u64 {
 
 pk_optical_engine :: proc() -> u64 {
 	raw:=pk_optical_engine_raw()
+	if raw==R21_OPTICAL_IDENTITY[0] { return R21_OPTICAL_IDENTITY[1] }
 	return R20_OPTICAL_IDENTITY[1] if raw==R20_OPTICAL_IDENTITY[0] else raw
 }
 
