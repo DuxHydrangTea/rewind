@@ -31,6 +31,9 @@ RT_View :: struct {
 	frame:int,
 	accum:f32,
 	paused, slow:bool,
+	// 0 inherits the inline graphics setting. Explicit choices are local to
+	// this viewer, never a saved preference or part of replay state.
+	world_scale:u8,
 	seek:^RT_Seek,
 }
 
@@ -347,6 +350,18 @@ rt_mixed_color :: proc(f:PK_Mixed_Family) -> rl.Color {
 	return LIGHT
 }
 
+rt_view_scale :: proc(v:^RT_View) -> u8 {
+	return v.world_scale if world_scale_valid(v.world_scale) else world_scale_view()
+}
+
+rt_cycle_view_scale :: proc(v:^RT_View) {
+	switch rt_view_scale(v) {
+	case 100: v.world_scale=75
+	case 75: v.world_scale=50
+	case: v.world_scale=100
+	}
+}
+
 rt_draw_view :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil) {
 	ui_frame_begin()
 	defer ui_frame_end()
@@ -355,9 +370,15 @@ rt_draw_view :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil) {
 
 rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inline:=false) {
 	g:=&v.g
+	scaled:=ui_world_begin(rt_view_scale(v))
 	rl.ClearBackground(INK)
 	draw_scenery(g.time,g.scroll,g.stage)
-	world(g)
+	world(g,low_detail=scaled)
+	ui_world_end(scaled)
+	if scaled { draw_world_critical(g) }
+
+	// Timeline, captions, control hints and modal messages have the same
+	// full-resolution target as the normal HUD, regardless of the world.
 	block(0,0,W,101,alpha(INK,233))
 	ui_label("Offline replay","Phát lại ngoại tuyến",34,25,2.5,TEAL)
 	ui_face_center("View only / No save changes","Chỉ xem / Không đổi dữ liệu lưu",W/2,27,1.94,LIGHT)
@@ -368,6 +389,8 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 	if v.slow { state,state_vi="Slow 1/4x","Chậm 1/4x" }
 	if v.paused { state,state_vi="Paused / Fixed steps","Tạm dừng / Từng bước" }
 	ui_label(state,state_vi,36,60,1.5,GOLD)
+	scale_label:=fmt.bprintf(buf[:],ui_words("F7 / World %d%%","F7 / Cảnh %d%%"),world_scale_actual())
+	ui_label(scale_label,scale_label,1002,60,1.5,GOLD)
 	if len(index.marks)>0 {
 		help,vi:="Red / Death      Teal / Checkpoint","Đỏ / Mất mạng     Xanh / Mốc lưu"
 		if g.wind_id>0 { help,vi="Red death / Teal beacon / Gold collapse / White carry","Đỏ mất mạng / Xanh mốc lưu / Vàng bục sụp / Trắng chở bóng" }
@@ -475,9 +498,19 @@ rt_advance :: proc(t:^RT_Tape,v:^RT_View,elapsed:f32) {
 }
 
 rt_controls :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View,dt:f32) {
+	if rt_is_seeking(v) && (rl.IsKeyPressed(.ESCAPE) || rl.IsKeyPressed(.BACKSPACE)) {
+		rt_cancel_seek(v)
+		return
+	}
+	// Consume this graphics-only action before advancing a pending seek or
+	// the displayed frame. Existing Esc/Backspace cancellation is unchanged.
+	if rl.IsKeyPressed(.F7) && !rl.IsKeyDown(.LEFT_CONTROL) && !rl.IsKeyDown(.RIGHT_CONTROL) &&
+	   (b==nil || !b.renaming) {
+		rt_cycle_view_scale(v)
+		return
+	}
 	if rt_is_seeking(v) {
-		if rl.IsKeyPressed(.ESCAPE) || rl.IsKeyPressed(.BACKSPACE) { rt_cancel_seek(v) }
-		else { _ = rt_seek_batch(t,v,v.seek,RT_FRAME_BUDGET) }
+		_ = rt_seek_batch(t,v,v.seek,RT_FRAME_BUDGET)
 		return
 	}
 	if b!=nil && rb_handle(t,v,index,b) { return }
@@ -496,13 +529,14 @@ rt_controls :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View,dt:f32) {
 }
 
 rt_view :: proc(t:^RT_Tape,path:string="",preview:^RT_File_Stamp=nil,pack_preview:^PK_Header=nil) {
+	if !ui_settings_loaded { ui_settings_state,ui_settings_loaded=ui_default_settings(),true }
 	rl.SetConfigFlags({.WINDOW_RESIZABLE,.MSAA_4X_HINT})
 	rl.InitWindow(W,H,"REWIND / OFFLINE REPLAY")
 	defer rl.CloseWindow()
 	if !rl.IsWindowReady() { return }
 	ui_frame_init()
 	defer ui_frame_close()
-	rl.SetTargetFPS(60)
+	perf_apply_cap()
 	if !rt_validate_confirm(t) { return }
 	if preview!=nil || pack_preview!=nil {
 		details:=t^
@@ -529,7 +563,7 @@ rt_view :: proc(t:^RT_Tape,path:string="",preview:^RT_File_Stamp=nil,pack_previe
 		return
 	}
 	rl.SetExitKey(.KEY_NULL)
-	v:RT_View
+	v:=RT_View{world_scale=100}
 	defer rt_view_close(&v)
 	bookmarks:RB_View
 	marks:^RB_View

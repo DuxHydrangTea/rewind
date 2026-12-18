@@ -111,7 +111,7 @@ profile_help_footprint :: proc(path:string, matched_fd:bool=false) -> (root:Prof
 		for i in Profile_Help_Item { items[i]=root }
 		return
 	}
-	settings:=[?]string{UI_DATA3_NAME,UI_DATA2_NAME,UI_DATA_NAME}
+	settings:=[?]string{UI_DATA4_NAME,UI_DATA3_NAME,UI_DATA2_NAME,UI_DATA_NAME}
 	for leaf in settings {
 		items[.Settings]=profile_help_merge(items[.Settings],profile_help_mark(path,leaf,.Regular))
 	}

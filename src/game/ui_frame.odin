@@ -11,6 +11,8 @@ ui_frame_init :: proc() {
 }
 
 ui_frame_close :: proc() {
+	world_scale_close()
+	world_scale_runtime_close()
 	if ui_target.id==0 { return }
 	rl.UnloadRenderTexture(ui_target)
 	ui_target={}
@@ -24,11 +26,15 @@ ui_letterbox :: proc(width,height:i32) -> Rect {
 }
 
 ui_frame_begin :: proc() {
+	assert(!ui_frame_active)
+	ui_frame_active=true
 	rl.BeginDrawing()
 	if ui_target.id!=0 { rl.BeginTextureMode(ui_target) }
 }
 
 ui_frame_end :: proc() {
+	assert(ui_frame_active && !world_target.drawing)
+	ui_frame_active=false
 	if ui_target.id!=0 {
 		rl.EndTextureMode()
 		rl.ClearBackground(rl.BLACK)

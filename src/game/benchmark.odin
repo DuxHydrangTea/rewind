@@ -37,7 +37,9 @@ dense_benchmark_scene :: proc(g:^Game) {
 	}
 }
 
-dense_benchmark :: proc() {
+dense_benchmark :: proc(scale:u8=100) {
+	world_scale_override=world_scale_clean(scale)
+	ui_settings().quality=perf_default_quality()
 	g:Game
 	dense_benchmark_scene(&g)
 	rl.SetTargetFPS(0)
@@ -59,6 +61,13 @@ dense_benchmark :: proc() {
 			total+=elapsed
 		}
 	}
+	w,h:=world_scale_dimensions()
+	c:=world_target.counts
+	fmt.printf("RENDER_SCALE benchmark requested=%d actual=%d world=%dx%d hud=%dx%d alloc_ok=%d alloc_fail=%d\n",
+		scale,world_scale_actual(),w,h,W,H,c.alloc_ok,c.alloc_fail)
+	fmt.print("RENDER_SCALE_SAMPLES")
+	for ms in samples { fmt.printf(" %.9f",ms) }
+	fmt.println()
 	slice.sort(samples[:])
 	slow:=0
 	for ms in samples { if ms>16.7 { slow+=1 } }

@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Exact default pixels, isolated scale verification, and existing mixed input archives.
+set -euo pipefail
+ulimit -c 0
+new=$1 scratch=$2
+old="$scratch/lan14-layout-old"
+test -x "$old"
+tmp="$scratch/r15-render"
+mkdir -p "$tmp/old" "$tmp/new"
+export REWIND_SAVE_DIR='' XDG_CONFIG_HOME="$tmp/no-profile"
+(
+  cd "$tmp"
+  "$new" --verify-render-scale
+  "$new" --verify-workshop-render
+  "$new" --verify-replay-render
+)
+build_pack() (
+  cd "$2"
+  "$1" --fixture-lien-khu lien-khu.rpk
+  for n in {1..7}; do
+    "$1" --fixture-lien-khu-replay "lien-khu-$n.rewind" "$n" >/dev/null
+  done
+)
+build_pack "$old" "$tmp/old"
+build_pack "$new" "$tmp/new"
+(
+  cd "$tmp/old"
+  sha256sum ./*.rpk ./*.rewind > "$tmp/old.sha256"
+  cmp lien-khu.rpk "$tmp/new/lien-khu.rpk"
+  for tape in ./*.rewind; do
+    cmp "$tape" "$tmp/new/$tape"
+    before=$("$old" --verify-pack-replay "$tape" lien-khu.rpk | awk '$1=="REPLAY_DIGEST"{print $2}')
+    after=$("$new" --verify-pack-replay "$tape" lien-khu.rpk | awk '$1=="REPLAY_DIGEST"{print $2}')
+    [[ $before =~ ^[0-9a-f]{16}$ ]] && test "$before" = "$after"
+    printf 'PASS R15 old mixed input bytes and terminal %s %s\n' "${tape##*/}" "$after"
+  done
+  sha256sum --quiet -c "$tmp/old.sha256"
+  "$old" --snap
+)
+(cd "$tmp/new"; "$new" --snap)
+PYTHONDONTWRITEBYTECODE=1 python3 -B - "$tmp" <<'PY'
+import sys
+from pathlib import Path
+from PIL import Image,ImageChops
+root=Path(sys.argv[1])
+for name in ("rewind-menu.png","rewind-game.png","rewind-last.png"):
+    a=Image.open(root/"old"/name).convert("RGB")
+    b=Image.open(root/"new"/name).convert("RGB")
+    assert a.size==b.size==(1280,720)
+    diff=ImageChops.difference(a,b).getbbox()
+    assert diff is None,(name,diff)
+    print("PASS R15 exact 100% standalone framebuffer",name,a.size)
+PY
+test ! -e "$XDG_CONFIG_HOME"

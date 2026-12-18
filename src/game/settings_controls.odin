@@ -1,6 +1,7 @@
 package game
 
 import "core:fmt"
+import ui "../ui"
 import rl "vendor:raylib"
 
 UI_Action :: enum {Left, Right, Jump, Action, Push, Pause, Confirm, Practice, Back, Hint, Reset}
@@ -11,6 +12,8 @@ UI_Bindings :: struct {
 	quality:Perf_Quality,
 	master_volume,menu_volume,game_volume:u8,
 	compact_hud,no_flashes:bool,
+	render_scale:u8,
+	render_adaptive:bool,
 	reduce_motion, large_hud, contrast, jump_guide, aliases, vietnamese: bool,
 }
 
@@ -26,7 +29,7 @@ ui_default_settings :: proc() -> UI_Bindings {
 	return {
 		keys={.Left=.A,.Right=.D,.Jump=.SPACE,.Action=.E,.Push=.LEFT_SHIFT,.Pause=.P,.Confirm=.ENTER,.Practice=.TAB,.Back=.BACKSPACE,.Hint=.H,.Reset=.R},
 		pad={.Left=.LEFT_FACE_LEFT,.Right=.LEFT_FACE_RIGHT,.Jump=.RIGHT_FACE_DOWN,.Action=.RIGHT_FACE_LEFT,.Push=.RIGHT_TRIGGER_1,.Pause=.MIDDLE_RIGHT,.Confirm=.RIGHT_FACE_RIGHT,.Practice=.RIGHT_FACE_UP,.Back=.MIDDLE_LEFT,.Hint=.LEFT_TRIGGER_1,.Reset=.LEFT_THUMB},
-		dead_zone=0.24,quality=perf_default_quality(),jump_guide=true,aliases=true,vietnamese=true,master_volume=100,menu_volume=100,game_volume=100,
+		dead_zone=0.24,quality=perf_default_quality(),render_scale=100,jump_guide=true,aliases=true,vietnamese=true,master_volume=100,menu_volume=100,game_volume=100,
 	}
 }
 
@@ -139,7 +142,7 @@ ui_controls :: proc(g:^Game, demo:bool) -> (Controls,UI_Buttons) {
 	}
 }
 
-ui_setting_names :: [?]string {"Stick dead zone","Reduced motion","Larger HUD","High contrast","Assist jump guide","One-hand preset","Language","Reset keyboard","Reset controller","Reset accessibility","Reset language","Compact HUD","Disable flashes","Master volume","UI volume","Game SFX volume","Reset audio","Frame-time chart","Compare low / full","Window FPS cap","Particle density","Background parallax","Export local frame report"}
+ui_setting_names :: [?]string {"Stick dead zone","Reduced motion","HUD font size","High contrast","Assist jump guide","One-hand preset","Language","Reset keyboard","Reset controller","Reset accessibility","Reset language","Compact HUD","Disable flashes","Master volume","UI volume","Game SFX volume","Reset audio","Frame-time chart","Compare low / full","Window FPS cap","Particle density","Background parallax","Export local frame report","World quality"}
 UI_SETTING_ROWS :: len(UI_Action)+len(ui_setting_names)
 UI_SETTINGS_VISIBLE_ROWS :: 21
 UI_LANGUAGE_ROW :: len(UI_Action)+6
@@ -180,7 +183,9 @@ ui_settings_handle :: proc(g:^Game) -> bool {
 	if rl.IsMouseButtonPressed(.LEFT) {
 		pointer,ok:=ui_pointer()
 		if ok {
-			choice:=ui_language_click(pointer,ui_settings_first_row())
+			first:=ui_settings_first_row()
+			if render_quality_setting_hit(pointer,first) { return true }
+			choice:=ui_language_click(pointer,first)
 			if choice>=0 { s.vietnamese=choice==0; ui_settings_selected=UI_LANGUAGE_ROW; return true }
 		}
 	}
@@ -194,7 +199,7 @@ ui_settings_navigate :: proc(s:^UI_Bindings,pad:i32) {
 	ui_settings_selected=clamp(ui_settings_selected+int(down)-int(up),0,UI_SETTING_ROWS-1)
 	adjust:=int(ui_pad_link.edge_x>0 || rl.IsKeyPressed(.RIGHT) || (pad>=0 && rl.IsGamepadButtonPressed(pad,.LEFT_FACE_RIGHT)))-
 		int(ui_pad_link.edge_x<0 || rl.IsKeyPressed(.LEFT) || (pad>=0 && rl.IsGamepadButtonPressed(pad,.LEFT_FACE_LEFT)))
-	activate:=rl.IsKeyPressed(.ENTER) || (pad>=0 && rl.IsGamepadButtonPressed(pad,.RIGHT_FACE_DOWN))
+	activate:=rl.IsKeyPressed(.ENTER) || ui_key_held(s,.Confirm,pad,true) || (pad>=0 && rl.IsGamepadButtonPressed(pad,.RIGHT_FACE_DOWN))
 	i:=ui_settings_selected
 	if i<len(UI_Action) {
 		if adjust!=0 { ui_settings_pad_mode=!ui_settings_pad_mode }
@@ -244,6 +249,7 @@ ui_settings_navigate :: proc(s:^UI_Bindings,pad:i32) {
 	case 20: s.quality.particles=100
 	case 21: s.quality.parallax=!s.quality.parallax
 	case 22: perf_export_request()
+	case 23: render_quality_open()
 	}
 }
 
@@ -319,7 +325,7 @@ ui_settings_row :: proc(s:^UI_Bindings,i,row:int) {
 	switch j {
 	case 0: choice=fmt.bprintf(buf[:],"%d %%",int(s.dead_zone*100+0.5))
 	case 1: choice="ON" if s.reduce_motion else "OFF"
-	case 2: choice="ON" if s.large_hud else "OFF"
+	case 2: choice="LARGE" if s.large_hud else "STANDARD"
 	case 3: choice="ON" if s.contrast else "OFF"
 	case 4: choice="ON" if s.jump_guide else "OFF"
 	case 11: choice="ON" if s.compact_hud else "OFF"
@@ -333,8 +339,14 @@ ui_settings_row :: proc(s:^UI_Bindings,i,row:int) {
 	case 20: choice=fmt.bprintf(buf[:],"%d %%",s.quality.particles)
 	case 21: choice="ON" if s.quality.parallax else "OFF"
 	case 22: choice="SAVE LOCAL"
+	case 23: choice=fmt.bprintf(buf[:],"%d%% / %s",ui_safe_render_scale(s.render_scale),ui_words("OPEN","MỞ"))
 	}
-	ui_copy(names[j],vi[j],190,i32(y),18,c)
+	label_x:=i32(190)
+	if j==2 || j==23 {
+		ui.Draw_Setting_Icon(.Text if j==2 else .World,{201,y+11},8,LIGHT)
+		label_x=219
+	}
+	ui_copy(names[j],vi[j],label_x,i32(y),18,c)
 	if j==6 {
 		for k in 0..<2 {
 			x:=f32(613+k*108)
@@ -352,6 +364,8 @@ ui_settings_row :: proc(s:^UI_Bindings,i,row:int) {
 	else if choice=="APPLY" { local="ÁP DỤNG" }
 	else if choice=="OPEN" { local="MỞ" }
 	else if choice=="SAVE LOCAL" { local="LƯU CỤC BỘ" }
+	else if choice=="LARGE" { local="LỚN" }
+	else if choice=="STANDARD" { local="CHUẨN" }
 	ui_copy(choice,local,613,i32(y),18,GOLD)
 }
 
@@ -371,5 +385,5 @@ ui_settings_sample :: proc(s:^UI_Bindings) {
 	ui_copy("ON" if s.compact_hud else "OFF","BẬT" if s.compact_hud else "TẮT",1049,426,18,GOLD)
 	ui_copy("Flashes","Chớp sáng",901,460,18,LIGHT)
 	ui_copy("OFF" if s.no_flashes else "ON","TẮT" if s.no_flashes else "BẬT",1049,460,18,GOLD)
-	ui_copy("Left / Right adjusts value","Trái / phải để chỉnh",900,513,14,TEAL)
+	render_quality_link()
 }

@@ -38,9 +38,24 @@ Run_App :: proc() {
 	if arg=="--fixture-rhythm" { rhythm_fixture_entry(os.args); return }
 	if arg=="--fixture-replay" { replay_fixture_entry(os.args); return }
 	if arg=="--replay" || arg=="--verify-replay" { replay_file_entry(os.args,arg=="--replay"); return }
-	hidden:=arg=="--smoke" || arg=="--snap" || arg=="--benchmark"
+	render_test:=arg=="--verify-render-scale" || arg=="--verify-workshop-render" || arg=="--verify-replay-render"
+	benchmark_scale:u8=100
+	if arg=="--benchmark" && len(os.args)>2 {
+		if len(os.args)!=4 || os.args[2]!="--scale" {
+			fmt.eprintln("Usage: ghost_ledger --benchmark [--scale 50|75|100]")
+			os.exit(2)
+		}
+		switch os.args[3] {
+		case "50": benchmark_scale=50
+		case "75": benchmark_scale=75
+		case "100": benchmark_scale=100
+		case: fmt.eprintln("Scale must be 50, 75 or 100."); os.exit(2)
+		}
+	}
+	hidden:=arg=="--smoke" || arg=="--snap" || arg=="--benchmark" || render_test
 	if hidden {
 		rl.SetConfigFlags({.WINDOW_HIDDEN,.WINDOW_ALWAYS_RUN,.MSAA_4X_HINT})
+		if render_test { rl.SetConfigFlags({.WINDOW_RESIZABLE}) }
 		rl.SetTraceLogLevel(.WARNING)
 	} else { rl.SetConfigFlags({.MSAA_4X_HINT,.WINDOW_RESIZABLE}) }
 	rl.InitWindow(W,H,"REWIND  /  Ghost Ledger")
@@ -48,12 +63,20 @@ Run_App :: proc() {
 	assert(rl.IsWindowReady())
 	rl.SetTargetFPS(60)
 	ui_frame_init()
-	ui_settings_init()
+	if hidden {
+		// Goldens and native performance probes are independent of a local
+		// preferences file and of whichever render mode the user plays.
+		ui_settings_state,ui_settings_loaded=ui_default_settings(),true
+		world_scale_override=100
+	} else { ui_settings_init() }
 	defer ui_frame_close()
 	if !hidden { perf_apply_cap(); ui_sound_open() }
 	defer ui_sound_close()
-	if arg=="--benchmark" { dense_benchmark(); return }
+	if arg=="--benchmark" { dense_benchmark(benchmark_scale); return }
 	editor_init()
+	if arg=="--verify-render-scale" { verify_world_scale_hidden(); return }
+	if arg=="--verify-workshop-render" { editor_verify_round15_hidden(); return }
+	if arg=="--verify-replay-render" { verify_replay_render_scale(); return }
 	if hidden { smoke(arg=="--snap"); return }
 	run(arg=="--demo",&initial_pack if pack_requested else nil)
 }

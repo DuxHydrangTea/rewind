@@ -113,6 +113,7 @@ class Profiles(unittest.TestCase):
     def test_category_restore_ignores_unselected_contents_but_full_verify_does_not(self):
         save = self.saved()
         (save / "interface-v3.bin").write_bytes(b"settings")
+        (save / "interface-v4.bin").write_bytes(b"scale settings")
         (save / "keep.bin").write_bytes(b"private-x")
         self.command("snapshot", "play", "selective")
         snapshot = self.vault / "snapshots" / "selective" / "save"
@@ -123,8 +124,9 @@ class Profiles(unittest.TestCase):
         self.assertNotIn("keep.bin", preview)
         self.command("restore", "selective", "only", "--only", "settings")
         out = Path(self.command("path", "only"))
-        self.assertEqual(sorted(i.name for i in out.iterdir()), ["interface-v3.bin"])
+        self.assertEqual(sorted(i.name for i in out.iterdir()), ["interface-v3.bin", "interface-v4.bin"])
         self.assertEqual((out / "interface-v3.bin").read_bytes(), b"settings")
+        self.assertEqual((out / "interface-v4.bin").read_bytes(), b"scale settings")
         self.assertEqual((save / "keep.bin").read_bytes(), b"private-x")
 
     def test_two_publishers_do_not_replace_one_destination(self):

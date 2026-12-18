@@ -14,6 +14,7 @@ verify_perf_ui :: proc() {
 	assert(perf_ms(0.00325)==3.25 && perf_ms(-1)==0 && perf_ms(1000)==60_000)
 	verify_perf_ring()
 	verify_perf_settings()
+	verify_render_quality_draft()
 	fmt.println("PASS perf #1–7: opt-in ring and aligned CPU stages, draft quality/caps, old settings and private CSV schema")
 }
 
@@ -51,7 +52,44 @@ verify_perf_settings :: proc() {
 	assert(ui_data2_decode(&old,&t) && t.quality==perf_default_quality())
 	assert(t.vietnamese && t.reduce_motion && t.no_flashes && t.game_volume==30)
 	assert(ui_data3_decode(&d,&t) && t==s)
+	assert(t.render_scale==100 && !t.render_adaptive)
+	s.render_scale,s.render_adaptive,s.vietnamese=75,true,false
+	v4:=ui_data4_encode(s)
+	assert(ui_data4_decode(&v4,&t) && t==s)
+	v4.scale=99
+	v4.checksum=ui_data4_digest(&v4)
+	assert(ui_data4_decode(&v4,&t) && t.render_scale==100 && !t.render_adaptive && !t.vietnamese)
+	v4.checksum~=1
+	assert(!ui_data4_decode(&v4,&t))
 	d.cap=50
 	d.checksum=ui_data3_digest(&d)
 	assert(!ui_data3_decode(&d,&t))
+}
+
+// The navigation step is shared by native keyboard and software gamepad
+// edge inputs; canceled drafts never call the disk writer or apply quality.
+verify_render_quality_draft :: proc() {
+	started,settings,open:=ui_settings_loaded,ui_settings_state,ui_settings_open
+	old_draft,old_preview:=render_quality_draft,world_scale_preview
+	defer {
+		ui_settings_loaded,ui_settings_state,ui_settings_open=started,settings,open
+		render_quality_draft,world_scale_preview=old_draft,old_preview
+	}
+	ui_settings_loaded,ui_settings_state,ui_settings_open=true,ui_default_settings(),true
+	original:=ui_settings_state
+	render_quality_open()
+	assert(!ui_settings_open && world_scale_preview==100)
+	render_quality_step(-1,0,false,false)
+	assert(render_quality_draft.scale==75 && world_scale_preview==75)
+	render_quality_step(-1,0,false,false)
+	assert(render_quality_draft.scale==50 && world_scale_preview==50)
+	render_quality_step(0,1,true,false)
+	assert(render_quality_draft.adaptive && ui_settings_state==original)
+	render_quality_step(0,2,false,false)
+	render_quality_step(1,0,false,false)
+	assert(render_quality_draft.focus==.Cancel)
+	render_quality_step(0,0,true,false)
+	assert(!render_quality_draft.open && world_scale_preview==0 && ui_settings_open && ui_settings_state==original)
+	assert(!perf_inside({RENDER_QUALITY_LINK.x+RENDER_QUALITY_LINK.width,RENDER_QUALITY_LINK.y},RENDER_QUALITY_LINK))
+	assert(render_quality_percent(-1)==50 && render_quality_percent(3)==100)
 }

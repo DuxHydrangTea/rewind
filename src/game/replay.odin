@@ -24,6 +24,7 @@ verify :: proc() {
 	verify_challenge_recording()
 	verify_journey()
 	verify_perf_core()
+	verify_world_scale_policy()
 	verify_perf_ui()
 	verify_profile_help()
 	verify_suspend_core()

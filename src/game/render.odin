@@ -154,7 +154,7 @@ shatter :: proc(g:^Game,vw:Render_View) {
 	}
 }
 
-world :: proc(g:^Game,t:^Training=nil) {
+world :: proc(g:^Game,t:^Training=nil,low_detail:bool=false) {
 	scroll:=ui_room_scroll(g)
 	vw:=render_view_at(scroll)
 	rl.BeginMode2D({target={scroll,0},zoom=1})
@@ -227,12 +227,27 @@ world :: proc(g:^Game,t:^Training=nil) {
 	ui_assist_world(g)
 	if g.mode==.Rewinding {
 		if ui_flash_enabled() && !ui_reduce_motion() && rewind_progress(g)<0.40 { shatter(g,vw) }
-		p:=rewind_pose(g)
 		if ui_flash_enabled() && rewind_transfer(g)>0 && g.timer<REWIND_TRANSFER {
+			p:=rewind_pose(g)
 			center:=Vec{p.body.x+PW/2,p.body.y+PH/2}
 			strength:=1-abs(g.timer/REWIND_TRANSFER-0.5)*2
 			rl.DrawCircleGradient(center,48,alpha(TEAL,140*strength),alpha(TEAL,0))
 		}
+		if !low_detail { draw_world_actor(g,rest_index) }
+		x:=g.hero.body.x+PW/2
+		if x<g.scroll+35 || x>g.scroll+W-35 {
+			mark:=clamp(x,g.scroll+62,g.scroll+W-62)
+			center_text("LAST ECHO",mark,H-98,1.25,TEAL)
+			rewind_icon(mark-12,H-111,8,TEAL)
+		}
+	} else if !low_detail { draw_world_actor(g,rest_index) }
+}
+
+// This is deliberately the same actor pass for the 100% reference and the
+// native overlay at lower world resolutions. It never changes pose/state.
+draw_world_actor :: proc(g:^Game,rest_index:int) {
+	if g.mode==.Rewinding {
+		p:=rewind_pose(g)
 		duration:=f32(max(0,g.rewind_count-1))*STEP
 		prev:=rewind_actor(g,max(0,rewind_progress(g)-0.018))
 		j:Cable_Trip
@@ -245,12 +260,6 @@ world :: proc(g:^Game,t:^Training=nil) {
 			moving:=abs(p.stride-prev.stride)>0.001
 			if g.mixed.enabled { draw_lien_khu_contour(lien_khu_hero_contour(p,moving,0,false)) }
 			actor(p,g.time-duration*rewind_progress(g),moving,true)
-		}
-		x:=g.hero.body.x+PW/2
-		if x<g.scroll+35 || x>g.scroll+W-35 {
-			mark:=clamp(x,g.scroll+62,g.scroll+W-62)
-			center_text("LAST ECHO",mark,H-98,1.25,TEAL)
-			rewind_icon(mark-12,H-111,8,TEAL)
 		}
 	} else if g.mode!=.Over {
 		moving:=g.history_count>0 && abs(g.hero.stride-history_ago(g,0).stride)>0.001

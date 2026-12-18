@@ -101,10 +101,12 @@ overlay :: proc(title,action:string,c:rl.Color,title_vi,action_vi:string) {
 }
 
 paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI=nil, frame_started:f64=-1) {
+	measure:=world_measure_start(g)
 	draw_start:=rl.GetTime() if frame_started>=0 else 0
 	if frame_started>=0 { perf_set_update(draw_start-frame_started) }
 	ui_frame_begin()
 	defer {
+		world_measure_finish(measure)
 		before_present:=rl.GetTime() if frame_started>=0 else 0
 		if frame_started>=0 { perf_set_draw(before_present-draw_start) }
 		ui_frame_end()
@@ -113,6 +115,7 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 			perf_frame_commit()
 		}
 	}
+	scaled:=ui_world_begin(world_scale_view())
 	rl.ClearBackground(INK)
 	motion:=!ui_reduce_motion()
 	draw_scenery(g.time if motion else 0,ui_room_scroll(g) if motion && perf_parallax_enabled() else 0,g.stage)
@@ -123,7 +126,10 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 		a:=90+73*math.sin(f32(i)+g.time*1.2)
 		block(x,y,2,2,alpha(TEAL,a))
 	}
-	world(g,t)
+	world(g,t,low_detail=scaled)
+	ui_world_end(scaled)
+	if scaled { draw_world_critical(g) }
+	if draw_render_scale_preview() { return }
 	switch g.mode {
 	case .Menu: menu(g); challenge_ui_hub()
 	case .Pack_Menu: draw_pack_cover(g,selected)
@@ -177,6 +183,7 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 		else if g.practice { draw_preview_finish(g) }
 		else { overlay("DAWN RETURNS","FIVE ROOMS CLEARED      ENTER / PLAY AGAIN",GOLD,"Bình minh trở lại","Đã qua năm màn     Enter / Chơi lại") }
 	}
+	draw_render_scale_hud(g,demo)
 	if g.rec!=nil { draw_record_recovery(g.rec) }
 	if c!=nil && !demo && g.pack==nil && g.challenge.id==0 && g.mode!=.Challenge_Menu { journey_draw(g,g.rec) }
 	editor_draw(g)

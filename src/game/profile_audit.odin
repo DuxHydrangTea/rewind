@@ -129,6 +129,14 @@ rpa_check :: proc(kind,slot_text:string,src:[]byte) -> RPA_Status {
 			if d.magic!=UI_DATA3_MAGIC { return .MALFORMED }
 			if d.checksum!=ui_data3_digest(&d) { return .HASH_OR_LAYOUT_MISMATCH }
 			return .VERIFIED if ui_data3_decode(&d,&opts) else .MALFORMED
+		case "4":
+			d:UI_Data4
+			if len(src)!=size_of(d) { return .MALFORMED }
+			copy(mem.ptr_to_bytes(&d),src)
+			if d.magic!=UI_DATA4_MAGIC { return .MALFORMED }
+			if d.checksum!=ui_data4_digest(&d) { return .HASH_OR_LAYOUT_MISMATCH }
+			if !ui_valid_render_scale(d.scale) { return .MALFORMED }
+			return .VERIFIED if ui_data4_decode(&d,&opts) else .MALFORMED
 		}
 		return .MALFORMED
 	case "journey":

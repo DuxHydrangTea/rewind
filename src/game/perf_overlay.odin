@@ -20,6 +20,7 @@ perf_inside :: proc(p:Vec,r:Rect) -> bool {
 }
 
 perf_control :: proc(g:^Game) -> bool {
+	if render_quality_control() { return true }
 	if perf_preview.choice!=.Off {
 		pad:=ui_active_pad()
 		s:=ui_settings()

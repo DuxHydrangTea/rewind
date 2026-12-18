@@ -32,6 +32,8 @@ editor_line_tool:Editor_Brush
 editor_line_tune:u8
 editor_drag_cell: int
 editor_drag_active: bool
+editor_pointer_view: Rect
+editor_resize_hold: bool
 editor_brush: Editor_Brush
 editor_status: string
 
@@ -178,6 +180,8 @@ editor_enter :: proc(g:^Game) {
 	}
 	editor_open=true
 	editor_drag_active,editor_line_live,editor_tide_live=false,false,false
+	editor_drag_cell,editor_selection_start=-1,-1
+	editor_pointer_view,editor_resize_hold=ui_window_rect(),false
 	if editor_legacy_pending {
 		editor_legacy_pending=false
 		dir:=rec_directory()
@@ -224,6 +228,25 @@ editor_button_box :: proc(i:int) -> Rect {
 }
 editor_hover :: proc(p:Vec,b:Rect) -> bool { return rl.CheckCollisionPointRec(p,b) }
 
+// A drag cannot span two viewport maps: the same physical pointer
+// coordinate could otherwise paint a line through unrelated cells.
+editor_resize_pointer :: proc(held:bool) -> bool {
+	view:=ui_window_rect()
+	moved:=view!=editor_pointer_view
+	editor_pointer_view=view
+	if moved && (editor_drag_active || editor_line_live || editor_tide_live || editor_selection_start>=0) {
+		editor_drag_active,editor_line_live,editor_tide_live=false,false,false
+		editor_drag_cell,editor_selection_start=-1,-1
+		editor_finish_stroke() // retain the painted portion as one undo
+		editor_status=ui_words("Window resized. Start a new drag.","Cửa sổ đã đổi kích thước. Hãy kéo lại.")
+		editor_resize_hold=held
+		return true // never commit a preview on this release edge
+	}
+	if !editor_resize_hold { return false }
+	editor_resize_hold=held
+	return true
+}
+
 editor_menu :: proc(g:^Game) -> bool {
 	editor_init()
 	if editor_job_busy() {
@@ -256,6 +279,7 @@ editor_menu :: proc(g:^Game) -> bool {
 	left,right:=rl.IsMouseButtonDown(.LEFT),rl.IsMouseButtonDown(.RIGHT)
 	tap:=rl.IsMouseButtonPressed(.LEFT)
 	right_tap:=rl.IsMouseButtonPressed(.RIGHT)
+	if editor_resize_pointer(left || right) { return true }
 	if (!left && !right) || tap || right_tap { editor_finish_stroke() }
 	if editor_dialog!=.Closed { editor_dialog_input(point,tap); return true }
 	ctrl:=rl.IsKeyDown(.LEFT_CONTROL) || rl.IsKeyDown(.RIGHT_CONTROL)

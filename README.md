@@ -48,6 +48,20 @@ gần bóng xanh số 1, nhảy lên đó rồi nhảy thêm một lần sang g�
 vòng vàng. Bấm V nếu muốn xem mẫu. Cờ chuyển từ trắng sang xanh khi đã lưu
 checkpoint; biểu tượng mũ vàng góc phải là mạng còn lại.
 
+## Chất lượng cảnh (LAN15)
+
+Mở **F1 → Chất lượng cảnh**. So sánh **50% / 75% / 100%** trên cùng
+cảnh đang dừng; chọn **Áp dụng** để lưu, hoặc **Hủy** để trở về như cũ.
+Giảm tỷ lệ cảnh không giảm độ nét của chữ, không đổi chuột hay va chạm.
+Có thể giữ 100% như bản cũ, hoặc chọn **Tự điều chỉnh khi chơi**: tỷ lệ
+đang chọn là trần, game chỉ giảm/tăng lại khi nhiều mẫu vẽ đạt điều kiện.
+Nếu không đo hoặc cấp phát được, game giữ một lựa chọn cố định an toàn.
+
+Trong replay, **F7** đổi tỷ lệ cảnh của phiên xem mà không thay đổi tệp.
+Xem [quy trình kiểm hiệu năng](docs/performance-lan15.md) để tái đo trên máy
+của bạn. Bản chạy: `dist/rewind-lan-15`; gói Linux:
+`dist/rewind-lan-15-linux-x86_64.tar.gz`.
+
 ## Liên Khu (bảy phòng phối hợp)
 
 Ở hub, bấm **Ctrl+F9** hoặc chọn thẻ **Liên Khu**. **Enter** chơi phòng,

@@ -12,6 +12,8 @@ UI_DATA2_NAME :: "interface-v2.bin"
 UI_DATA2_MAGIC :: u32(0x52570201)
 UI_DATA3_NAME :: "interface-v3.bin"
 UI_DATA3_MAGIC :: u32(0x52570301)
+UI_DATA4_NAME :: "interface-v4.bin"
+UI_DATA4_MAGIC :: u32(0x52570401)
 UI_Data :: struct {
 	magic:u32,
 	keys:[UI_Action]u16,
@@ -29,6 +31,13 @@ UI_Data3 :: struct {
 	magic:u32,
 	base:UI_Data2,
 	cap,particles,flags,reserved:u8,
+	checksum:u32,
+}
+UI_Data4 :: struct {
+	magic:u32,
+	base:UI_Data3,
+	scale,flags:u8,
+	reserved:u16,
 	checksum:u32,
 }
 UI_Reset :: enum {Keyboard, Controller, Accessibility, Language, Audio}
@@ -144,8 +153,36 @@ ui_settings_read_3 :: proc(path:string,s:^UI_Bindings) -> RS_Status {
 	return .Damaged if e==.Good && !ui_data3_decode(&d,s) else e
 }
 
+ui_valid_render_scale :: proc(scale:u8) -> bool { return scale==50 || scale==75 || scale==100 }
+ui_safe_render_scale :: proc(scale:u8) -> u8 { return scale if ui_valid_render_scale(scale) else 100 }
+
+ui_data4_digest :: proc(d:^UI_Data4) -> u32 {
+	return hash.fnv32a(mem.ptr_to_bytes(d)[:offset_of(UI_Data4,checksum)])
+}
+ui_data4_encode :: proc(s:UI_Bindings) -> UI_Data4 {
+	d:=UI_Data4{magic=UI_DATA4_MAGIC,base=ui_data3_encode(s),
+		scale=ui_safe_render_scale(s.render_scale),flags=u8(ui_valid_render_scale(s.render_scale) && s.render_adaptive)}
+	d.checksum=ui_data4_digest(&d)
+	return d
+}
+ui_data4_decode :: proc(d:^UI_Data4,s:^UI_Bindings) -> bool {
+	if d.magic!=UI_DATA4_MAGIC || d.flags>1 || d.reserved!=0 || d.checksum!=ui_data4_digest(d) ||
+	   !ui_data3_decode(&d.base,s) { return false }
+	s.render_scale=ui_safe_render_scale(d.scale)
+	s.render_adaptive=ui_valid_render_scale(d.scale) && d.flags!=0
+	return true
+}
+ui_settings_read_4 :: proc(path:string,s:^UI_Bindings) -> RS_Status {
+	d:UI_Data4
+	e:=rs_raw_read(path,mem.ptr_to_bytes(&d))
+	return .Damaged if e==.Good && !ui_data4_decode(&d,s) else e
+}
+
 ui_settings_load_from :: proc(dir:string,s:^UI_Bindings) -> bool {
 	if dir=="" { return false }
+	v4:=fmt.aprintf("%s/%s",dir,UI_DATA4_NAME)
+	defer delete(v4)
+	if ui_settings_read_4(v4,s)==.Good { return true }
 	new_path:=fmt.aprintf("%s/%s",dir,UI_DATA3_NAME)
 	defer delete(new_path)
 	if ui_settings_read_3(new_path,s)==.Good { return true }
@@ -160,9 +197,18 @@ ui_settings_load_from :: proc(dir:string,s:^UI_Bindings) -> bool {
 ui_settings_save_to :: proc(dir:string,s:UI_Bindings) -> bool {
 	if dir=="" { return false }
 	if err:=os.mkdir_all(dir); err!=nil && err!=.Exist { return false }
+	old:UI_Bindings
+	v4:=fmt.aprintf("%s/%s",dir,UI_DATA4_NAME)
+	defer delete(v4)
+	status:=ui_settings_read_4(v4,&old)
+	if status!=.Absent || ui_safe_render_scale(s.render_scale)!=100 || s.render_adaptive {
+		if status!=.Absent && status!=.Good { return false }
+		d:=ui_data4_encode(s)
+		return rs_replace(dir,v4,mem.ptr_to_bytes(&d))
+	}
+	// Keep legacy settings portable until a render-scale option is opted into.
 	path:=fmt.aprintf("%s/%s",dir,UI_DATA3_NAME)
 	defer delete(path)
-	old:UI_Bindings
 	e:=ui_settings_read_3(path,&old)
 	if e!=.Absent && e!=.Good { return false }
 	d:=ui_data3_encode(s)

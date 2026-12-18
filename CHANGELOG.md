@@ -1,3 +1,41 @@
+# Rewind – Lần 15: Tỷ lệ dựng cảnh
+
+Đổi độ phân giải riêng của cảnh mà không đổi cách chơi. 100% là mặc định;
+chữ và giao diện không đi qua lớp hình ảnh giảm độ phân giải.
+
+| Mục | Thay đổi |
+|---:|---|
+| 1 | Ba kích thước thật cho cảnh: 640×360 (50%), 960×540 (75%) và 1280×720 (100%). |
+| 2 | 100% dùng đường vẽ gốc, không đi qua lớp đệm phụ. |
+| 3 | HUD, chữ, menu và đường thời gian vẫn ở bề mặt logic 1280×720. |
+| 4 | Chuột quy về cùng tọa độ logic; thanh đen không nhận click. |
+| 5 | Không đổi camera, hộp va chạm, vị trí hoặc lịch sử tua. |
+| 6 | Tự điều chỉnh là lựa chọn chủ động; đo hoàn tất lệnh vẽ thật trước khi trình bày/chờ FPS. |
+| 7 | Chỉ đổi sau nhiều mẫu cùng dấu và thời gian chờ; yêu cầu dư tải lớn hơn để tăng lại. |
+| 8 | Không tạo được lớp đệm mới thì giữ lớp còn dùng được hoặc về 100%, không lặp cấp phát mỗi khung. |
+| 9 | Áp dụng giữa lượt chơi, không nạp lại phòng, mất mạng hoặc xóa dữ liệu. |
+| 10 | Ảnh chuẩn và bài kiểm có thể khóa tỷ lệ; ảnh mặc định không chịu ảnh hưởng cấu hình cá nhân. |
+| 11 | Giữ tỷ lệ 16:9 khi kéo cửa sổ và chỉ nội dung trong khung mới tương tác. |
+| 12 | Giới hạn khung hình 30/60/120 độc lập với mô phỏng 120 Hz. |
+| 13 | Hồ sơ cũ/chưa chọn vẫn mặc định 100% với Auto tắt; chỉ lưu đổi mới khi áp dụng. |
+| 14 | Xem cùng cảnh đứng yên ở ba tỷ lệ trước khi áp dụng hoặc hủy. |
+| 15 | Giữ đường viền chính của người chơi, mép đứng thật của bóng và gai đọc được ở tỷ lệ thấp. |
+| 16 | Phân biệt biểu tượng cỡ chữ HUD và chất lượng cảnh; cỡ chữ là lựa chọn riêng. |
+| 17 | Hiện tỷ lệ đang thực sự dùng và trạng thái tự động/dự phòng khi có thay đổi. |
+| 18 | Lưới, thanh công cụ và nhãn Workshop luôn giữ lớp gốc. |
+| 19 | Thử phòng ở 50% hoặc 100% vẫn cho cùng lệnh, trạng thái và replay chứng minh. |
+| 20 | Resize khi đang kéo không tô nhầm qua vùng ngoài, hòa nhập nét cũ hoặc ghi vào tệp. |
+| 21 | Phát lại có thể đổi tỷ lệ cảnh riêng trong phiên, không sửa cấu hình hoặc tệp replay. |
+| 22 | Timeline, dấu sự kiện và nhãn phát lại không bị làm mờ theo cảnh. |
+| 23 | Đổi cảnh không tạo bước mô phỏng hay đổi vị trí/mốc đang xem. |
+| 24 | Cùng input và kết quả qua 9 tổ hợp cap/tỷ lệ cho mỗi Campaign, Ga Cáp, Liên Khu. |
+| 25 | Đo cùng cảnh đông với đủ hạt/thị sai, không khóa FPS, có kiểm tra GL hoàn tất. |
+| 26 | So p50, p95 và phần khung vượt 16,7 ms qua ít nhất 3 vòng xen kẽ. |
+| 27 | Kiểm đệm qua 90 lần resize/đổi tỷ lệ và lỗi cấp phát chủ động; thu hồi đủ khi kết thúc. |
+| 28 | Ba ảnh mặc định (hub, đang chơi, về cuối) khớp từng pixel với LAN14. |
+| 29 | Xác minh lại cả 15 lượt Chiến dịch, 24 replay cũ và bảy replay Liên Khu nguyên byte. |
+| 30 | Bản Linux giải nén tự chạy; kiểm hai lần chết tự tua bằng phím thật và Xvfb, không ghi hồ sơ thật. |
+
 # Rewind – Lần 14: Liên Khu
 
 Bảy phòng tùy chọn ghép cơ chế Ga Gió, Trạm Thủy Triều, Đài Nhịp và Ga Cáp.

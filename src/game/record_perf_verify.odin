@@ -24,16 +24,24 @@ verify_replay_seek_perf :: proc(wait:=32_000) {
 	v:RT_View
 	defer rt_view_close(&v)
 	rt_seek(t,&v,&index,0)
-	v.accum,v.slow=0.002,true
+	v.accum,v.slow,v.paused,v.world_scale=0.002,true,true,100
 	committed:=v.g
+	rt_cycle_view_scale(&v)
+	rt_advance(t,&v,1.0/30)
+	assert(v.world_scale==75 && v.frame==0 && v.accum==0.002 && v.paused &&
+		mem.compare(mem.ptr_to_bytes(&v.g),mem.ptr_to_bytes(&committed))==0)
+	v.paused=false
 	death:=rt_event_target(&index,0,1)
 	assert(death>wait)
 	rt_request_seek(t,&v,&index,index.snapshots[1].frame+RT_FRAME_BUDGET*4)
 	assert(rt_is_seeking(&v) && v.frame==0 && v.slow && !v.paused && v.accum==0.002)
 	assert(rt_seek_batch(t,&v,v.seek,RT_FRAME_BUDGET)==.Pending)
+	cursor,target:=v.seek.frame,v.seek.target
+	rt_cycle_view_scale(&v)
+	assert(v.world_scale==50 && rt_is_seeking(&v) && v.seek.frame==cursor && v.seek.target==target)
 	rt_cancel_seek(&v)
 	assert(!rt_is_seeking(&v) && mem.compare(mem.ptr_to_bytes(&v.g),mem.ptr_to_bytes(&committed))==0)
-	assert(v.frame==0 && v.slow && !v.paused && v.accum==0.002)
+	assert(v.frame==0 && v.slow && !v.paused && v.accum==0.002 && v.world_scale==50)
 	rt_request_seek(t,&v,&index,death)
 	for rt_is_seeking(&v) { _ = rt_seek_batch(t,&v,v.seek,RT_FRAME_BUDGET) }
 	assert(v.frame==death && v.g.mode==.Rewinding && v.g.serial==1 && v.g.rec==nil)
