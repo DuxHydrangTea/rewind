@@ -141,6 +141,15 @@ fi
 if (( round >= 23 )); then
   bash "$scratch/extracted/scripts/release/verify_release_round_twenty_three.sh" "$scratch/extracted" "$scratch/standalone/$version" "$scratch"
 fi
+if (( round >= 24 )); then
+  (
+    export REWIND_SAVE_DIR='' XDG_CONFIG_HOME="$scratch/lan24-no-profile"
+    "$scratch/standalone/$version" --verify-ferry-desk
+    cd "$scratch/extracted"
+    odin test src/game -vet -warnings-as-errors -o:none -thread-count:1 -out:"$scratch/lan24-desk-unit"
+    test ! -e "$XDG_CONFIG_HOME"
+  )
+fi
 if [[ -n ${REWIND_QA_XVFB:-} ]]; then
   flags=(--check-drill)
   if (( round >= 2 )); then flags+=(--check-training); fi
@@ -208,6 +217,10 @@ if [[ -n ${REWIND_QA_XVFB:-} ]]; then
   if [[ $version == rewind-lan-23 ]]; then
     PYTHONDONTWRITEBYTECODE=1 python3 "$scratch/extracted/scripts/qa/verify_story_receipt_frontend.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB"
     PYTHONDONTWRITEBYTECODE=1 python3 "$scratch/extracted/scripts/qa/verify_story_journal_frontend.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB"
+  fi
+  if [[ $version == rewind-lan-24 ]]; then
+    PYTHONDONTWRITEBYTECODE=1 python3 "$scratch/extracted/scripts/qa/verify_ferry_desk_frontend.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB"
+    PYTHONDONTWRITEBYTECODE=1 python3 "$scratch/extracted/scripts/qa/verify_dispatch_desk_frontend.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB"
   fi
   if [[ $version == rewind-lan-5 && ${REWIND_QA_STRESS:-0} == 1 ]]; then
     python3 "$scratch/extracted/scripts/qa/verify_perf_round_five.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB" --expect-cooperative

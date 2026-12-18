@@ -33,6 +33,7 @@ bằng mã; nếu thiết bị không sẵn sàng, game vẫn chạy. Không c�
 | Ctrl+F5 | Mở bảy phòng Trạm Thủy Triều; F5 không Ctrl vẫn mở Thử thách |
 | Ctrl+Shift+F5 (hub) | Mở năm phòng Xưởng Quán Tính |
 | Ctrl+Shift+F4 (hub) | Mở bốn phòng Ga Đổi Bến |
+| F8 (bộ chọn Hai người ở Ga Đổi Bến) | Mở/đóng Bàn thử hai vai, không bắt đầu màn |
 | Ctrl+Shift+Y (hub / Pause khi chơi thường) | Bật/tắt gợi ý tập đúng chỗ vấp cho phiên hiện tại |
 | Ctrl+F3 / Ctrl+Shift+F3 (hub) | Tiếp tục truyện / Mở Sổ Trạm của Linh |
 | Ctrl+F7 | Mở Đài Nhịp; F7 không Ctrl giữ tác dụng cũ theo ngữ cảnh |
@@ -51,6 +52,27 @@ bóng và nhân vật tự lùi. Khi điều khiển lại được, chạy tớ
 gần bóng xanh số 1, nhảy lên đó rồi nhảy thêm một lần sang gờ đá cao. Bước vào
 vòng vàng. Bấm V nếu muốn xem mẫu. Cờ chuyển từ trắng sang xanh khi đã lưu
 checkpoint; biểu tượng mũ vàng góc phải là mạng còn lại.
+
+## Bàn thử hai vai (Lần 24)
+
+Ở hub, bấm **Ctrl+Shift+F4**, chọn **Hai người** bằng **F7**, rồi bấm
+**F8** hoặc chọn **Bàn thử hai vai**. Bàn thử không khởi động màn, không
+ghi hồ sơ hay kết quả và không cản bạn vào chơi. **F8** hoặc phím **Quay
+lại** đóng bàn, đúng phòng và cách chơi đang chọn.
+
+Giữ phím **Phải** đã gán rồi bấm mới **1** hàng trên; giữ **Trái** rồi
+bấm mới **2**; giữ **Phải + Nhảy** rồi bấm mới **3** nếu phòng có ba bến,
+hoặc **2** nếu có hai bến. Game chỉ xác nhận các phím quan sát được
+trong cùng lượt đọc, theo đúng ưu tiên số nhỏ nhất của game. Không đếm
+lệnh ở hai thời điểm khác nhau. Sau khi đổi cửa sổ, nhả hết phím rồi chọn
+**Bật lại** trên bàn; bàn không tự bật lại khi lấy lại tiêu điểm.
+
+**Chưa thấy** chỉ nghĩa là game chưa nhận tổ hợp đó trong lần thử này,
+không phải kết luận bàn phím lỗi. Nếu trùng phím, quay lại và vào **F1**
+để đổi phím người chạy. Bạn luôn có thể chơi lần lượt: điều phà trước,
+thả phím, rồi người chạy di chuyển.
+
+Bản Linux: `dist/rewind-lan-24`; gói `dist/rewind-lan-24-linux-x86_64.tar.gz`.
 
 ## Sổ Trạm của Linh (Lần 23)
 

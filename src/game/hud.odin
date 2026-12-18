@@ -140,6 +140,7 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 	ui_world_end(scaled)
 	if scaled { draw_world_critical(g) }
 	if draw_render_scale_preview() { return }
+	if ferry_desk_visible(g) { draw_ferry_desk(g); return }
 	if story_journal_is_open(g) { draw_story_journal(g); return }
 	switch g.mode {
 	case .Menu: menu(g); challenge_ui_hub(); draw_story_journal_link()
@@ -174,7 +175,7 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 	case .Cable_Menu: draw_cable_picker(g,selected)
 	case .Trace_Menu: draw_trace_picker(g,selected)
 	case .Momentum_Menu: draw_momentum_picker(g,selected)
-	case .Ferry_Menu: draw_dispatch_picker(g,selected)
+	case .Ferry_Menu: draw_dispatch_picker(g,selected); draw_ferry_desk_link(g)
 	case .Rhythm_Menu: draw_rhythm_picker(g,selected)
 	case .Challenge_Menu: if c!=nil { challenge_ui_board(c) }
 	case .Challenge_Countdown: if c!=nil { challenge_ui_countdown(c) }

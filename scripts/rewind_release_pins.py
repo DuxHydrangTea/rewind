@@ -1,4 +1,4 @@
-"""Digests of installations checked against independently sealed LAN1–22 releases.
+"""Digests of installations checked against independently sealed LAN1–23 releases.
 
 This records local build evidence, not signatures or identities of publishers.
 A new release must never add its own circular archive digest.
@@ -49,4 +49,6 @@ RELEASE_PINS = {
         "db8e2f0f6f45db30a91bef82ee31fb474239ee7c33554a2a2e28f53ec6f8d8a6", "b0deffa718dff2a78209acd861be45568912c15b"),
     "rewind-lan-22": ("edb7de4dfad06b8403ea4bb87378cbc0810e8bdcedf78fd0efabcd86e6141a51",
         "eebf11dc4cd0464bb71e8a47430823f2e543167a2d52a6e57ad73ec39e268a60", "dcc4e106af8d7227ea1eee1f0d0e2ec868209e94"),
+    "rewind-lan-23": ("045fd94670907aedfe31ac2f7102b2df2810c087fc7484125f7ecf0cebc7f2b1",
+        "065a647a4588e2d3d549cf9175149a0551db36a23827edeb9be13f1a0343b33a", "4c51b77485a9f19fa13a220fa8c07ea65cb29a51"),
 }

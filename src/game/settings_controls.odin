@@ -114,12 +114,14 @@ ui_alias_key :: proc(action:UI_Action) -> rl.KeyboardKey {
 	return .KEY_NULL
 }
 
+ui_net_runner_axis :: proc(left,right:bool) -> int { return int(right)-int(left) }
+
 ui_controls :: proc(g:^Game, demo:bool) -> (Controls,UI_Buttons) {
 	s:=ui_settings()
 	pad:=ui_active_pad()
 	left:=ui_key_held(s,.Left,pad)
 	right:=ui_key_held(s,.Right,pad)
-	axis:=f32(int(right)-int(left))
+	axis:=f32(ui_net_runner_axis(left,right))
 	if !left && !right && pad>=0 {
 		v:=ui_dead_zone(rl.GetGamepadAxisMovement(pad,.LEFT_X),s.dead_zone)
 		// The deterministic replay format stores only the movement direction.

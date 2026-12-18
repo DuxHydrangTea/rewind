@@ -33,6 +33,7 @@ Run_App :: proc() {
 	if arg=="--verify-echo-links" { verify_echo_links_suite(); return }
 	if arg=="--verify-trip" { verify_trip_evidence(); verify_trip_visual(); return }
 	if arg=="--verify-ferry" { verify_ferry_core(); verify_ferry_exit_interlock(); verify_ferry_rooms(); verify_ferry_replay(); verify_ferry_progress(); verify_dispatch_visual(); return }
+	if arg=="--verify-ferry-desk" { verify_ferry_key_probes(); verify_ferry_desk_visual(); return }
 	if arg=="--fixture-ferry" { ferry_fixture_entry(os.args); return }
 	if arg=="--verify-momentum" { verify_momentum_core(); verify_momentum_rooms(); verify_momentum_replay(); verify_momentum_progress(); verify_momentum_visual(); return }
 	if arg=="--fixture-momentum" { momentum_fixture_entry(os.args); return }
@@ -369,6 +370,7 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 	defer story_journal={}
 	defer momentum_close(&g)
 	defer ferry_close(&g)
+	defer ferry_desk={}
 	defer trip_reset()
 	pack_session:=new(Pack_Session)
 	defer free(pack_session)
@@ -428,6 +430,7 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 			if trip_practicing(&g) { trip_brake() }
 		}
 		if blocked {
+			ferry_desk_focus_lost(&g)
 			if suspend_ui_modal_open() { suspend_ui_focus_lost() }
 			pending,pending_action,accum=false,false,0
 			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
@@ -454,12 +457,17 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 			continue
 		}
 		if ferry_owned(&g) {
-			if perf_control(&g) || ui_settings_handle(&g) {
+			if ferry_desk_engaged(&g) {
+				_,buttons:=ui_controls(&g,false)
+				ferry_desk_control(&g,selection,buttons)
+			} else if perf_control(&g) || ui_settings_handle(&g) {
 				ferry_reset_input()
 			} else {
 				cmd,buttons:=ui_controls(&g,false)
-				ferry_frame(&g,&selection,cmd,buttons,dt)
-				if ferry_owned(&g) { ui_hint_tick(&g,buttons.hint,dt) }
+				if !ferry_desk_control(&g,selection,buttons) {
+					ferry_frame(&g,&selection,cmd,buttons,dt)
+					if ferry_owned(&g) { ui_hint_tick(&g,buttons.hint,dt) }
+				}
 			}
 			if !ferry_owned(&g) { frame_clock.discard_next=true }
 			pending,pending_action,accum=false,false,0

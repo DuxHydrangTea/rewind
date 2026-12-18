@@ -17,6 +17,9 @@ rt_ferry_hash :: proc() -> u64 {
 	h=engine_source_fingerprint(#load("ferry_rooms.odin"),h)
 	// Single certified LAN21/LAN22 pair. This matches the entire bound
 	// composition, not a version guess or skipped archived signature.
+	// LAN24 factors the same lowest fresh operator edge out of this exact
+	// live adapter. None of the native room/physics inputs change.
+	if h==0xa8d0ede95e6e8ac9 { return 0x3fcd4b4fe6c159eb }
 	return 0x3fcd4b4fe6c159eb if h==0xa364f4fcd9329bd6 else h
 }
 

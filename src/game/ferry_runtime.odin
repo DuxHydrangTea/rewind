@@ -68,10 +68,8 @@ ferry_operator_held :: proc() -> bool {
 }
 
 ferry_operator_edge :: proc(g:^Game) -> u8 {
-    keys:=FERRY_OPERATOR_KEYS
     if !ferry_operator_ready(g) { return 0 }
-    for i in 0..<g.ferry.layout.count { if rl.IsKeyPressed(keys[i]) { return u8(i+1) } }
-    return 0
+    return ferry_operator_pick(g.ferry.layout.count,ferry_operator_presses())
 }
 
 ferry_shortcut :: proc() -> bool {
