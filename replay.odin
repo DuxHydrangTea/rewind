@@ -26,6 +26,8 @@ verify :: proc() {
 	verify_perf_ui()
 	verify_profile_help()
 	verify_suspend_core()
+	verify_suspend_migration()
+	verify_ui_font()
 	verify_suspend_resume_recorder()
 	verify_suspend_visual()
 	verify_access_round_two()

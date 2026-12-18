@@ -7,7 +7,7 @@ Suspend_UI_View :: struct {
 	status:Suspend_Status,
 	meta:Suspend_Meta,
 	previous,eligible,autosave,confirm_fresh:bool,
-	notice:string,
+	notice,legacy_build:string,
 }
 Suspend_UI_Action :: enum {None,Save_Exit,Continue,Toggle_Auto,Fresh,Cancel,Discard}
 Suspend_UI_Phase :: enum {Closed,Problem,Fresh_Confirm,Discard_Confirm}
@@ -132,7 +132,9 @@ draw_suspend_hub :: proc(v:Suspend_UI_View) {
 	block(74,221,643,86,INK)
 	rw_card(r,c,255)
 	if ready {
-		ui_label("CONTINUE","TIẾP TỤC",98,240,2.4,c)
+		ui_action_icon(.Continue,{99,250},9,c)
+		ui_label("Continue","Tiếp tục",118,240,2.55,c)
+		ui_resume_thumbnail({487,238,79,52},c)
 		if v.previous { profile_help_copy("Verified backup","Bản sao đã kiểm",321,240,16,18,LIGHT,231) }
 		n,e:=ROOMS,JOURNEY_CAMPAIGN_VI
 		ix:=v.meta.stage
@@ -142,9 +144,10 @@ draw_suspend_hub :: proc(v:Suspend_UI_View) {
 		s:=fmt.bprintf(buf[:],"%s %d / %s / %s %d %s",ui_words("Room","Màn"),ix+1,ui_words(n[ix],e[ix]),
 			ui_words(rw_difficulty(v.meta.difficulty),ui_difficulty_vi(v.meta.difficulty)),
 			v.meta.lives,ui_words("lives","mạng"))
-		profile_help_copy(s,s,99,274,18,20,LIGHT,492)
+		profile_help_copy(s,s,99,274,18,20,LIGHT,375)
 	} else {
-		ui_label("SAVED RUN","LƯỢT ĐÃ LƯU",98,240,2.3,c)
+		ui_action_icon(.Warning,{99,249},9,c)
+		ui_label("Saved run","Lượt đã lưu",118,240,2.5,c)
 		a,b:=suspend_state_copy(status)
 		profile_help_copy(a,b,99,274,18,20,LIGHT,476)
 	}
@@ -166,11 +169,15 @@ draw_suspend_pause :: proc(v:Suspend_UI_View) {
 	cap:[80]u8
 	save_key:=suspend_gate_key(.Practice,key[:]) if ui_device_pad else "F10"
 	save_text:=fmt.bprintf(cap[:],"%s / %s",save_key,ui_words("Save & Exit","Lưu và thoát"))
-	profile_help_copy(save_text,save_text,56,176,16,18,LIGHT,180)
+	ui_action_icon(.Save,{63,185},7,LIGHT)
+	profile_help_copy(save_text,save_text,77,174,17,19,LIGHT,160)
 	profile_help_copy("F8 / Auto on" if v.autosave else "F8 / Auto off",
 		"F8 / Tự lưu bật" if v.autosave else "F8 / Tự lưu tắt",267,176,16,18,LIGHT,183)
 	if v.notice!="" {
-		profile_help_copy(v.notice,v.notice,48,227,17,19,TEAL,489)
+		n:=v.notice
+		vi:=n
+		if n=="Save could not be written; still paused." { vi="Không ghi được bản lưu. Game vẫn đang tạm dừng." }
+		profile_help_copy(n,vi,48,227,17,19,TEAL,489)
 	} else if !v.eligible {
 		profile_help_copy("No resumable run at this point.","Chưa thể lưu để tiếp tục từ đây.",48,227,17,19,LIGHT,433)
 	}
@@ -197,11 +204,21 @@ draw_suspend_issue :: proc(v:Suspend_UI_View) {
 		profile_help_copy("Start at the first room with fresh lives.","Bắt đầu từ màn đầu với số mạng mới.",309,245,22,25,LIGHT,680)
 		profile_help_copy("This does not overwrite or delete the saved run.","Thao tác này không ghi đè hay xóa lượt đã lưu.",309,287,22,24,LIGHT,680)
 	} else {
-		ui_label("CANNOT CONTINUE","KHÔNG THỂ TIẾP TỤC",309,171,3.4,GOLD)
+		ui_action_icon(.Warning,{322,181},12,GOLD)
+		ui_label("Cannot continue","Không thể tiếp tục",346,171,3.7,GOLD)
 		en,vi:=suspend_state_copy(suspend_ui_kind(v))
 		profile_help_copy(en,vi,309,245,22,25,LIGHT,680)
-		profile_help_copy("The saved file has not changed.","Dữ liệu lưu chưa thay đổi.",309,287,22,24,LIGHT,680)
-		profile_help_copy("Keep it, or play a separate run.","Giữ bản lưu hoặc bắt đầu một lượt riêng.",309,317,20,22,LIGHT,680)
+		if v.legacy_build!="" {
+			buf:[166]u8
+			src:=fmt.bprintf(buf[:],"%s %s  /  %s %s",ui_words("Saved from:","Bản nguồn:"),v.legacy_build,
+				ui_words("Target build:","Bản đích:"),profile_help_build())
+			profile_help_copy(src,src,309,282,18,20,TEAL,680)
+			profile_help_copy("Read only. No destination profile is selected.","Chỉ xem. Chưa chọn hồ sơ đích.",309,314,20,22,LIGHT,680)
+			profile_help_copy("Preview with migrate-campaign before copying.","Xem trước bằng migrate-campaign rồi mới sao chép.",309,374,18,20,LIGHT,680)
+		} else {
+			profile_help_copy("The saved file has not changed.","Dữ liệu lưu chưa thay đổi.",309,287,22,24,LIGHT,680)
+			profile_help_copy("Keep it, or play a separate run.","Giữ bản lưu hoặc bắt đầu một lượt riêng.",309,317,20,22,LIGHT,680)
+		}
 	}
 	buf:[106]u8
 	ver:=fmt.bprintf(buf[:],"%s %s",ui_words("Running build:","Bản đang chạy:"),profile_help_build())
@@ -221,7 +238,9 @@ draw_suspend_issue :: proc(v:Suspend_UI_View) {
 			if fresh || discard { e,w="Cancel","Hủy" }
 		} else if discard { e,w="Delete only these saves","Chỉ xóa lượt lưu này" }
 		else { e,w="Start new","Bắt đầu lượt mới" }
-		profile_help_copy(e,w,i32(r.x)+20,i32(r.y)+18,20,22,LIGHT,258)
+		if i==0 { ui_action_icon(.Back,{r.x+23,r.y+28},8,LIGHT) }
+		else { ui_action_icon(.Warning if discard else .Continue,{r.x+23,r.y+28},8,LIGHT) }
+		profile_help_copy(e,w,i32(r.x)+43,i32(r.y)+18,20,22,LIGHT,239)
 	}
 	key:[32]u8
 	s:=fmt.bprintf(buf[:],"%s / %s",suspend_gate_key(.Back,key[:]),ui_words("Cancel","Hủy"))

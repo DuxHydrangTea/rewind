@@ -251,18 +251,38 @@ rt_validate_confirm :: proc(t:^RT_Tape) -> bool {
 	return false
 }
 
+rt_display_room_vi :: proc(t:^RT_Tape) -> string {
+	if t.pack!=nil { return "Phát lại gói màn đã kiểm chứng" }
+	if t.challenge.id>0 { return rch_heading(&t.challenge) }
+	if t.cable_id>0 { a:=CABLE_NAMES_VI; return a[clamp(int(t.cable_id),1,len(a))-1] }
+	if t.rhythm_id>0 { a:=RHYTHM_NAMES_VI; return a[clamp(int(t.rhythm_id),1,len(a))-1] }
+	if t.water_id>0 { a:=WATER_ROOM_VI; return a[clamp(int(t.water_id),1,len(a))-1] }
+	if t.wind_id>0 { a:=STATION_NAMES_VI; return a[clamp(int(t.wind_id),1,len(a))-1] }
+	a:=JOURNEY_CAMPAIGN_VI
+	return a[clamp(int(t.stage),0,len(a)-1)]
+}
+
+rt_display_hint_vi :: proc(h:string)->string {
+	switch h {
+	case "ENTER / WATCH      ESC / CLOSE": return "Enter / Xem      Esc / Đóng"
+	case "REPLAY REJECTED OR CHANGED / ESC / CLOSE": return "Không nhận bản phát lại hoặc tệp đã đổi / Esc đóng"
+	case "SIMULATION DOES NOT MATCH / ESC / CLOSE": return "Mô phỏng không khớp / Esc đóng"
+	}
+	return h
+}
+
 rt_confirm_card :: proc(t:^RT_Tape, hint:string) {
 	ui_frame_begin()
 	defer ui_frame_end()
 	rl.ClearBackground(INK)
 	draw_scenery(0,0,int(t.stage))
 	block(168,131,944,439,alpha(INK,240))
-	center_text("REPLAY DETAILS",W/2,168,4,LIGHT)
+	ui_face_center("Replay details","Chi tiết bản phát lại",W/2,168,4.3,LIGHT)
 	rooms:=ROOMS
 	heading:=rt_cable_name(int(t.cable_id)) if t.cable_id>0 else rt_rhythm_name(int(t.rhythm_id)) if t.rhythm_id>0 else rt_tide_name(int(t.water_id)) if t.water_id>0 else rt_scope_name(int(t.wind_id)) if t.wind_id>0 else rooms[t.stage]
 	if t.challenge.id>0 { heading=rch_heading(&t.challenge) }
 	if t.pack!=nil { heading="EXACT PACK REPLAY" }
-	center_text(heading,W/2,247,2.6,TEAL)
+	ui_face_center(heading,rt_display_room_vi(t),W/2,247,2.8,TEAL)
 	buf:[120]u8
 	difficulty:=[3]string{"STANDARD","ASSIST","HARD"}
 	label:="CABLE" if t.cable_id>0 else "RHYTHM" if t.rhythm_id>0 else "TIDE" if t.water_id>0 else "STATION" if t.wind_id>0 else "PRACTICE" if t.practice else "CAMPAIGN"
@@ -280,7 +300,18 @@ rt_confirm_card :: proc(t:^RT_Tape, hint:string) {
 		descr=fmt.bprintf(buf[:],"STAGE %d/%d / %s / %d INPUTS / PACK %012X",
 			t.pack.index+1,t.pack.layout.count,difficulty[t.mode],t.n,prefix)
 	}
-	center_text(descr,W/2,292,1.9,LIGHT)
+	vi_label:="Chiến dịch"
+	if t.practice { vi_label="Luyện tập" }
+	if t.wind_id>0 { vi_label="Ga Gió" }
+	if t.water_id>0 { vi_label="Trạm Thủy Triều" }
+	if t.rhythm_id>0 { vi_label="Đài Nhịp" }
+	if t.cable_id>0 { vi_label="Ga Cáp" }
+	vibuf:[156]u8
+	vi:=fmt.bprintf(vibuf[:],"Màn %d / %s / %s / %d bước",room,vi_label,ui_difficulty_vi(Difficulty(t.mode)),t.n)
+	if t.valid { vi=fmt.bprintf(vibuf[:],"Màn %d / %s / %s / %.2f giây chơi",room,vi_label,ui_difficulty_vi(Difficulty(t.mode)),f32(t.active)*STEP) }
+	if t.pack!=nil { vi=fmt.bprintf(vibuf[:],"Màn %d/%d / %s / %d thao tác",t.pack.index+1,t.pack.layout.count,ui_difficulty_vi(Difficulty(t.mode)),t.n) }
+	if t.challenge.id>0 { vi="Khi mở sẽ kiểm tra lại kết quả và điều kiện thử thách" }
+	ui_face_center(descr,vi,W/2,292,2.0,LIGHT)
 	version_text:="MATCHED CABLE ROOM / ENGINE" if t.cable_id>0 else "MATCHED RHYTHM ROOM / PERIOD SNAPSHOT" if t.rhythm_id>0 else "MATCHED TIDE LAYOUT / VERSION" if t.water_id>0 else "ACCEPTED STATION VERSION" if t.wind_id>0 else "MATCHED SIMULATION VERSION" if t.version==rec_sim_checksum() else "COMPATIBLE EARLIER REPLAY VERSION"
 	checksum:=fmt.bprintf(buf[:],"%s %016X",version_text,t.version)
 	if t.challenge.id>0 {
@@ -294,10 +325,14 @@ rt_confirm_card :: proc(t:^RT_Tape, hint:string) {
 		r:=&t.pack.layout.rooms[t.pack.index]
 		checksum=fmt.bprintf(buf[:],"MATCHED ROOM %016X / ENGINE %016X",editor_checksum(&r.board),t.version)
 	}
-	center_text(checksum,W/2,350,1.8,GOLD)
-	center_text("INPUT CHECKSUM CHECKED / VIEW ONLY / NO SAVE CHANGES" if t.valid else
-		"HEADER AND SIZE CHECKED / INPUTS NOT OPENED",W/2,400,1.7,TEAL)
-	center_text(hint,W/2,472,1.95,LIGHT)
+	verify_vi:=fmt.bprintf(vibuf[:],"Mã mô phỏng %016X",t.version)
+	if t.cable_id>0 { verify_vi=fmt.bprintf(vibuf[:],"Bố cục cáp %016X / Mô phỏng %016X",rt_get64(t.cable_meta[:],0),t.version) }
+	ui_face_center(checksum,verify_vi,W/2,350,1.85,GOLD)
+	ui_face_center("Input checksum checked / View only / No save changes" if t.valid else
+		"Header and size checked / Inputs not opened",
+		"Đã đối chiếu thao tác / Chỉ xem / Không đổi dữ liệu lưu" if t.valid else
+		"Đã kiểm tra đầu tệp và kích thước / Chưa đọc thao tác",W/2,400,1.82,TEAL)
+	ui_face_center(hint,rt_display_hint_vi(hint),W/2,472,2.05,LIGHT)
 }
 
 rt_draw_view :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil) {
@@ -312,22 +347,22 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 	draw_scenery(g.time,g.scroll,g.stage)
 	world(g)
 	block(0,0,W,101,alpha(INK,233))
-	label("OFFLINE REPLAY",34,25,2.5,TEAL)
-	center_text("VIEW ONLY / NO SAVE CHANGES",W/2,27,1.8,LIGHT)
+	ui_label("Offline replay","Phát lại ngoại tuyến",34,25,2.5,TEAL)
+	ui_face_center("View only / No save changes","Chỉ xem / Không đổi dữ liệu lưu",W/2,27,1.94,LIGHT)
 	buf:[80]u8
 	position:=fmt.bprintf(buf[:],"%.2f / %.2f S",f32(g.ticks)*STEP,f32(t.active)*STEP)
-	label(position,1002,27,1.9,GOLD)
-	state:="SPEED 1X"
-	if v.slow { state="SLOW 1/4X" }
-	if v.paused { state="PAUSED / FIXED STEPS" }
-	label(state,36,60,1.4,GOLD)
+	ui_label(position,position,1002,27,1.9,GOLD)
+	state,state_vi:="Speed 1x","Tốc độ 1x"
+	if v.slow { state,state_vi="Slow 1/4x","Chậm 1/4x" }
+	if v.paused { state,state_vi="Paused / Fixed steps","Tạm dừng / Từng bước" }
+	ui_label(state,state_vi,36,60,1.5,GOLD)
 	if len(index.marks)>0 {
-		help:="RED / DEATH     TEAL / CHECKPOINT"
-		if g.wind_id>0 { help="RED DEATH / TEAL BEACON / GOLD COLLAPSE / WHITE CARRY" }
-		if g.water_id>0 { help="RED DEATH / TEAL BEACON / GOLD VALVE / WHITE FLOAT" }
-		if g.rhythm_id>0 { help="GOLD PHASE / WHITE BRAKE / T: ACTIVE TICK" }
-		if g.cable_id>0 { help="TEAL ATTACH / GOLD BRANCH / WHITE RELEASE" }
-		center_text(help,W/2,64,1.4,LIGHT)
+		help,vi:="Red / Death      Teal / Checkpoint","Đỏ / Mất mạng     Xanh / Mốc lưu"
+		if g.wind_id>0 { help,vi="Red death / Teal beacon / Gold collapse / White carry","Đỏ mất mạng / Xanh mốc lưu / Vàng bục sụp / Trắng chở bóng" }
+		if g.water_id>0 { help,vi="Red death / Teal beacon / Gold valve / White float","Đỏ mất mạng / Xanh mốc lưu / Vàng van / Trắng bóng nổi" }
+		if g.rhythm_id>0 { help,vi="Gold phase / White brake / T: active tick","Vàng đổi pha / Trắng phanh / T: nhịp đang chơi" }
+		if g.cable_id>0 { help,vi="Teal grip / Gold branch / White release","Xanh bám cáp / Vàng rẽ nhánh / Trắng buông" }
+		ui_face_center(help,vi,W/2,64,1.49,LIGHT)
 	}
 	track:=f32(W-48)
 	block(24,88,track,4,SLATE)
@@ -385,24 +420,26 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 	}
 	block(0,H-65,W,65,alpha(INK,230))
 	if v.frame==t.n {
-		finish:="FINISH VERIFIED       ENTER / WATCH AGAIN"
+		finish,vi:="Finish verified       Enter / Watch again","Đã kiểm chứng đích       Enter / Xem lại"
 		if t.challenge.id>0 {
 			finish="REPLAY MATCHED / CHALLENGE PASSED LOCALLY" if t.challenge.outcome.passed else
 				"REPLAY MATCHED / CHALLENGE CONDITIONS MISSED"
+			vi="Phát lại khớp / Đạt thử thách" if t.challenge.outcome.passed else "Phát lại khớp / Chưa đủ điều kiện thử thách"
 		}
-		center_text(finish,W/2,H-51,1.85,TEAL)
+		ui_face_center(finish,vi,W/2,H-51,1.95,TEAL)
 	} else {
-		center_text("P / PAUSE    PERIOD / STEP    S / SLOW    ENTER / SKIP REWIND",W/2,H-51,1.85,LIGHT)
+		ui_face_center("P Pause / . Step / S Slow / Enter Skip rewind","P Tạm dừng / . Từng bước / S Chậm / Enter Bỏ qua tua",W/2,H-51,1.95,LIGHT)
 	}
 	controls:="LEFT RIGHT JUMP EVENTS     BACKSPACE RETURN" if inline else "LEFT RIGHT JUMP EVENTS     ESC CLOSE"
-	if rt_is_seeking(v) { controls="CANCEL KEEPS THE CURRENT FRAME" }
-	center_text(controls,W/2,H-26,1.65,LIGHT)
+	vi_control:="Trái phải / Đến mốc     Backspace / Quay lại" if inline else "Trái phải / Đến mốc     Esc / Đóng"
+	if rt_is_seeking(v) { controls,vi_control="Cancel keeps the current frame","Hủy để giữ nguyên khung hiện tại" }
+	ui_face_center(controls,vi_control,W/2,H-26,1.78,LIGHT)
 	rb_ui(t,b,track)
 	if rt_is_seeking(v) {
 		block(328,106,624,43,alpha(INK,239))
 		work:=v.seek
-		info:=fmt.bprintf(buf[:],"SEEKING %d / %d FRAMES   ESC / CANCEL",work.frame,work.target)
-		center_text(info,W/2,123,1.55,GOLD)
+		info:=fmt.bprintf(buf[:],ui_words("Seeking %d / %d frames    Esc / Cancel","Đang tìm %d / %d khung    Esc / Hủy"),work.frame,work.target)
+		ui_face_center(info,info,W/2,123,1.68,GOLD)
 	}
 }
 
@@ -462,7 +499,7 @@ rt_view :: proc(t:^RT_Tape,path:string="",preview:^RT_File_Stamp=nil,pack_previe
 	rt_verify_begin(t,job,&index)
 	buf:[96]byte
 	for !rl.WindowShouldClose() && job.state==.Pending {
-		rt_confirm_card(t,fmt.bprintf(buf[:],"CHECKING EXACT FINISH %d / %d   ESC / CLOSE",job.frame,t.n))
+		rt_confirm_card(t,fmt.bprintf(buf[:],ui_words("Checking exact finish %d / %d  Esc / Close","Đang kiểm chứng đích %d / %d  Esc / Đóng"),job.frame,t.n))
 		_ = rt_verify_batch(t,job,&index,RT_FRAME_BUDGET)
 	}
 	if job.state!=.Good {

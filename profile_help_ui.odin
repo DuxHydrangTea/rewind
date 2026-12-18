@@ -208,12 +208,7 @@ profile_help_ascii :: proc(s:string,x,y,size:i32,c:rl.Color,max_width:i32=0) {
 
 profile_help_copy :: proc(en,vi:string,x,y,regular,large:i32,c:rl.Color,max_width:i32=1000) {
 	s:=large if ui_large_hud() else regular
-	if ui_settings().vietnamese {
-		count:=0
-		for _ in vi { count+=1 }
-		if count>0 { s=min(s,max(12,i32(f32(max_width)/f32(count)/0.567))) }
-		ui_copy(en,vi,x,y,s,c)
-	} else { profile_help_ascii(en,x,y,s,c,max_width) }
+	ui_copy_fit(en,vi,x,y,s,c,max_width)
 }
 
 profile_help_paths :: proc(v:^Profile_Help_View) {

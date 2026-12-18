@@ -120,30 +120,38 @@ suspend_build :: proc(g:^Game) -> []byte {
 	return p
 }
 
-suspend_header :: proc(p:[]byte, mode:Difficulty, m:^Suspend_Meta) -> Suspend_Status {
+// Parse bounded typed fields before a caller applies its version policy.
+// The normal in-game loader still accepts its own build only.
+suspend_fields :: proc(p:[]byte, m:^Suspend_Meta) -> Suspend_Status {
 	if len(p)<SUSPEND_HEAD || len(p)>SUSPEND_MAX || rt_get32(p,0)!=SUSPEND_MAGIC ||
 	   p[5]>=ROOM_COUNT || p[6]>u8(Difficulty.Hard) || p[7]!=0 || rt_get32(p,60)!=0 { return .Corrupt }
 	n:=int(rt_get32(p,8))
 	if n<=0 || n!=len(p)-SUSPEND_HEAD || rt_get64(p,72)!=suspend_packet_checksum(p) { return .Corrupt }
-	stage:=int(p[5])
-	difficulty:=Difficulty(p[6])
-	if p[4]!=SUSPEND_ABI || difficulty!=mode || rt_get64(p,16)!=rec_sim_checksum() ||
-	   rt_get64(p,24)!=hash.fnv64a(#load("VERSION")) || rt_get64(p,64)!=suspend_layout(stage,mode) { return .Mismatch }
+	if p[4]!=SUSPEND_ABI { return .Mismatch }
+	mode:=Difficulty(p[6])
 	start:=transmute(f32)rt_get32(p,12)
 	scroll:=transmute(f32)rt_get32(p,52)
 	look:=transmute(f32)rt_get32(p,56)
 	lives,serial,beacon:=int(rt_get32(p,40)),int(rt_get32(p,44)),int(rt_get32(p,48))
 	if !(start>=0 && start<=7*86400 && scroll>=0 && scroll<=W*2 && look>=-101 && look<=101) ||
 	   lives<1 || lives>life_limit(mode) || serial>life_limit(mode) || beacon>=MAX_TILES { return .Corrupt }
-	m^={stage=stage,difficulty=mode,lives=lives,ticks=n,serial=serial,beacon=beacon,start=start,
+	m^={stage=int(p[5]),difficulty=mode,lives=lives,ticks=n,serial=serial,beacon=beacon,start=start,
 		scroll=scroll,camera_look=look,checksum=rt_get64(p,72),digest=rt_get64(p,32)}
+	return .Ready
+}
+
+suspend_header :: proc(p:[]byte, mode:Difficulty, m:^Suspend_Meta) -> Suspend_Status {
+	status:=suspend_fields(p,m)
+	if status!=.Ready { return status }
+	if m.difficulty!=mode || rt_get64(p,16)!=rec_sim_checksum() ||
+	   rt_get64(p,24)!=hash.fnv64a(#load("VERSION")) || rt_get64(p,64)!=suspend_layout(m.stage,mode) { return .Mismatch }
 	return .Ready
 }
 
 // Scrubbing is side-effect free even if preflight runs with the actual window
 // open. Rewind interpolation is presentation-only; finish_rewind applies the
 // identical game-state transition without advancing the device clock.
-suspend_simulate :: proc(p:[]byte, meta:Suspend_Meta, g:^Game, scratch:^Run_Recorder=nil) -> bool {
+suspend_play_prefix :: proc(p:[]byte, meta:Suspend_Meta, g:^Game, scratch:^Run_Recorder=nil) -> bool {
 	if scratch!=nil && scratch.persist { return false }
 	old:=editor_verifying
 	editor_verifying=true
@@ -156,9 +164,17 @@ suspend_simulate :: proc(p:[]byte, meta:Suspend_Meta, g:^Game, scratch:^Run_Reco
 		step(g,rec_decode(b))
 	}
 	if g.mode==.Rewinding { finish_rewind(g) }
-	return g.mode==.Play && !g.finished_run && g.ticks==meta.ticks && g.lives==meta.lives &&
-	       g.serial==meta.serial && g.level.checkpoint==meta.beacon && g.camera_look==meta.camera_look &&
+	return g.mode==.Play && !g.finished_run
+}
+
+suspend_exact_state :: proc(g:^Game,meta:Suspend_Meta) -> bool {
+	return g.ticks==meta.ticks && g.lives==meta.lives && g.serial==meta.serial &&
+	       g.level.checkpoint==meta.beacon && g.camera_look==meta.camera_look &&
 	       meta.scroll<=max(0,g.level.width-W) && suspend_digest(g)==meta.digest
+}
+
+suspend_simulate :: proc(p:[]byte, meta:Suspend_Meta, g:^Game, scratch:^Run_Recorder=nil) -> bool {
+	return suspend_play_prefix(p,meta,g,scratch) && suspend_exact_state(g,meta)
 }
 
 suspend_open_packet :: proc(p:[]byte, mode:Difficulty, out:^Suspend_Meta) -> Suspend_Status {

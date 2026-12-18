@@ -17,13 +17,13 @@ menu :: proc(g:^Game) {
 	label("GHOST LEDGER",136,69,2,GOLD)
 	label("REWIND",86,117,13,alpha(INK,157))
 	label("REWIND",82,111,13,LIGHT)
-	ui_label("WHERE DO YOU WANT TO PLAY?","BẠN MUỐN CHƠI Ở ĐÂU?",86,258,2.1,TEAL)
+	ui_label("WHERE DO YOU WANT TO PLAY?","BẠN MUỐN CHƠI Ở ĐÂU?",86,256,2.36,TEAL)
 	ui_hub_render(g)
 }
 
 hud :: proc(g:^Game, demo:bool,t:^Training=nil) {
 	if ui_compact_hud() { ui_compact_status(g); return }
-	names:=ROOMS
+	names,vi:=ROOMS,JOURNEY_CAMPAIGN_VI
 	rl.DrawRectangleGradientV(0,0,W,125,alpha(INK,217),alpha(INK,0))
 	rewind_icon(42,46,11,TEAL)
 	label("0",80,39,2,TEAL)
@@ -43,18 +43,18 @@ hud :: proc(g:^Game, demo:bool,t:^Training=nil) {
 	} else if g.remix_id>0 {
 		label("WEEKLY / ",208,39,2,TEAL)
 		label(weekly_name(g),316,39,2,LIGHT)
-	} else if g.wind_id>0 { label(wind_title(g.wind_id),208,39,2,LIGHT) }
-	else if g.water_id>0 { label(water_title(g.water_id),208,39,2,LIGHT) }
-	else if g.rhythm_id>0 { label(rhythm_title(g.rhythm_id),208,39,2,LIGHT) }
-	else if g.cable_id>0 { label(cable_title(g.cable_id),208,39,2,LIGHT) }
+	} else if g.wind_id>0 { titles:=STATION_NAMES_VI; ui_label(wind_title(g.wind_id),titles[clamp(g.wind_id,1,len(titles))-1],208,39,2,LIGHT) }
+	else if g.water_id>0 { titles:=WATER_ROOM_VI; ui_label(water_title(g.water_id),titles[clamp(g.water_id,1,len(titles))-1],208,39,2,LIGHT) }
+	else if g.rhythm_id>0 { titles:=RHYTHM_NAMES_VI; ui_label(rhythm_title(g.rhythm_id),titles[clamp(g.rhythm_id,1,len(titles))-1],208,39,2,LIGHT) }
+	else if g.cable_id>0 { titles:=CABLE_NAMES_VI; ui_label(cable_title(g.cable_id),titles[clamp(g.cable_id,1,len(titles))-1],208,39,2,LIGHT) }
 	else if g.annex_id>0 { label(annex_title(g.annex_id),208,39,2,LIGHT) }
-	else if g.editor_room>0 { label("WORKSHOP TEST",208,39,2,LIGHT) }
+	else if g.editor_room>0 { ui_label("Workshop test","Chơi thử trong xưởng",208,39,2,LIGHT) }
 	else if t!=nil && t.kind!=.None {
 		en,vi:=TRAIN_NAMES_EN,TRAIN_NAMES_VI
 		ui_label(en[int(t.kind)-1],vi[int(t.kind)-1],208,39,1.65,LIGHT)
-	} else { label(names[g.stage],208,39,2,LIGHT) }
-	if g.debug_hitboxes { label("F3 / HITBOXES",526,77,1.2,GOLD) }
-	if g.return_blocked { label("RELEASE OR JUMP",850,77,1.2,GOLD) }
+	} else { ui_label(names[g.stage],vi[g.stage],208,39,2,LIGHT) }
+	if g.debug_hitboxes { ui_label("F3 / Collision boxes","F3 / Khung va chạm",526,77,1.2,GOLD) }
+	if g.return_blocked { ui_label("Release or jump","Buông hoặc nhảy",850,77,1.2,GOLD) }
 	if g.echo_alert>0 {
 		block(918,96,304,27,alpha(INK,229))
 		label("ECHO",928,103,1.35,GOLD)
@@ -65,7 +65,7 @@ hud :: proc(g:^Game, demo:bool,t:^Training=nil) {
 		label("FULL / NEXT DEATH FADES OLD ECHO",928,103,1.3,GOLD)
 	}
 	if g.practice {
-		label("UNLIMITED LIVES",1052,39,1.65,TEAL)
+		ui_label("Unlimited lives","Mạng không giới hạn",1052,39,1.65,TEAL)
 	} else {
 		cap:=life_limit(g.difficulty)
 		for i in 0..<cap {
@@ -78,25 +78,25 @@ hud :: proc(g:^Game, demo:bool,t:^Training=nil) {
 		}
 	}
 	if demo {
-		center_text("REPLAY / ENTER TO PLAY",W/2,39,2,TEAL)
+		ui_face_center("Replay / Enter to play","Phát lại / Enter để chơi",W/2,39,2,TEAL)
 	} else if g.mode==.Play && g.stage==0 && g.remix_id==0 && g.annex_id==0 && g.editor_room==0 && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && g.pack==nil {
-		if g.count==0 { prompt("THORNS LEAVE A SOLID ECHO. THEN TIME REWINDS.") }
+		if g.count==0 { prompt("Thorns leave a solid echo. Then time rewinds.","Chạm gai để lại bóng làm bậc. Sau đó thời gian tua ngược.") }
 	} else if g.stage==2 && g.level.checkpoint==0 {
-		prompt("RIDE THE FERRY. JUMP NEAR THE FAR EDGE.")
+		prompt("Ride the ferry. Jump near the far edge.","Đi phà. Nhảy khi gần tới mép bên kia.")
 	}
 }
 
-prompt :: proc(msg:string) {
-	width:=f32(len(msg)*12)+42
+prompt :: proc(en,vi:string) {
+	width:=ui_face_measure(ui_words(en,vi),1.8)+42
 	rl.DrawRectangleRounded({(W-width)/2,110,width,47},0.32,5,alpha(INK,162))
-	center_text(msg,W/2,127,2,LIGHT)
+	ui_face_center(en,vi,W/2,127,2,LIGHT)
 }
 
-overlay :: proc(title, action:string, c:rl.Color) {
+overlay :: proc(title,action:string,c:rl.Color,title_vi,action_vi:string) {
 	block(0,0,W,H,alpha(INK,200))
-	center_text(title,W/2,264,9,c)
-	center_text(action,W/2,385,2,LIGHT)
-	center_text("ESC / EXIT",W/2,459,2,TEAL)
+	ui_face_center(title,title if title_vi=="" else title_vi,W/2,259,7.5,c)
+	ui_face_center(action,action if action_vi=="" else action_vi,W/2,385,2,LIGHT)
+	ui_face_center("Esc / Exit","Esc / Thoát",W/2,459,2,TEAL)
 }
 
 paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI=nil, frame_started:f64=-1) {
@@ -157,23 +157,23 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 		else if g.rec!=nil { draw_highlight(g.rec) }
 	case .Pause: ui_pause_draw(g); if g.rhythm.layout.group_count>0 { draw_rhythm_hud(g) }; if g.cable_id>0 { draw_cable_hud(g) }
 	case .Over:
-		if g.pack!=nil { overlay("PACK ROOM OVER","ENTER / RETRY     BACKSPACE / PACK",HOT) }
+		if g.pack!=nil { overlay("PACK ROOM OVER","ENTER / RETRY     BACKSPACE / PACK",HOT,"Hết lượt","Enter / Thử lại     Backspace / Về gói") }
 		else if g.challenge.id!=0 { challenge_ui_result(g); record_challenge_result_footer(g.rec) }
-		else { overlay("GAME OVER","ENTER / BACK TO THE FIRST ROOM",HOT) }
+		else { overlay("GAME OVER","ENTER / BACK TO THE FIRST ROOM",HOT,"Hết mạng","Enter / Về màn đầu") }
 	case .Won:
 		if g.pack!=nil { draw_pack_result(g) }
 		else if g.challenge.id!=0 { challenge_ui_result(g); record_challenge_result_footer(g.rec) }
-		else if t!=nil && t.kind!=.None { overlay("EXERCISE CLEAR","ENTER / AGAIN     BACKSPACE / EXERCISES",TEAL) }
-		else if g.checkpoint_drill { overlay("DRILL COMPLETE","ENTER / AGAIN     BACKSPACE / RETURN TO CAMPAIGN",TEAL) }
-		else if g.cable_id>0 { overlay("CABLE CLEAR","ENTER / AGAIN     CTRL+F8 / CABLE ROOMS",TEAL) }
-		else if g.rhythm_id>0 { overlay("RHYTHM CLEAR","ENTER / AGAIN     CTRL+F7 / RHYTHM ROOMS",TEAL) }
-		else if g.water_id>0 { overlay("TIDE CLEAR","ENTER / AGAIN     CTRL+F5 / TIDE ROOMS",TEAL) }
-		else if g.wind_id>0 { overlay("STATION CLEAR","ENTER / AGAIN     F12 / STATION ROOMS",TEAL) }
-		else if g.remix_id>0 { overlay("WEEKLY CLEAR","ENTER / AGAIN     F8 / NEXT VARIANT",TEAL) }
-		else if g.annex_id>0 { overlay("ANNEX CLEAR","ENTER / AGAIN     F4 / CHOOSE ROOM",TEAL) }
-		else if g.editor_room>0 { overlay("WORKSHOP CLEAR","F2 / BACK TO WORKSHOP",TEAL) }
+		else if t!=nil && t.kind!=.None { overlay("EXERCISE CLEAR","ENTER / AGAIN     BACKSPACE / EXERCISES",TEAL,"Đã xong bài tập","Enter / Tập lại     Backspace / Bài tập") }
+		else if g.checkpoint_drill { overlay("DRILL COMPLETE","ENTER / AGAIN     BACKSPACE / RETURN TO CAMPAIGN",TEAL,"Đã xong lượt tập","Enter / Tập lại     Backspace / Về chiến dịch") }
+		else if g.cable_id>0 { overlay("CABLE CLEAR","ENTER / AGAIN     CTRL+F8 / CABLE ROOMS",TEAL,"Đã qua Ga Cáp","Enter / Chơi lại     Ctrl+F8 / Ga Cáp") }
+		else if g.rhythm_id>0 { overlay("RHYTHM CLEAR","ENTER / AGAIN     CTRL+F7 / RHYTHM ROOMS",TEAL,"Đã qua Đài Nhịp","Enter / Chơi lại     Ctrl+F7 / Đài Nhịp") }
+		else if g.water_id>0 { overlay("TIDE CLEAR","ENTER / AGAIN     CTRL+F5 / TIDE ROOMS",TEAL,"Đã qua Trạm Thủy Triều","Enter / Chơi lại     Ctrl+F5 / Phòng thủy triều") }
+		else if g.wind_id>0 { overlay("STATION CLEAR","ENTER / AGAIN     F12 / STATION ROOMS",TEAL,"Đã qua Ga Gió","Enter / Chơi lại     F12 / Ga Gió") }
+		else if g.remix_id>0 { overlay("WEEKLY CLEAR","ENTER / AGAIN     F8 / NEXT VARIANT",TEAL,"Đã qua thử thách tuần","Enter / Chơi lại     F8 / Phiên bản kế") }
+		else if g.annex_id>0 { overlay("ANNEX CLEAR","ENTER / AGAIN     F4 / CHOOSE ROOM",TEAL,"Đã qua phòng phụ","Enter / Chơi lại     F4 / Chọn phòng") }
+		else if g.editor_room>0 { overlay("WORKSHOP CLEAR","F2 / BACK TO WORKSHOP",TEAL,"Đã qua màn tự tạo","F2 / Về xưởng màn chơi") }
 		else if g.practice { draw_preview_finish(g) }
-		else { overlay("DAWN RETURNS","FIVE ROOMS CLEARED      ENTER / PLAY AGAIN",GOLD) }
+		else { overlay("DAWN RETURNS","FIVE ROOMS CLEARED      ENTER / PLAY AGAIN",GOLD,"Bình minh trở lại","Đã qua năm màn     Enter / Chơi lại") }
 	}
 	if g.rec!=nil { draw_record_recovery(g.rec) }
 	if c!=nil && !demo && g.pack==nil && g.challenge.id==0 && g.mode!=.Challenge_Menu { journey_draw(g,g.rec) }

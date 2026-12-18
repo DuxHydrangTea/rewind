@@ -4,8 +4,7 @@ import rl "vendor:raylib"
 import "core:unicode"
 import "core:fmt"
 
-// Original pixel strokes over the same programmatic font as the EN UI.
-// Input is NFC (precomposed) Vietnamese built-in strings. No font files.
+// Shared Vietnamese base mapping for the font and accent-insensitive search.
 UI_VI_GROUPS :: [?]string{
 	"AÀÁẢÃẠ","ĂẰẮẲẴẶ","ÂẦẤẨẪẬ",
 	"EÈÉẺẼẸ","ÊỀẾỂỄỆ",
@@ -30,54 +29,23 @@ ui_vi_parts :: proc(r:rune) -> (u8,u8,u8) {
 	return ' ',0,0
 }
 
-ui_vi_sign :: proc(x,y,s:f32, shape,tone:u8,c:rl.Color) {
-	switch shape {
-	case 1:
-		block(x+s,y-3*s,s,s,c); block(x+2*s,y-2*s,2*s,s,c); block(x+4*s,y-3*s,s,s,c)
-	case 2:
-		block(x+2*s,y-3*s,s,s,c); block(x+s,y-2*s,s,s,c); block(x+3*s,y-2*s,s,s,c)
-	case 3:
-		block(x+4*s,y-s,1.6*s,s,c); block(x+5*s,y-2*s,s,s,c)
-	case 4:
-		block(x-s,y+3*s,3.5*s,s,c)
-	}
-	d:=y-2*s
-	if shape==1 || shape==2 { d=y-5.3*s }
-	switch tone {
-	case 1: block(x+s,d-s,s,s,c); block(x+2*s,d,s,s,c)
-	case 2: block(x+2*s,d,s,s,c); block(x+3*s,d-s,s,s,c)
-	case 3: block(x+2*s,d-2*s,2*s,s,c); block(x+4*s,d-s,s,s,c); block(x+3*s,d,s,s,c)
-	case 4: block(x+s,d-s,2*s,s,c); block(x+3*s,d,2*s,s,c); block(x+5*s,d-s,s,s,c)
-	case 5: block(x+2*s,y+8*s,s,s,c)
-	}
-}
-
 ui_vi_draw :: proc(text:string,x,y,s:f32,c:rl.Color) {
-	d:=x
-	for r in text {
-		base,shape,tone:=ui_vi_parts(r)
-		if base=='|' { block(d+s*2,y-s,s,9*s,c) }
-		else if base=='%' {
-			block(d,y,s,2*s,c)
-			block(d+4*s,y+5*s,s,2*s,c)
-			line(d,y+7*s,d+5*s,y,s,c)
-		}
-		else { glyph(base,d,y,s,c) }
-		ui_vi_sign(d,y,s,shape,tone,c)
-		d+=7*s
-	}
+	ui_face_draw(text,x,y,s*0.9,c)
 }
 
 ui_words :: proc(en,vi:string) -> string { return vi if ui_settings().vietnamese else en }
 
 ui_label :: proc(en,vi:string,x,y,s:f32,c:rl.Color) {
-	if ui_settings().vietnamese { ui_vi_draw(vi,x,y,s,c) }
-	else { label(en,x,y,s,c) }
+	ui_face_draw(ui_words(en,vi),x,y,s*0.9,c)
 }
 
 ui_copy :: proc(en,vi:string,x,y,size:i32,c:rl.Color) {
-	if ui_settings().vietnamese { ui_vi_draw(vi,f32(x),f32(y)+f32(size)*0.17,f32(size)*0.081,c) }
-	else { rw_text(en,x,y,size,c) }
+	ui_copy_fit(en,vi,x,y,size,c,0)
+}
+
+ui_copy_fit :: proc(en,vi:string,x,y,size:i32,c:rl.Color,max_width:i32) {
+	s:=f32(size)
+	ui_face_draw(ui_words(en,vi),f32(x)+0.4,f32(y)+0.17*s,s/11.6,c,f32(max_width))
 }
 
 ui_setting_names_vi :: [?]string{

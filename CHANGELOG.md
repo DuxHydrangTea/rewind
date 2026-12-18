@@ -1,3 +1,41 @@
+# Rewind – Lần 12: Chuyển lượt tạm lưu có kiểm chứng
+
+Không chuyển ngầm, không viết vào hồ sơ nguồn, không khởi động game thay
+người chơi. Giao diện Việt có dấu dùng phông vẽ trong mã nguồn, không tải asset.
+
+| Mục | Thay đổi |
+|---:|---|
+| 1 | Chuyển riêng bản Campaign của đúng LAN10/LAN11 sang bản hiện tại bằng lệnh chủ động. |
+| 2 | Mặc định xem trước chỉ đọc và cho mã xác nhận theo đúng lựa chọn. |
+| 3 | Chỉ hồ sơ đích tên mới, không dùng cùng tên hay ghi đè kể cả khi tên vừa xuất hiện. |
+| 4 | Tệp đầu vào hữu hạn, chọn theo hồ sơ quản lý; từ chối liên kết và định dạng sai. |
+| 5 | So đúng cặp mã bản/engine cũ, đúng độ khó và hình học phòng. |
+| 6 | Chạy lại input 120 Hz, đối chiếu người, vận tốc, pha, mạng, bóng và lịch sử tua. |
+| 7 | Từ chối lượt đã kết thúc hoặc dữ liệu tự cấp tiến độ; không cấp kỷ lục khi mở bản lưu. |
+| 8 | Tệp mới xác minh được bằng bản hiện tại; tệp và các bản dự phòng nguồn nguyên vẹn. |
+| 9 | Chọn đúng độ khó và bản mới nhất / trước đó / tự lưu, không tự chọn thay. |
+| 10 | Mã xác nhận gắn với lựa chọn và dữ liệu đã kiểm; thay nguồn phải xem lại. |
+| 11 | Ghi vào vùng tạm riêng, khóa hồ sơ nguồn, xuất bản nguyên khối không ghi đè. |
+| 12 | Báo khác phiên bản, bố cục hoặc trạng thái rõ ràng và giữ đường quay về bản phù hợp. |
+| 13 | Không tự mở game, sửa hồ sơ đang chơi hay chuyển Workshop cùng Campaign. |
+| 14 | Phông tỷ lệ riêng hiển thị đầy đủ dấu Việt, cả dấu ghép; biểu tượng không phụ thuộc chữ. |
+| 15 | Chỉ hai lựa chọn ngôn ngữ; Việt mặc định ở hồ sơ mới, giữ English đã chọn. |
+| 16 | Màn thông báo bản lưu khác phiên bản hiển thị bản nguồn đã nhận diện và cách xem trước. |
+| 17 | Minh họa mốc nghỉ/cột lưu, không tạo nền va chạm hoặc đổi cách tạm lưu. |
+| 18 | Xem trước và chọn riêng phòng đã lưu hoặc bản nháp Workshop. |
+| 19 | Công bố bản mới và phân biệt trùng khớp, đổi tên do trùng tên, bỏ qua hoặc thất bại. |
+| 20 | Giữ ghi chú/giới hạn tác giả và đọc các định dạng phòng trước còn hỗ trợ. |
+| 21 | Bản nháp chuyển như bản nháp, không mang chứng nhận vào phòng mới. |
+| 22 | Replay phòng chỉ kèm khi chọn rõ, phải kiểm lại bằng mô phỏng đích. |
+| 23 | Không ghi vào nguồn và không trộn phạm vi bản nháp, phòng, thử thách hay Campaign. |
+| 24 | Mặc định không liệt kê hoặc đọc kỷ lục/replay để chuyển. |
+| 25 | Tùy chọn kỷ lục tái tạo từ đường input thật đến cổng, từ chối thống kê thuần. |
+| 26 | Chỉ dùng chuỗi bằng chứng cùng độ khó, không nhảy qua một màn trước chưa chứng minh được. |
+| 27 | Báo cáo cục bộ có phạm vi/lý do, không công khai tên, đường dẫn hoặc chuỗi phím. |
+| 28 | Kiểm với bản lưu gốc cả hai đời và ngắt tiến trình trước lúc xuất bản, giữ nguyên nguồn. |
+| 29 | Kiểm tiếng Việt mặc định, dấu tiếng Việt và lựa chọn tiếng Anh qua lần mở lại. |
+| 30 | Kiểm bản giải nén riêng: chuyển, khởi động sau xác nhận và tiếp tục; 15 lượt cũ và replay trước vẫn đạt. |
+
 # Rewind – Lần 11: Ga Cáp
 
 Ctrl+F8 ở hub mở bảy phòng cáp tùy chọn. Nhịp vật lý 120 Hz, đường tua

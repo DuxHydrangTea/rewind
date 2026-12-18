@@ -13,13 +13,13 @@ RW_MECHANIC_PREVIEWS :: [ROOM_COUNT]string{
 }
 
 rw_text :: proc(msg: string, x, y, size: i32, color: rl.Color) {
-	rl.DrawText(rl.TextFormat("%.*s", i32(len(msg)), raw_data(msg)), x, y, size, color)
+    ui_copy(msg,msg,x,y,size,color)
 }
 
 rw_key :: proc(key: string, x, y, width: f32, color: rl.Color) {
 	rl.DrawRectangleRounded({x,y,width,28},0.32,5,alpha(color,44))
 	rl.DrawRectangleRoundedLinesEx({x,y,width,28},0.32,5,1.3,color)
-	center_text(key,x+width/2,y+9,1.5,color)
+	ui_face_center(key,key,x+width/2,y+9,1.43,color)
 }
 
 rw_card :: proc(r: Rect, tint: rl.Color, dim: f32=255) {
@@ -173,32 +173,61 @@ draw_mode_hud :: proc(g: ^Game) {
 		if g.rewind_ago>=0 {
 			text="SAFE RETURN" if g.preview_ago>=0 else "BEACON RETURN"
 		}
-		center_text(text,W/2,638,1.95,GOLD)
+		ui_face_center(text,ui_rewind_message_vi(text),W/2,638,1.95,GOLD)
 	}
+}
+
+rw_hud_mode :: proc(g:^Game)->(string,string) {
+	if g.cable_id>0 {
+		if g.cable_practice { return "Practice","Luyện tập" }
+		return "Cable","Ga Cáp"
+	}
+	if g.challenge.id!=0 { return "Challenge","Thử thách" }
+	if g.water_id>0 { return "Tide","Thủy triều" }
+	if g.wind_id>0 { return "Station","Ga Gió" }
+	if g.practice { return "Practice","Luyện tập" }
+	return rw_difficulty(g.difficulty),ui_difficulty_vi(g.difficulty)
 }
 
 rw_small_status :: proc(g:^Game) {
 	rw_card({36,68,442,31},TEAL,231)
-	label(("PRACTICE" if g.cable_practice else "CABLE") if g.cable_id>0 else ("CHALLENGE" if g.challenge.id!=0 else ("TIDE" if g.water_id>0 else ("STATION" if g.wind_id>0 else ("PRACTICE" if g.practice else rw_difficulty(g.difficulty))))),49,77,1.4,TEAL)
-	label("ECHO + REWIND",166,77,1.4,LIGHT)
-	label("FX OFF" if g.skip_fx else "FX ON",296,77,1.25,LIGHT)
-	if g.practice && g.pack==nil && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && g.challenge.id==0 { label("C / BEACON",368,77,1.25,GOLD) }
-	else if g.stage==2 && plate_holder(g)>=0 { label("PLATE OPEN",368,77,1.25,TEAL) }
+	a,b:=rw_hud_mode(g)
+	ui_label(a,b,49,77,1.4,TEAL)
+	ui_label("Echo + rewind","Bóng + tua ngược",166,77,1.4,LIGHT)
+	ui_label("FX off" if g.skip_fx else "FX on","FX tắt" if g.skip_fx else "FX bật",296,77,1.25,LIGHT)
+	if g.practice && g.pack==nil && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && g.challenge.id==0 {
+		ui_label("C / Beacon","C / Mốc lưu",368,77,1.25,GOLD)
+	} else if g.stage==2 && plate_holder(g)>=0 { ui_label("Plate open","Đã mở bàn đạp",368,77,1.25,TEAL) }
 }
 
 rw_large_status :: proc(g:^Game) {
 	rw_card({36,68,635,49},TEAL,250)
-	mode:=("PRACTICE" if g.cable_practice else "CABLE") if g.cable_id>0 else (("TIDE" if g.water_id>0 else "PRACTICE") if g.practice else rw_difficulty(g.difficulty))
-	rw_text(mode,48,82,24,TEAL)
-	rw_text("Echo + rewind",230,82,24,LIGHT)
-	rw_text("FX OFF" if g.skip_fx else "FX ON",420,82,24,LIGHT)
-	if g.practice { rw_text("Infinite lives",520,82,23,GOLD) }
-	else if g.stage==2 && plate_holder(g)>=0 { rw_text("Plate open",520,82,23,TEAL) }
+	a,b:=rw_hud_mode(g)
+	ui_copy(a,b,48,82,24,TEAL)
+	ui_copy("Echo + rewind","Bóng + tua ngược",230,82,24,LIGHT)
+	ui_copy("FX off" if g.skip_fx else "FX on","FX tắt" if g.skip_fx else "FX bật",420,82,24,LIGHT)
+	if g.practice { ui_copy("Infinite lives","Mạng vô hạn",520,82,23,GOLD) }
+	else if g.stage==2 && plate_holder(g)>=0 { ui_copy("Plate open","Đã mở bàn đạp",520,82,21,TEAL) }
+}
+
+ui_rewind_message_vi :: proc(s:string)->string {
+	switch s {
+	case "AUTO REWIND / 5S": return "Tua ngược tự động / 5 giây"
+	case "REWIND / BEACON NEXT": return "Tua ngược / Về mốc lưu"
+	case "REWIND / SAFE LANDING": return "Tua ngược / Đáp an toàn"
+	case "REWIND / SHORT TRACK": return "Tua ngược / Vệt ngắn"
+	case "FINAL REWIND": return "Lần tua cuối"
+	case "BEACON RETURN": return "Về mốc lưu"
+	case "SAFE LANDING": return "Đáp an toàn"
+	case "SAFE RETURN": return "Trở về an toàn"
+	case "NO PAST TRACK / BEACON RETURN": return "Không có vệt cũ / Về mốc lưu"
+	}
+	return s
 }
 
 rw_skip_banner :: proc(title: string, timer,span: f32, c:rl.Color) {
 	rw_card({385,619,510,67},c,248)
-	label(title,406,638,1.85,c)
+	ui_label(title,ui_rewind_message_vi(title),406,638,1.85,c)
 	ui_draw_skip_prompt(685,639)
 	block(406,666,468,2,alpha(LIGHT,65))
 	block(406,666,468*clamp(1-timer/span,0,1),3,c)

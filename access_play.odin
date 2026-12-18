@@ -112,9 +112,9 @@ ui_hub_card :: proc(i:int) {
 	}
 	texts,vi:=UI_HUB_TITLES,UI_HUB_TITLES_VI
 	number(i+1,r.x+22,r.y+18,2.1,c)
-	ui_label(texts[i],vi[i],r.x+17,r.y+55,1.55,LIGHT)
+	ui_label(texts[i],vi[i],r.x+17,r.y+54,1.81,LIGHT)
 	tags,tv:=UI_HUB_TAGS,UI_HUB_TAGS_VI
-	ui_label(tags[i],tv[i],r.x+17,r.y+80,1.07,alpha(LIGHT,190))
+	ui_label(tags[i],tv[i],r.x+17,r.y+80,1.23,alpha(LIGHT,190))
 	b:[22]u8
 	shortcuts:=[?]string{"","","F2","F4","F7","F12"}
 	key:=shortcuts[i]
@@ -221,7 +221,8 @@ ui_pause_draw :: proc(g:^Game) {
 	vi:="TẠM DỪNG" if !g.checkpoint_drill else "TẬP Ở ĐIỂM LƯU"
 	ui_label(title,vi,42,38,2.4,LIGHT)
 	s:=fmt.bprintf(b[:],"%s / %s",ui_input_label(.Pause,buf[:]),ui_words("Resume","Tiếp tục"))
-	ui_copy(s,s,388,40,21,LIGHT)
+	ui_action_icon(.Continue,{378,51},7,LIGHT)
+	ui_copy(s,s,392,40,21,LIGHT)
 	s=fmt.bprintf(b[:],"%s / %s",ui_input_label(.Reset,b2[:]),ui_words("Restart room","Chơi lại màn"))
 	ui_copy(s,s,694,40,21,LIGHT)
 	if g.checkpoint_drill || water_drill_available(g) || (!g.practice && g.pack==nil && g.annex_id==0 && g.remix_id==0) {

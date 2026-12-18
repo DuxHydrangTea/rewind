@@ -49,26 +49,26 @@ editor_device_preset :: proc(brush:Editor_Brush,key:rl.KeyboardKey) -> bool {
 editor_draw_gale_brush_hint :: proc() {
 	#partial switch editor_brush {
 	case .Wind:
-		rw_text("WIND / DIRECTION AND STRENGTH",ED_PANEL_X,535,13,TEAL)
+		ui_copy("WIND / DIRECTION AND STRENGTH","Gió / Hướng và sức gió",ED_PANEL_X,535,13,TEAL)
 		rw_text(editor_wind_label(editor_tune_wind),ED_PANEL_X,555,18,LIGHT)
-		rw_text("STRONG" if editor_tune_wind&4!=0 else "LIGHT",ED_PANEL_X+95,555,18,LIGHT)
-		rw_text("ARROWS aim / [ light / ] strong",ED_PANEL_X,606,13,LIGHT)
+		ui_copy("Strong" if editor_tune_wind&4!=0 else "Light","Mạnh" if editor_tune_wind&4!=0 else "Nhẹ",ED_PANEL_X+95,555,18,LIGHT)
+		ui_copy("ARROWS aim / [ light / ] strong","Mũi tên chọn hướng / [ nhẹ / ] mạnh",ED_PANEL_X,606,13,LIGHT)
 	case .Crumble:
-		rw_text("CRUMBLE / TIME AFTER CONTACT",ED_PANEL_X,535,13,GOLD)
+		ui_copy("CRUMBLE / TIME AFTER CONTACT","Bục sụp / Trễ sau khi chạm",ED_PANEL_X,535,13,GOLD)
 		labels:=[3]string{"0.4 s DELAY","0.8 s DELAY","1.2 s DELAY"}
 		rw_text(labels[editor_tune_crumble],ED_PANEL_X,555,18,LIGHT)
-		rw_text("[ / ] changes delay",ED_PANEL_X,606,13,LIGHT)
+		ui_copy("[ / ] changes delay","[ / ] đổi thời gian chờ",ED_PANEL_X,606,13,LIGHT)
 	case .Water,.Valve: editor_draw_tide_hint()
 	case .Shutter,.Phase,.Brake: editor_draw_beat_hint()
 	case .Cable: editor_draw_cable_hint()
 	case .Belt:
-		rw_text("BELT / MARKED ECHOES ONLY",ED_PANEL_X,535,13,TEAL)
-		rw_text("RIGHT >" if editor_tune_belt==1 else "< LEFT",ED_PANEL_X,555,18,LIGHT)
-		rw_text("LEFT/RIGHT aim; test E marks",ED_PANEL_X,606,13,LIGHT)
+		ui_copy("BELT / MARKED ECHOES ONLY","Băng chuyền / Chỉ chở bóng đã đánh dấu",ED_PANEL_X,535,13,TEAL)
+		ui_copy("Right >" if editor_tune_belt==1 else "< Left","Phải >" if editor_tune_belt==1 else "< Trái",ED_PANEL_X,555,18,LIGHT)
+		ui_copy("LEFT/RIGHT aim; test E marks","Trái/phải chọn hướng; E đánh dấu khi thử",ED_PANEL_X,606,13,LIGHT)
 	case:
-		rw_text("L line / I pick / M mirror",ED_PANEL_X,535,14,LIGHT)
-		rw_text("U water / V valve / W C G devices",ED_PANEL_X,554,14,TEAL)
-		rw_text("Ctrl+R rename / E export / I import",ED_PANEL_X,606,13,LIGHT)
+		ui_copy("L line / I pick / M mirror","L Kẻ nét / I Chọn / M Đối xứng",ED_PANEL_X,535,14,LIGHT)
+		ui_copy("U water / V valve / W C G devices","U Nước / V Van / W C G Thiết bị",ED_PANEL_X,554,14,TEAL)
+		ui_copy("Ctrl+R rename / E export / I import","Ctrl+R Đổi tên / E Xuất / I Nhập",ED_PANEL_X,606,13,LIGHT)
 	}
 }
 editor_draw_gale_cell :: proc(box:Rect,cell:Editor_Cell,tune:u8) {

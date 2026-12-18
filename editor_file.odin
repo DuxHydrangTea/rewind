@@ -201,7 +201,9 @@ editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=f
 	defer delete(d.rhythm_parts)
 	defer delete(d.cable_rails)
 	defer delete(d.cable_links)
-	if err!=nil || d.version<1 || d.version>ED_VERSION || len(d.cells)!=ED_SIZE || len(d.inputs)>ED_PROOF_CAP { return false }
+	if err!=nil { return false }
+	if source_version!=nil { source_version^=d.version }
+	if d.version<1 || d.version>ED_VERSION || len(d.cells)!=ED_SIZE || len(d.inputs)>ED_PROOF_CAP { return false }
 	if d.version==1 { d.switch_cell,d.gate_cell=-1,-1 }
 	if d.version>=4 && len(d.devices)!=ED_SIZE { return false }
 	if d.version<4 {
@@ -304,7 +306,6 @@ editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=f
 	r^=room
 	p^=proof
 	if metadata!=nil { metadata^=m }
-	if source_version!=nil { source_version^=d.version }
 	return true
 }
 

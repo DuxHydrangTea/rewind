@@ -27,7 +27,7 @@ suspend_flow_start :: proc() {
 
 suspend_view_slot :: proc(g:^Game,slot:Suspend_Read) {
 	v:=&suspend_session.view
-	v.status,v.meta,v.previous=slot.status,slot.meta,slot.previous
+	v.status,v.meta,v.previous,v.legacy_build=slot.status,slot.meta,slot.previous,slot.legacy_build
 	if v.status==.Ready && v.meta.stage>g.unlocked { v.status=.Mismatch }
 }
 

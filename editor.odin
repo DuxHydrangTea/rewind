@@ -410,11 +410,53 @@ editor_menu :: proc(g:^Game) -> bool {
 	return true
 }
 
+
+editor_ui_caption :: proc(text:string) -> string {
+	switch text {
+	case "ERASE": return "Tẩy"
+	case "SOLID": return "Nền đặc"
+	case "THORNS": return "Gai nhọn"
+	case "FERRY >": return "Phà sang phải"
+	case "FERRY <": return "Phà sang trái"
+	case "SPAWN": return "Xuất phát"
+	case "EXIT": return "Lối ra"
+	case "CHECKPOINT": return "Điểm lưu"
+	case "SWITCH": return "Công tắc"
+	case "GATE": return "Cổng chắn"
+	case "W WIND": return "W Gió"
+	case "C CRUMBLE": return "C Bục sụp"
+	case "G BELT": return "G Băng chuyền"
+	case "U WATER": return "U Nước"
+	case "V VALVE": return "V Van nước"
+	case "H SHUTTER": return "H Cửa nhịp"
+	case "Y PHASE": return "Y Pha"
+	case "X BRAKE": return "X Phanh"
+	case "K CABLE": return "K Dây cáp"
+	case "UNDO Z": return "Hoàn tác Z"
+	case "REDO ^Y": return "Làm lại Ctrl+Y"
+	case "SAVE": return "Lưu"
+	case "DUPLICATE": return "Nhân bản"
+	case "OPEN": return "Mở"
+	case "CANCEL": return "Hủy"
+	case "BACK": return "Quay lại"
+	case "TEST T": return "Chơi thử T"
+	case "SELECT Q": return "Chọn vùng Q"
+	case "TEMPLATE B": return "Mẫu B"
+	case "LAYOUT SAVED": return "Đã lưu bố cục"
+	}
+	return text
+}
+
 editor_draw_button :: proc(b:Rect,name:string,tint:rl.Color,active:bool,point:Vec) {
 	lit:=active || editor_hover(point,b)
 	rl.DrawRectangleRounded(b,0.19,5,alpha(tint,46 if lit else 18))
 	rl.DrawRectangleRoundedLinesEx(b,0.19,5,1,tint if lit else alpha(tint,85))
-	rw_text(name,i32(b.x+10),i32(b.y+(b.height-15)/2),15,tint)
+	x:=b.x+10
+	if name=="SAVE" || name=="BACK" || name=="CANCEL" {
+		ui_action_icon(.Save if name=="SAVE" else .Back,{b.x+12,b.y+b.height/2},5.6,tint)
+		x+=13
+	}
+	ui_copy_fit(name,editor_ui_caption(name),i32(x),i32(b.y+(b.height-15)/2),15,tint,i32(b.width-(x-b.x)-7))
 }
 editor_draw_marker :: proc(i:int,label:string,tint:rl.Color) {
 	if !editor_cell_valid(i) { return }
@@ -427,16 +469,17 @@ editor_draw_marker :: proc(i:int,label:string,tint:rl.Color) {
 editor_draw :: proc(g:^Game) {
 	if !editor_open {
 		if g.editor_room>0 {
-			caption:="WORKSHOP TEST  |  F2 / T: return to editor"
+			caption,vi:="Workshop test  |  F2 / T: return to editor","Chơi thử trong xưởng  |  F2 / T: về xưởng"
 			if g.mode==.Won || g.finished_run {
-				caption="PORTAL VERIFIED  |  F2 / T then Ctrl+S" if editor_live_verified else "ROOM CLEAR  |  F2 / T: editor"
-				if editor_live_goal_verified { caption="CHALLENGE VERIFIED  |  F2 / T then Ctrl+S" }
-				else if editor_live_verified && editor_has_challenge(editor_meta.rules) { caption="PORTAL ONLY / CAP MISSED  |  F2 / T" }
+				caption="Portal verified  |  F2 / T then Ctrl+S" if editor_live_verified else "Room clear  |  F2 / T: editor"
+				vi="Đã kiểm chứng lối ra  |  F2 / T rồi Ctrl+S" if editor_live_verified else "Đã qua màn  |  F2 / T: về xưởng"
+				if editor_live_goal_verified { caption,vi="Challenge verified  |  F2 / T then Ctrl+S","Đã kiểm chứng thử thách  |  F2 / T rồi Ctrl+S" }
+				else if editor_live_verified && editor_has_challenge(editor_meta.rules) { caption,vi="Portal only / cap missed  |  F2 / T","Đã tới lối ra; chưa đạt chỉ tiêu  |  F2 / T" }
 			}
-			if editor_job_busy() { caption="ROOM CLEAR  |  CHECKING INPUTS..." }
+			if editor_job_busy() { caption,vi="Room clear  |  checking inputs…","Đã qua màn  |  đang kiểm tra thao tác…" }
 			r:=Rect{24,82,556,30}
 			rl.DrawRectangleRounded(r,0.22,5,alpha(INK,227))
-			rw_text(caption,38,89,17,TEAL)
+			ui_copy_fit(caption,vi,38,89,17,TEAL,531)
 			if !editor_job_busy() && !editor_live_verified && g.finished_run {
 				rw_text(editor_status,38,120,15,GOLD)
 			}
@@ -446,14 +489,15 @@ editor_draw :: proc(g:^Game) {
 		return
 	}
 	block(0,0,W,H,INK)
-	rw_text("REWIND  /  LOCAL WORKSHOP",24,20,31,LIGHT)
-	rw_text("Paint a room, then prove it with a real run.",25,60,18,TEAL)
-	room_title:="UNNAMED DRAFT" if editor_current_name.len==0 else editor_name_text(&editor_current_name)
+	ui_copy("Rewind / Local Workshop","Rewind / Xưởng màn chơi",24,20,33,LIGHT)
+	ui_copy("Paint a room, then prove it with a real run.","Vẽ màn, rồi chơi thật để kiểm chứng lối đi.",25,60,18,TEAL)
+	room_title:=ui_words("Untitled draft","Bản nháp chưa đặt tên") if editor_current_name.len==0 else editor_name_text(&editor_current_name)
 	if editor_local_draft_name.len>0 && editor_current_name.len==0 {
-		rw_text("LOCAL DRAFT:",550,62,17,GOLD)
+		ui_copy("Local draft:","Nháp cục bộ:",550,62,17,GOLD)
 		rw_text(editor_name_text(&editor_local_draft_name),688,62,17,GOLD if editor_dirty else LIGHT)
 	} else { rw_text(room_title,550,62,19,GOLD if editor_dirty else LIGHT) }
-	rw_text("F2   CLOSE WORKSHOP",1006,29,17,LIGHT)
+	ui_action_icon(.Back,{1009,38},7,LIGHT)
+	ui_copy_fit("F2 / Close Workshop","F2 / Đóng xưởng",1023,28,18,LIGHT,235)
 	block(ED_GRID_X,ED_GRID_Y,ED_GRID_W,ED_GRID_H,rl.Color{17,33,53,255})
 	editor_draw_tide_layout(&editor_draft,ED_GRID_X,ED_GRID_Y,ED_UI_CELL,ED_UI_CELL,false)
 	editor_draw_beat_layout(&editor_draft,ED_GRID_X,ED_GRID_Y,ED_UI_CELL,ED_UI_CELL,false)
@@ -507,28 +551,28 @@ editor_draw :: proc(g:^Game) {
 		rl.DrawRectangleLinesEx({gate.x+2,top+2,ED_UI_CELL-4,gate.y+ED_UI_CELL-top-4},2,editor_brush_colors[8])
 		editor_draw_marker(editor_draft.gate_cell,"G",editor_brush_colors[8])
 	}
-	rw_text("BRUSHES  /  0-9 AND LETTERS",ED_PANEL_X,112,17,LIGHT)
+	ui_copy("Brushes / 0–9 and letters","Cọ vẽ / phím 0–9 và chữ",ED_PANEL_X,112,17,LIGHT)
 	for name,i in editor_brush_names { editor_draw_button(editor_palette_box(i),name,editor_brush_colors[i],int(editor_brush)==i,point) }
 	for name,i in ([8]string{"UNDO Z","REDO ^Y","SAVE","DUPLICATE","OPEN","TEST T","SELECT Q","TEMPLATE B"}) {
 		editor_draw_button(editor_button_box(i),name,TEAL,i==6 && editor_select_mode,point)
 	}
 	editor_draw_gale_brush_hint()
-	if editor_has_goal_proof() { rw_text("CHALLENGE VERIFIED",ED_PANEL_X,582,16,TEAL) }
+	if editor_has_goal_proof() { ui_copy("Challenge verified","Đã kiểm chứng thử thách",ED_PANEL_X,582,16,TEAL) }
 	else if editor_has_proof() {
 		txt:="PORTAL FINISH VERIFIED" if !editor_has_challenge(editor_meta.rules) else "PORTAL ONLY / GOAL UNPROVEN"
-		rw_text(txt,ED_PANEL_X,582,15,TEAL)
+		ui_copy(txt,"Đã kiểm chứng lối ra" if !editor_has_challenge(editor_meta.rules) else "Đã tới lối ra; chưa kiểm chứng mục tiêu",ED_PANEL_X,582,15,TEAL)
 	}
-	else if editor_proof_stale { rw_text("STALE PROOF / RUN AGAIN",ED_PANEL_X,582,16,GOLD) }
-	else { rw_text("NO VERIFIED SOLUTION",ED_PANEL_X,582,16,GOLD) }
-	status:="Layout check passed. Complete a test run to prove the route."
+	else if editor_proof_stale { ui_copy("Proof outdated / play again","Bằng chứng đã cũ / thử lại",ED_PANEL_X,582,16,GOLD) }
+	else { ui_copy("No verified solution","Chưa kiểm chứng lời giải",ED_PANEL_X,582,16,GOLD) }
+	status,vi:="Layout check passed. Complete a test run to prove the route.","Bố cục hợp lệ. Chơi thử hết màn để kiểm chứng lối đi."
 	color:=TEAL
-	if editor_validation.problem!="" { status,color=editor_validation.problem,HOT }
-	else if editor_validation_pending { status,color="Local feedback only. Release to run the full layout check.",GOLD }
-	else if editor_validation.caution!="" { status,color=editor_validation.caution,GOLD }
-	rw_text(status,24,645,21,color)
+	if editor_validation.problem!="" { status,vi,color=editor_validation.problem,"Bố cục chưa hợp lệ. Xem các ô được đánh dấu.",HOT }
+	else if editor_validation_pending { status,vi,color="Release to run the full layout check.","Thả chuột để chạy kiểm tra toàn bộ bố cục.",GOLD }
+	else if editor_validation.caution!="" { status,vi,color=editor_validation.caution,"Xem các điểm đang được đánh dấu trước khi thử.",GOLD }
+	ui_copy_fit(status,vi,24,645,21,color,957)
 	rw_text(editor_status,24,679,17,LIGHT)
-	rw_text("CTRL+F7 SAVE DRAFT / F8 OPEN",1004,658,13,TEAL)
-	rw_text("CTRL+J NOTES / CTRL+P PACKS",1004,680,14,TEAL)
+	ui_copy_fit("Ctrl+F7 Save draft / F8 Open","Ctrl+F7 Lưu nháp / F8 Mở",1004,658,14,TEAL,250)
+	ui_copy_fit("Ctrl+J Notes / Ctrl+P Packs","Ctrl+J Ghi chú / Ctrl+P Gói",1004,680,14,TEAL,250)
 	if editor_dialog!=.Closed { editor_dialog_draw(point) }
 	editor_job_draw()
 }

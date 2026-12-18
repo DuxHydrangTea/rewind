@@ -9,6 +9,9 @@ main :: proc() {
 	if len(os.args)>1 { arg=os.args[1] }
 	if arg=="--version" { fmt.print("Rewind ",string(#load("VERSION"))); return }
 	if arg=="--verify" { verify(); return }
+	if arg=="--migrate-campaign-best" { campaign_best_migration_entry(os.args); return }
+	if arg=="--migrate-suspend-stdin" { suspend_migration_entry(os.args); return }
+	if arg=="--verify-suspend-migration" { verify_suspend_migration(); return }
 	if arg=="--verify-suspend" || arg=="--fixture-suspend" || arg=="--verify-suspend-auto" || arg=="--fixture-suspend-interrupt" { suspend_cli(os.args); return }
 	if arg=="--fixture-pack" || arg=="--verify-pack" { pack_command(os.args,arg=="--fixture-pack"); return }
 	if arg=="--pack-replay" || arg=="--verify-pack-replay" { pack_replay_entry(os.args,arg=="--pack-replay"); return }
@@ -511,6 +514,7 @@ smoke :: proc(snap:bool) {
 	paint(&g,false)
 	if snap { rl.TakeScreenshot("rewind-menu.png") }
 	restart(&g)
+	verify_ui_font()
 	verify_rewind_framebuffer()
 	verify_station_visuals()
 	verify_perf_pixels()

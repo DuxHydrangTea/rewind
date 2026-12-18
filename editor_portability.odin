@@ -11,21 +11,26 @@ import "core:strings"
 Editor_Portable_Digest :: [sha2.DIGEST_SIZE_256]u8
 Editor_Portable_ID :: struct {layout,document:Editor_Portable_Digest}
 Editor_Transfer_Proof :: enum u8 { None, Omitted, Portal, Goal, Unverified }
+Editor_Transfer_Claim :: enum u8 {None, Portal, Goal, Malformed}
+Editor_Transfer_Skip :: enum u8 {None, Missing, Unsupported, File_Type, Too_Large, Invalid}
 Editor_Transfer_Action :: enum u8 { Copy, Duplicate, Rejected, Full }
 ED_TRANSFER_CAP :: ED_ROOMS_CAP+1
 Editor_Transfer_Options :: struct {
 	names:[ED_ROOMS_CAP]Editor_Name,
 	count:int,
-	legacy,from_share,include_replay:bool,
+	legacy,from_share,include_replay,drafts:bool,
 }
 Editor_Transfer_Entry :: struct {
 	source,target:Editor_Name,
 	action:Editor_Transfer_Action,
 	receipt:Editor_Transfer_Proof,
+	claim:Editor_Transfer_Claim,
+	reason:Editor_Transfer_Skip,
+	source_version,draft_version:int,
 	identity:Editor_Portable_ID,
 	raw:Editor_Portable_Digest,
 	tags:Editor_Tags,
-	legacy,same_layout,notes:bool,
+	legacy,same_layout,notes,renamed:bool,
 }
 Editor_Transfer_Plan :: struct {
 	count:int,
@@ -131,33 +136,17 @@ editor_transfer_same_root :: proc(a,b:string) -> bool {
 	defer os.file_info_delete(right,context.allocator)
 	return left.inode!=0 && left.inode==right.inode && left.device==right.device
 }
-editor_transfer_source_folder :: proc(src:string,share:bool) -> string {
+editor_transfer_source_folder :: proc(src:string,share,drafts:bool) -> string {
+	if drafts { return editor_draft_folder(src) }
 	return editor_share_path(src) if share else editor_catalog_path(src)
+}
+editor_transfer_target_folder :: proc(dst:string,drafts:bool) -> string {
+	return editor_draft_folder(dst) if drafts else editor_catalog_path(dst)
 }
 editor_transfer_source_file :: proc(src,folder:string,e:^Editor_Transfer_Entry) -> string {
 	return editor_path(src) if e.legacy else editor_named_path(folder,editor_name_text(&e.source))
 }
 
-// Invalid evidence never becomes certified. A valid layout can still be
-// copied without that evidence; an unknown or malformed document cannot.
-editor_transfer_read :: proc(path:string,include_replay:bool,r:^Editor_Room,m:^Editor_Metadata,p:^Editor_Proof,raw:^Editor_Portable_Digest) -> (Editor_Transfer_Proof,bool) {
-	data:=editor_read_bytes(path)
-	if data==nil { return .None,false }
-	defer delete(data)
-	raw^=editor_digest(data)
-	candidate:Editor_Pending_Proof
-	if !editor_deserialize(data,r,p,true,m,false,&candidate) { return .None,false }
-	if candidate.bad { return .Unverified,true }
-	if candidate.proof.len==0 { return .None,true }
-	if !include_replay { return .Omitted,true }
-	claim:=candidate.claim
-	outcome:Challenge_Outcome
-	if !editor_replay(r,candidate.proof.tape[:candidate.proof.len],candidate.proof.checksum,&m.rules,&outcome) ||
-	   (claim!=0 && (!outcome.passed || claim!=editor_goal_checksum(r,m.rules))) { return .Unverified,true }
-	p^=candidate.proof
-	p.goal_checksum=claim
-	return .Portal if claim==0 else .Goal,true
-}
 editor_transfer_suffix :: proc(original:string,attempt:int,out:^Editor_Name) {
 	if attempt==1 { editor_name_set(out,original); return }
 	suffix:=fmt.tprintf(" copy %d",attempt)
@@ -190,47 +179,54 @@ editor_transfer_choose :: proc(folder,name:string,prior:[]Editor_Transfer_Entry,
 editor_transfer_token :: proc(src,dst:string,o:^Editor_Transfer_Options,p:^Editor_Transfer_Plan) -> (d:Editor_Portable_Digest) {
 	c:sha2.Context_256
 	sha2.init_256(&c)
-	editor_digest_text(&c,"Rewind Workshop transfer/plan-1")
+	editor_digest_text(&c,"Rewind Workshop transfer/plan-2")
 	editor_digest_text(&c,src)
 	editor_digest_text(&c,dst)
-	for n in ([4]int{p.count,int(o.include_replay),int(o.legacy),int(o.from_share)}) { editor_digest_num(&c,n) }
+	for n in ([5]int{p.count,int(o.include_replay),int(o.legacy),int(o.from_share),int(o.drafts)}) { editor_digest_num(&c,n) }
 	for &e in p.entries[:p.count] {
 		editor_digest_text(&c,editor_name_text(&e.source))
 		editor_digest_text(&c,editor_name_text(&e.target))
 		sha2.update(&c,e.raw[:])
 		sha2.update(&c,e.identity.document[:])
-		for n in ([4]int{int(e.action),int(e.receipt),int(e.legacy),int(e.same_layout)}) { editor_digest_num(&c,n) }
+		for n in ([9]int{int(e.action),int(e.receipt),int(e.legacy),int(e.same_layout),int(e.renamed),int(e.claim),int(e.reason),e.source_version,e.draft_version}) { editor_digest_num(&c,n) }
 	}
 	sha2.final(&c,d[:])
 	return
 }
 
-// No writes during planning. Explicit requested names must all exist.
+// No writes during planning. Explicit missing names get exact skip rows.
 editor_transfer_prepare :: proc(source,target:string,o:^Editor_Transfer_Options,p:^Editor_Transfer_Plan) -> bool {
 	p^={}
 	src:=editor_transfer_root(source)
 	dst:=editor_transfer_root(target)
 	defer delete(src)
 	defer delete(dst)
-	if src=="" || dst=="" || editor_transfer_same_root(src,dst) || o.count<0 || o.count>ED_ROOMS_CAP || (o.legacy && o.from_share) { return false }
-	from:=editor_transfer_source_folder(src,o.from_share)
-	to:=editor_catalog_path(dst)
+	if src=="" || dst=="" || editor_transfer_same_root(src,dst) || o.count<0 || o.count>ED_ROOMS_CAP || (o.legacy && o.from_share) ||
+	   (o.drafts && (o.legacy || o.from_share || o.include_replay)) { return false }
+	from:=editor_transfer_source_folder(src,o.from_share,o.drafts)
+	to:=editor_transfer_target_folder(dst,o.drafts)
 	defer delete(from)
 	defer delete(to)
 	if !editor_catalog_dir_ok(from) || !editor_catalog_dir_ok(to) { return false }
-	sources:=editor_catalog_list(from)
-	for i in 0..<sources.count {
-		name:=editor_name_text(&sources.names[i])
-		selected:=o.count==0
-		for j in 0..<o.count {
-			if name==editor_name_text(&o.names[j]) { selected=true; break }
-		}
-		if selected {
-			p.entries[p.count].source=sources.names[i]
+	if o.count==0 {
+		sources:=editor_catalog_list(from)
+		for i in 0..<sources.count { p.entries[i].source=sources.names[i] }
+		p.count=sources.count
+	} else {
+		for i in 0..<o.count {
+			name:=editor_name_text(&o.names[i])
+			if !editor_name_valid(name) { return false }
+			at:=p.count
+			for j in 0..<p.count {
+				existing:=editor_name_text(&p.entries[j].source)
+				if existing==name { return false }
+				if name<existing { at=min(at,j) }
+			}
+			for j:=p.count; j>at; j-=1 { p.entries[j]=p.entries[j-1] }
+			p.entries[at].source=o.names[i]
 			p.count+=1
 		}
 	}
-	if o.count>0 && p.count!=o.count { return false }
 	if o.legacy {
 		p.entries[p.count].legacy=true
 		editor_name_set(&p.entries[p.count].source,"Legacy room")
@@ -242,29 +238,23 @@ editor_transfer_prepare :: proc(source,target:string,o:^Editor_Transfer_Options,
 	for i in 0..<targets.count {
 		path:=editor_named_path(to,editor_name_text(&targets.names[i]))
 		defer delete(path)
-		r:Editor_Room
-		m:Editor_Metadata
-		proof:Editor_Proof
-		raw:Editor_Portable_Digest
-		res,ok:=editor_transfer_read(path,true,&r,&m,&proof,&raw)
-		if !ok || res==.Unverified { continue }
+		entry:=editor_transfer_load(path,o.drafts,false,true)
+		if entry.reason!=.None { continue }
 		valid[i]=true
-		known[i]=editor_portable_identity(&r,&m,&proof)
+		known[i]=editor_portable_identity(&entry.room,&entry.meta,&entry.proof)
 	}
 	reserved:=targets.count
 	for i in 0..<p.count {
 		e:=&p.entries[i]
 		path:=editor_transfer_source_file(src,from,e)
 		defer delete(path)
-		r:Editor_Room
-		m:Editor_Metadata
-		proof:Editor_Proof
-		e.action=.Rejected
-		res,ok:=editor_transfer_read(path,o.include_replay,&r,&m,&proof,&e.raw)
-		if !ok { continue }
-		e.action,e.receipt=.Copy,res
-		e.notes,e.tags=m.notes.len>0,editor_room_tags(&r,m)
-		e.identity=editor_portable_identity(&r,&m,&proof)
+		entry:=editor_transfer_load(path,o.drafts,o.include_replay,false)
+		e.action,e.reason,e.raw=.Rejected,entry.reason,entry.raw
+		e.source_version,e.draft_version=entry.source_version,entry.draft_version
+		if entry.reason!=.None { continue }
+		e.action,e.receipt,e.claim=.Copy,entry.receipt,entry.claim
+		e.notes,e.tags=entry.meta.notes.len>0,editor_room_tags(&entry.room,entry.meta)
+		e.identity=editor_portable_identity(&entry.room,&entry.meta,&entry.proof)
 		for j in 0..<targets.count {
 			if !valid[j] { continue }
 			if known[j].layout==e.identity.layout { e.same_layout=true }
@@ -288,6 +278,7 @@ editor_transfer_prepare :: proc(source,target:string,o:^Editor_Transfer_Options,
 			e.action=.Full
 			continue
 		}
+		e.renamed=editor_name_text(&e.source)!=editor_name_text(&e.target)
 		reserved+=1
 	}
 	p.token=editor_transfer_token(src,dst,o,p)

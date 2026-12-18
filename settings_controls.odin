@@ -26,7 +26,7 @@ ui_default_settings :: proc() -> UI_Bindings {
 	return {
 		keys={.Left=.A,.Right=.D,.Jump=.SPACE,.Action=.E,.Push=.LEFT_SHIFT,.Pause=.P,.Confirm=.ENTER,.Practice=.TAB,.Back=.BACKSPACE,.Hint=.H,.Reset=.R},
 		pad={.Left=.LEFT_FACE_LEFT,.Right=.LEFT_FACE_RIGHT,.Jump=.RIGHT_FACE_DOWN,.Action=.RIGHT_FACE_LEFT,.Push=.RIGHT_TRIGGER_1,.Pause=.MIDDLE_RIGHT,.Confirm=.RIGHT_FACE_RIGHT,.Practice=.RIGHT_FACE_UP,.Back=.MIDDLE_LEFT,.Hint=.LEFT_TRIGGER_1,.Reset=.LEFT_THUMB},
-		dead_zone=0.24,quality=perf_default_quality(),jump_guide=true,aliases=true,master_volume=100,menu_volume=100,game_volume=100,
+		dead_zone=0.24,quality=perf_default_quality(),jump_guide=true,aliases=true,vietnamese=true,master_volume=100,menu_volume=100,game_volume=100,
 	}
 }
 
@@ -141,6 +141,19 @@ ui_controls :: proc(g:^Game, demo:bool) -> (Controls,UI_Buttons) {
 
 ui_setting_names :: [?]string {"Stick dead zone","Reduced motion","Larger HUD","High contrast","Assist jump guide","One-hand preset","Language","Reset keyboard","Reset controller","Reset accessibility","Reset language","Compact HUD","Disable flashes","Master volume","UI volume","Game SFX volume","Reset audio","Frame-time chart","Compare low / full","Window FPS cap","Particle density","Background parallax","Export local frame report"}
 UI_SETTING_ROWS :: len(UI_Action)+len(ui_setting_names)
+UI_SETTINGS_VISIBLE_ROWS :: 21
+UI_LANGUAGE_ROW :: len(UI_Action)+6
+ui_settings_first_row :: proc() -> int {
+	return clamp(ui_settings_selected-11,0,max(0,UI_SETTING_ROWS-UI_SETTINGS_VISIBLE_ROWS))
+}
+ui_language_click :: proc(p:Vec,first:int)->int {
+	row:=UI_LANGUAGE_ROW-first
+	if row<0 || row>=UI_SETTINGS_VISIBLE_ROWS { return -1 }
+	y:=f32(132+row*22)
+	if p.y<y-3 || p.y>=y+19 || p.x<609 || p.x>=818 { return -1 }
+	return 0 if p.x<716 else 1
+}
+
 ui_settings_handle :: proc(g:^Game) -> bool {
 	pad:=ui_active_pad()
 	combo:=pad>=0 && rl.IsGamepadButtonDown(pad,.MIDDLE_RIGHT) && rl.IsGamepadButtonPressed(pad,.MIDDLE_LEFT)
@@ -164,6 +177,13 @@ ui_settings_handle :: proc(g:^Game) -> bool {
 		else if ui_settings_capture==2 && pad>=0 && ui_bind_pad(s,i,ui_pressed_pad_button(pad)) { ui_settings_capture=0 }
 		return true
 	}
+	if rl.IsMouseButtonPressed(.LEFT) {
+		pointer,ok:=ui_pointer()
+		if ok {
+			choice:=ui_language_click(pointer,ui_settings_first_row())
+			if choice>=0 { s.vietnamese=choice==0; ui_settings_selected=UI_LANGUAGE_ROW; return true }
+		}
+	}
 	ui_settings_navigate(s,pad)
 	return true
 }
@@ -185,6 +205,11 @@ ui_settings_navigate :: proc(s:^UI_Bindings,pad:i32) {
 		return
 	}
 	j:=i-len(UI_Action)
+	if j==6 {
+		if adjust!=0 { s.vietnamese=adjust<0 }
+		else if activate { s.vietnamese=!s.vietnamese }
+		return
+	}
 	if j==0 && adjust!=0 { s.dead_zone=clamp(s.dead_zone+f32(adjust)*0.05,0.10,0.65) }
 	if adjust!=0 {
 		switch j {
@@ -203,7 +228,6 @@ ui_settings_navigate :: proc(s:^UI_Bindings,pad:i32) {
 	case 3: s.contrast=!s.contrast
 	case 4: s.jump_guide=!s.jump_guide
 	case 5: s^=ui_one_hand_settings(s^)
-	case 6: s.vietnamese=!s.vietnamese
 	case 7: ui_reset_category(s,.Keyboard)
 	case 8: ui_reset_category(s,.Controller)
 	case 9: ui_reset_category(s,.Accessibility)
@@ -262,9 +286,8 @@ ui_settings_draw :: proc(g:^Game) {
 	ui_label("SETTINGS","CÀI ĐẶT",182,58,4.0,LIGHT)
 	ui_copy("Up / Down: select  |  Left / Right: adjust  |  Enter: change  |  F1: close","Lên / xuống: chọn | Trái / phải: chỉnh | Enter: đổi | F1: đóng",184,102,17,LIGHT)
 	s:=ui_settings()
-	visible_rows::21
-	first:=clamp(ui_settings_selected-11,0,max(0,UI_SETTING_ROWS-visible_rows))
-	for i in first..<min(first+visible_rows,UI_SETTING_ROWS) { ui_settings_row(s,i,i-first) }
+	first:=ui_settings_first_row()
+	for i in first..<min(first+UI_SETTINGS_VISIBLE_ROWS,UI_SETTING_ROWS) { ui_settings_row(s,i,i-first) }
 	ui_settings_sample(s)
 	msg:="Saved automatically. F1 / GUIDE or hold START then SELECT to close."
 	vi:="Tự lưu. F1 / GUIDE hoặc giữ START rồi bấm SELECT để đóng."
@@ -299,7 +322,6 @@ ui_settings_row :: proc(s:^UI_Bindings,i,row:int) {
 	case 2: choice="ON" if s.large_hud else "OFF"
 	case 3: choice="ON" if s.contrast else "OFF"
 	case 4: choice="ON" if s.jump_guide else "OFF"
-	case 6: choice="TIẾNG VIỆT" if s.vietnamese else "ENGLISH"
 	case 11: choice="ON" if s.compact_hud else "OFF"
 	case 12: choice="ON" if s.no_flashes else "OFF"
 	case 13: choice=fmt.bprintf(buf[:],"%d %%",s.master_volume)
@@ -313,6 +335,17 @@ ui_settings_row :: proc(s:^UI_Bindings,i,row:int) {
 	case 22: choice="SAVE LOCAL"
 	}
 	ui_copy(names[j],vi[j],190,i32(y),18,c)
+	if j==6 {
+		for k in 0..<2 {
+			x:=f32(613+k*108)
+			selected:=s.vietnamese==(k==0)
+			tint:=GOLD if selected else TEAL
+			if selected { rw_brackets({x-4,y-3,101,22},tint) }
+			word:="Tiếng Việt" if k==0 else "English"
+			ui_copy_fit(word,word,i32(x),i32(y),17, tint,94)
+		}
+		return
+	}
 	local:=choice
 	if choice=="ON" { local="BẬT" }
 	else if choice=="OFF" { local="TẮT" }

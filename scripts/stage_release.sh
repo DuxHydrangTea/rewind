@@ -15,6 +15,8 @@ version=$(tr -d '\n' < VERSION)
 round=${version#rewind-lan-}
 odin check . -vet -warnings-as-errors
 odin build . -o:none -thread-count:1 -out:ghost_ledger
+# Packaged managed launch rejects binaries writable by other users.
+chmod 0755 ghost_ledger
 printf '%s\n' "$tree" > BUILD_SOURCE_TREE
 find . -type f -print0 | sort -z | xargs -0 sha256sum > "$scratch/SHA256SUMS"
 mv "$scratch/SHA256SUMS" SHA256SUMS
@@ -73,6 +75,9 @@ fi
 if (( round >= 11 )); then
   bash "$scratch/extracted/scripts/verify_release_round_eleven.sh" "$root" "$scratch/standalone/$version" "$scratch"
 fi
+if (( round >= 12 )); then
+  bash "$scratch/extracted/scripts/verify_release_round_twelve.sh" "$root" "$scratch/standalone/$version" "$scratch"
+fi
 if [[ -n ${REWIND_QA_XVFB:-} ]]; then
   flags=(--check-drill)
   if (( round >= 2 )); then flags+=(--check-training); fi
@@ -97,6 +102,10 @@ if [[ -n ${REWIND_QA_XVFB:-} ]]; then
   fi
   if [[ $version == rewind-lan-11 ]]; then
     PYTHONDONTWRITEBYTECODE=1 python3 "$scratch/extracted/scripts/verify_cable_frontend.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB"
+  fi
+  if [[ $version == rewind-lan-12 ]]; then
+    PYTHONDONTWRITEBYTECODE=1 python3 "$scratch/extracted/scripts/verify_migration_round_twelve.py" --manager "$scratch/extracted/scripts/rewind_profiles.py" --old10 "$scratch/migration-old-10" --old11 "$scratch/migration-old-11" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB"
+    PYTHONDONTWRITEBYTECODE=1 python3 "$scratch/extracted/scripts/verify_localization_round_twelve.py" --game "$scratch/standalone/$version" --legacy "$scratch/migration-old-10" --xvfb "$REWIND_QA_XVFB"
   fi
   if [[ $version == rewind-lan-5 && ${REWIND_QA_STRESS:-0} == 1 ]]; then
     python3 "$scratch/extracted/scripts/verify_perf_round_five.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB" --expect-cooperative

@@ -36,7 +36,7 @@ editor_draft_encode :: proc(r:^Editor_Room,m:^Editor_Metadata) -> []u8 {
 // Exact bounded envelope, existing strict Workshop schema, never a tape.
 // A structurally valid draft may have unfinished geometry: the preview
 // reports that, but it is still safe to return the user to editing it.
-editor_draft_decode :: proc(data:[]u8,out:^Editor_Draft_Snapshot) -> bool {
+editor_draft_decode :: proc(data:[]u8,out:^Editor_Draft_Snapshot,seen_version:^int=nil) -> bool {
 	if len(data)==0 || len(data)>ED_DRAFT_CAP || !editor_json_depth(data) || !json.is_valid(data,.JSON,true) { return false }
 	value,err:=json.parse(data,.JSON,true)
 	if err!=.None { return false }
@@ -47,7 +47,9 @@ editor_draft_decode :: proc(data:[]u8,out:^Editor_Draft_Snapshot) -> bool {
 	scope,good_scope:=obj["scope"].(json.String)
 	version,good_version:=obj["version"].(json.Integer)
 	room_doc,good_room:=obj["room"].(json.String)
-	if !good_scope || !good_version || !good_room || scope!=ED_DRAFT_SCOPE || version!=ED_DRAFT_VERSION { return false }
+	if !good_scope || !good_version || !good_room || scope!=ED_DRAFT_SCOPE { return false }
+	if seen_version!=nil && version>0 { seen_version^=int(version) }
+	if version!=ED_DRAFT_VERSION { return false }
 	proof:Editor_Proof
 	pending:Editor_Pending_Proof
 	candidate:Editor_Draft_Snapshot

@@ -7,9 +7,11 @@ import "core:os"
 // Campaign PB/history, Workshop and other difficulties are not in this tree.
 SS_LEAVES :: [3]string{"latest.suspend","previous.suspend","auto.suspend"}
 SS_PRIVATE_DIR :: os.Permissions{.Read_User,.Write_User,.Execute_User}
+Suspend_Revision :: enum {Latest,Previous,Auto}
 Suspend_Read :: struct {
 	status:Suspend_Status,
 	meta:Suspend_Meta,
+	legacy_build:string, // fixed known build tag, never packet text
 	bytes:[]byte,
 	previous,automatic:bool,
 }
@@ -68,6 +70,23 @@ ss_read_leaf :: proc(path:string,mode:Difficulty) -> (out:Suspend_Read) {
 	   !os.same_file(done,opened) { return }
 	out.status=suspend_open_packet(wire,mode,&out.meta)
 	if out.status==.Ready { out.bytes=wire }
+	else if out.status==.Mismatch { out.legacy_build=suspend_known_legacy(wire) }
+	return
+}
+
+// Migration previews must inspect the explicitly selected revision; a
+// corrupt latest is not an instruction to open or replace another revision.
+suspend_read_revision :: proc(mode:Difficulty,revision:Suspend_Revision) -> (out:Suspend_Read) {
+	slot:=int(revision)
+	if slot<0 || slot>=len(SS_LEAVES) { out.status=.Unavailable; return }
+	root:=ss_root()
+	defer delete(root)
+	dir:=ss_mode_dir(root,mode)
+	defer delete(dir)
+	if dir=="" { out.status=.Unavailable; return }
+	slots:=SS_LEAVES
+	out=ss_read_leaf(fmt.tprintf("%s/%s",dir,slots[slot]),mode)
+	out.previous,out.automatic=revision==.Previous,revision==.Auto
 	return
 }
 
@@ -86,7 +105,7 @@ suspend_read :: proc(mode:Difficulty) -> (out:Suspend_Read) {
 			pick.automatic=n==2
 			return pick
 		}
-		if out.status==.None && pick.status!=.None { out.status=pick.status }
+		if out.status==.None && pick.status!=.None { out.status,out.legacy_build=pick.status,pick.legacy_build }
 	}
 	return
 }

@@ -528,3 +528,43 @@ lần 10 để mở; không tự chuyển đổi hoặc xóa nó.
 
 Bản chạy Linux x86-64: `dist/rewind-lan-11`, gói đầy đủ
 `dist/rewind-lan-11-linux-x86_64.tar.gz`.
+
+## Lần 12: Chuyển lượt tạm lưu và tiếng Việt có dấu
+
+Giao diện mới mặc định **Tiếng Việt** ở hồ sơ chưa chọn ngôn ngữ. Vào
+**F1 → Ngôn ngữ** để chọn **Tiếng Việt** hoặc **English**. Bản này giữ
+thiết lập tiếng Anh đã lưu, không đổi bàn phím, vật lý hay số mạng.
+
+Để chuyển bản tạm lưu của **LAN10 hoặc LAN11** từ một hồ sơ Rewind quản lý
+sang **hồ sơ mới**, trước hết thoát game ở hồ sơ nguồn:
+
+```bash
+python3 scripts/rewind_profiles.py migrate-campaign ten-cu ten-moi standard --preview
+python3 scripts/rewind_profiles.py migrate-campaign ten-cu ten-moi standard --commit TOKEN_TU_PREVIEW
+python3 scripts/rewind_profiles.py launch ten-moi rewind-lan-12
+```
+
+Hai lệnh đầu **không chạy game**. Sau khi kiểm dấu vết ở bước xem trước,
+dùng đúng token và cùng lựa chọn. Lệnh thứ hai chỉ tạo tên mới, không đè
+hay đổi hồ sơ nguồn. Trong game mới, dùng **F10** ở hub để tiếp tục.
+Dùng `hard` hoặc `assist` cho độ khó khác; chọn rõ `--revision previous`
+hoặc `--revision auto` nếu không muốn bản tay mới nhất. Không có tự động
+lùi sang bản khác. Nếu đang dùng hồ sơ mặc định ngoài bộ quản lý, có thể
+`snapshot-default` rồi `restore` vào một hồ sơ tên mới làm nguồn trước.
+
+Mặc định không sao chép kỷ lục, nhật ký, replay, Workshop hoặc thiết lập.
+`--include-best` chỉ chép kỷ lục vừa được tái tạo từ replay Campaign đã
+đến cổng thật, đúng độ khó và theo thứ tự liên tiếp. Nếu đang dở ở màn
+sau, phải có đủ bằng chứng độc lập cho các màn trước; bản tạm lưu không
+tự cấp quyền vào màn. Thiếu bằng chứng hoặc khác bố cục/trạng thái thì
+không tạo hồ sơ đích. Có thể mở lại dữ liệu nguyên gốc bằng bản LAN10
+hoặc LAN11 tương ứng khi chưa chuyển được.
+
+Workshop chuyển riêng bằng `--workshop-transfer --rooms --room NAME`
+hoặc `--workshop-transfer --drafts --draft NAME` cùng đường dẫn hồ sơ
+nguồn/đích và bước xem trước. Chỉ định `--include-replay` riêng khi cần
+chứng minh cho phòng; bản nháp không mang chứng nhận. Chi tiết ở
+[CHANGELOG.md](CHANGELOG.md).
+
+Bản Linux x86-64: `dist/rewind-lan-12` và
+`dist/rewind-lan-12-linux-x86_64.tar.gz`.

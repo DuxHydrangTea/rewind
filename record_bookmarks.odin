@@ -175,23 +175,7 @@ rb_handle :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View) -> bool {
 	return false
 }
 rb_draw_label :: proc(text:string,x,y,size:f32,color:rl.Color) {
-	at:=x
-	for cp in text {
-		base,shape,tone:=ui_vi_parts(cp)
-		if cp==' ' { at+=7*size; continue }
-		if (base>='A' && base<='Z') || (base>='0' && base<='9') {
-			glyph(base,at,y,size,color)
-			ui_vi_sign(at,y,size,shape,tone,color)
-		} else if cp>=33 && cp<=126 {
-			tmp:=[2]byte{u8(cp),0}
-			rl.DrawText(cstring(raw_data(tmp[:])),i32(at),i32(y-1),i32(9*size),color)
-		} else {
-			// Unknown glyphs remain in the exact UTF-8 label and CSV.
-			// Show a visible placeholder rather than silently hiding text.
-			rl.DrawRectangleLines(i32(at+size),i32(y),i32(4*size),i32(7*size),color)
-		}
-		at+=7*size
-	}
+	ui_face_draw(text,x,y,size*0.9,color,395)
 }
 
 rb_ui :: proc(t:^RT_Tape,b:^RB_View,width:f32) {
@@ -202,13 +186,26 @@ rb_ui :: proc(t:^RT_Tape,b:^RB_View,width:f32) {
 	}
 	block(0,H-91,W,27,alpha(INK,225))
 	if b.renaming {
-		label("RENAME / ENTER SAVE / ESC CANCEL:",22,H-82,1.5,GOLD)
+		ui_label("Rename / Enter save / Esc cancel:","Đổi tên / Enter lưu / Esc hủy:",22,H-82,1.54,GOLD)
 		rb_draw_label(rb_label(&b.edit),396,H-81,1.65,LIGHT)
 		return
 	}
-	label("B / MARK   N / RENAME   UP DOWN / SELECT   J / JUMP",24,H-82,1.43,GOLD)
+	ui_label("B Mark / N Rename / Up Down Select / J Jump","B Đánh dấu / N Đổi tên / Lên xuống Chọn / J Đến mốc",24,H-82,1.47,GOLD)
 	if b.file.n>0 {
 		rb_draw_label(rb_label(&b.file.marks[b.cursor]),490,H-81,1.51,LIGHT)
 	}
-	if b.message!="" { label(b.message,906,H-82,1.34,TEAL) }
+	if b.message!="" { ui_label(b.message,rb_display_message(b.message),906,H-82,1.39,TEAL) }
+}
+
+rb_display_message :: proc(s:string)->string {
+	switch s {
+	case "BOOKMARK SAVED": return "Đã lưu mốc"
+	case "RENAME CANCELLED": return "Đã hủy đổi tên"
+	case "EMPTY OR INVALID LABEL": return "Tên trống hoặc không hợp lệ"
+	case "BOOKMARK RENAMED": return "Đã đổi tên mốc"
+	case "RENAMED HERE / NOT SAVED TO DISK": return "Đổi tên tạm; chưa ghi vào tệp"
+	case "BOOKMARK HERE / NOT SAVED TO DISK": return "Đánh dấu tạm; chưa ghi vào tệp"
+	case "MARK EXISTS OR LIST FULL": return "Mốc đã có hoặc danh sách đầy"
+	}
+	return s
 }

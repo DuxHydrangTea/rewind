@@ -341,6 +341,16 @@ def parse(argv):
             sub.add_argument("new_name")
             sub.add_argument("--only", metavar="CATEGORIES")
             sub.add_argument("--preview", action="store_true", help="check and list; write nothing")
+    migration = subs.add_parser("migrate-campaign", help="preview or publish a verified LAN10/LAN11 campaign copy")
+    migration.add_argument("source")
+    migration.add_argument("new_name")
+    migration.add_argument("mode", choices=("standard", "assist", "hard"))
+    migration.add_argument("--revision", choices=("latest", "previous", "auto"), default="latest")
+    migration.add_argument("--include-best", action="store_true", help="explicitly select independently proven campaign bests")
+    migration.add_argument("--json", action="store_true", help="show redacted choices and fixed reason codes")
+    approve = migration.add_mutually_exclusive_group()
+    approve.add_argument("--preview", action="store_true", help="check the exact selection; default, no writes")
+    approve.add_argument("--commit", metavar="PLAN_TOKEN", help="publish as a new named profile after preview")
     return parser.parse_args(argv)
 
 
@@ -393,6 +403,11 @@ def main(argv=None):
                     with binary_for(current) as binary:
                         return inventory_command(vault, name, True, entries, reader, binary=binary)
                 return inventory_command(vault, name, False, entries, reader)
+        elif args.command == "migrate-campaign":
+            from rewind_migration import migrate_campaign
+            migrate_campaign(vault, slug(args.source), slug(args.new_name), args.mode,
+                             revision=args.revision, include_best=args.include_best, commit=args.commit,
+                             json_output=args.json)
         elif args.command == "restore":
             name = slug(args.new_name)
             only = categories(args.only) if args.only is not None else None
