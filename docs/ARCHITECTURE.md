@@ -13,18 +13,24 @@ flowchart TD
     Game --> Workshop["src/workshop<br/>Dữ liệu và quy tắc phòng"]
     Game --> Replay["src/replay<br/>Định dạng và lệnh đã ghi"]
     Game --> Profile["src/profile<br/>Tên, phạm vi và phiên bản lưu"]
+    Game --> Story["src/story<br/>Lời thoại và tên chương, không có trạng thái trò chơi"]
     Tools["scripts/<br/>Công cụ kiểm, tạo bản phát hành và quản lý hồ sơ"] -. "chạy bản đã chọn hoặc gửi dữ liệu để đối chiếu" .-> App
     Tools --> Disk["Hồ sơ cục bộ"]
     Game --> Disk
 ```
 
-Đọc mũi tên từ bên gọi sang bên được dùng. Bốn package `src/ui`,
-`src/workshop`, `src/replay` và `src/profile` **không nhập ngược**
+Đọc mũi tên từ bên gọi sang bên được dùng. Các package `src/ui`,
+`src/workshop`, `src/replay`, `src/profile` và `src/story` **không nhập ngược**
 `src/game`. Chúng sở hữu phần quy tắc có thể kiểm độc lập, không sở hữu
 con trỏ `Game`. Các quy tắc thực sự cần va chạm, đồng hồ thiết bị, xác
 minh replay bằng mô phỏng hoặc quyền đọc/ghi vẫn ở adapter trong
 `src/game/`. `src/ui` có dùng Raylib; đây không phải lớp UI chạy không
 cần thư viện đồ họa.
+
+Truyện Năm giây còn lại dùng dữ liệu hai ngôn ngữ thuần ở
+`src/story`. Phiên truyện, chốt cổng và lớp vẽ riêng ở
+`src/game/story_*.odin`. Truyện đi qua bộ mô phỏng/va chạm bình
+thường, nhưng không nhập ngược vào mã mô phỏng, replay hay hồ sơ.
 
 1. [Điểm chạy](../main.odin) gọi [vòng lặp game](../src/game/main.odin).
    Vòng lặp đọc phím/tay cầm rồi chạy mô phỏng bước cố định **120 Hz**.

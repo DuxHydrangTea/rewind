@@ -53,7 +53,16 @@ for name in ("rewind-menu.png","rewind-game.png","rewind-last.png"):
     b=Image.open(root/"new"/name).convert("RGB")
     assert a.size==b.size==(1280,720)
     diff=ImageChops.difference(a,b).getbbox()
-    if name=="rewind-menu.png" and int(sys.argv[2])>=17:
+    if name=="rewind-menu.png" and int(sys.argv[2])>=19:
+        # Relative to LAN16 the existing Vệt & Máy card and the new
+        # optional story card are the only legal baseline differences.
+        pixels=ImageChops.difference(a,b)
+        for region in ((80,14,342,66),(370,15,558,86)):
+            assert pixels.crop(region).getbbox() is not None,region
+            pixels.paste((0,0,0),region)
+        assert pixels.getbbox() is None,(name,pixels.getbbox())
+        print("PASS R19 Hub changes only earlier Vệt & Máy and new story card")
+    elif name=="rewind-menu.png" and int(sys.argv[2])>=17:
         assert diff and 370<=diff[0]<diff[2]<=558 and 15<=diff[1]<diff[3]<=86,(name,diff)
         print("PASS R17 Hub pixels differ only in the Vệt & Máy card",diff)
     elif name=="rewind-menu.png" and int(sys.argv[2])>=16:

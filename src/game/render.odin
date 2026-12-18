@@ -171,6 +171,7 @@ world :: proc(g:^Game,t:^Training=nil,low_detail:bool=false) {
 	has_crumble:=g.devices.layout.crumble_count>0
 	rest_index:=beacon_rest_index(g)
 	for t,i in g.level.tiles[:g.level.count] {
+		if story_gate_tile(g,i) { continue }
 		if has_crumble && !device_tile_live(g,i) { continue }
 		if custom_physics(g) && t.box.height==0 && t.spikes>0 {
 			if render_x_seen(vw,t.box.x,t.box.x+t.spikes) { spike_belt(t.box.x,t.box.y,t.spikes) }
@@ -213,6 +214,7 @@ world :: proc(g:^Game,t:^Training=nil,low_detail:bool=false) {
 		if t==nil || t.kind==.None || t.kind==.Echo { draw_clue(g) }
 		draw_etchings(g)
 	}
+	if story_live(g) { draw_story_world(g) }
 	draw_trap_bounds(g)
 	if g.devices.layout.wind_count>0 || g.devices.layout.crumble_count>0 || g.devices.layout.belt_count>0 { draw_station_devices(g) }
 	if g.rec!=nil && g.ghost_enabled { draw_best_ghost(g.rec,g) }

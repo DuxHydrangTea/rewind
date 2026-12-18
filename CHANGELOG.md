@@ -1,3 +1,12 @@
+# Rewind – Lần 19: Năm giây còn lại
+
+Một truyện tuyến tính trong năm phòng thật. Linh quay lại trạm tìm Kha;
+Mai vẫn nghe trên loa, kể cả những giây Linh vừa mất. Mở qua Ctrl+F3.
+Hội thoại Việt/Anh có thể đọc từng câu hoặc bỏ đoạn. Cổng lúc chưa mở
+chặn người thật; cổng cuối cần nói với Kha, mở chốt bằng tay rồi bước
+qua. Những điều đã nói không bị xóa khi chết. Nhân vật, tiến độ và phần
+kết thuộc phiên truyện riêng; không đổi hồ sơ, replay hay Chiến dịch cũ.
+
 # Rewind – Lần 18: Tủ bản chơi
 
 - Danh mục offline sắp thứ tự số, phân biệt thiếu từng nửa, sai định dạng,

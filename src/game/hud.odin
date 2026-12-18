@@ -2,6 +2,7 @@ package game
 
 import "core:math"
 import "core:fmt"
+import "../story"
 import rl "vendor:raylib"
 
 rewind_icon :: proc(x,y,s:f32, c:rl.Color) {
@@ -39,7 +40,9 @@ hud :: proc(g:^Game, demo:bool,t:^Training=nil) {
 	if g.pack!=nil { total=fmt.tprintf("/ %02d",g.pack.layout.count) }
 	label(total,118,39,2,alpha(LIGHT,150))
 	block(185,40,2,12,SLATE)
-	if g.pack!=nil && g.pack.index>=0 {
+	if story_live(g) {
+		ui_label(story.Chapter(g.stage,false),story.Chapter(g.stage,true),208,39,2,LIGHT)
+	} else if g.pack!=nil && g.pack.index>=0 {
 		if g.pack.district || g.pack.echo_links { pack_room_name_draw(g.pack,g.pack.index,208,38,2.0,700,LIGHT) }
 		else { pack_name_draw(pack_room_name(&g.pack.layout.rooms[g.pack.index]),208,38,700,2.0,LIGHT) }
 	} else if g.remix_id>0 {
@@ -137,7 +140,7 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 	case .Pack_Menu: draw_pack_cover(g,selected)
 	case .Play, .Rewinding:
 		hud(g,demo,t)
-		if !demo {
+		if !demo && !story_live(g) {
 			draw_mode_hud(g)
 			ui_assist_hud(g)
 			if g.wind_id>0 && !g.mixed.enabled { draw_station_hud(g) }
@@ -167,11 +170,11 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 	case .Challenge_Countdown: if c!=nil { challenge_ui_countdown(c) }
 	case .Review: if g.pack!=nil { draw_pack_result(g) }
 		else if g.rec!=nil { draw_highlight(g.rec) }
-	case .Pause: ui_pause_draw(g); if g.rhythm.layout.group_count>0 { draw_rhythm_hud(g) }; if g.cable_id>0 { draw_cable_hud(g) }
+	case .Pause: if !story_live(g) { ui_pause_draw(g) }; if g.rhythm.layout.group_count>0 { draw_rhythm_hud(g) }; if g.cable_id>0 { draw_cable_hud(g) }
 	case .Over:
 		if g.pack!=nil { overlay("PACK ROOM OVER","ENTER / RETRY     BACKSPACE / PACK",HOT,"Hết lượt","Enter / Thử lại     Backspace / Về gói") }
 		else if g.challenge.id!=0 { challenge_ui_result(g); record_challenge_result_footer(g.rec) }
-		else { overlay("GAME OVER","ENTER / BACK TO THE FIRST ROOM",HOT,"Hết mạng","Enter / Về màn đầu") }
+		else if !story_live(g) { overlay("GAME OVER","ENTER / BACK TO THE FIRST ROOM",HOT,"Hết mạng","Enter / Về màn đầu") }
 	case .Won:
 		if g.pack!=nil { draw_pack_result(g) }
 		else if g.challenge.id!=0 { challenge_ui_result(g); record_challenge_result_footer(g.rec) }
@@ -186,9 +189,10 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 		else if g.annex_id>0 { overlay("ANNEX CLEAR","ENTER / AGAIN     F4 / CHOOSE ROOM",TEAL,"Đã qua phòng phụ","Enter / Chơi lại     F4 / Chọn phòng") }
 		else if g.editor_room>0 { overlay("WORKSHOP CLEAR","F2 / BACK TO WORKSHOP",TEAL,"Đã qua màn tự tạo","F2 / Về xưởng màn chơi") }
 		else if g.practice { draw_preview_finish(g) }
-		else { overlay("DAWN RETURNS","FIVE ROOMS CLEARED      ENTER / PLAY AGAIN",GOLD,"Bình minh trở lại","Đã qua năm màn     Enter / Chơi lại") }
+		else if !story_live(g) { overlay("DAWN RETURNS","FIVE ROOMS CLEARED      ENTER / PLAY AGAIN",GOLD,"Bình minh trở lại","Đã qua năm màn     Enter / Chơi lại") }
 	}
 	draw_render_scale_hud(g,demo)
+	if story_live(g) { draw_story_hud(g) }
 	if g.rec!=nil { draw_record_recovery(g.rec) }
 	if c!=nil && !demo && g.pack==nil && g.challenge.id==0 && g.mode!=.Challenge_Menu { journey_draw(g,g.rec) }
 	editor_draw(g)

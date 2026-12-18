@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 
-PURE = {"geometry", "timing", "chapters", "ui", "workshop", "replay", "profile"}
+PURE = {"geometry", "timing", "chapters", "ui", "workshop", "replay", "profile", "story"}
 PACKAGES = {"game"} | PURE
 IMPORT = re.compile(r'^\s*import\s+(?:[\w]+\s+)?"([^"]+)"', re.M)
 DECL = re.compile(r'^\s*package\s+(\w+)\s*$', re.M)

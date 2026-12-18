@@ -31,6 +31,7 @@ Run_App :: proc() {
 	if arg=="--verify-lien-khu" { verify_lien_khu_suite(); return }
 	if arg=="--verify-echo-links-core" { verify_echo_links_core(); verify_echo_links_boundaries(); verify_echo_overlap(); return }
 	if arg=="--verify-echo-links" { verify_echo_links_suite(); return }
+	if arg=="--verify-story-boundary" { verify_story_boundary(); return }
 	if arg=="--fixture-echo-overlap" { pack_command(os.args,true,overlap=true); return }
 	if arg=="--fixture-lien-khu" { pack_command(os.args,true,true); return }
 	if arg=="--fixture-echo-links" { pack_command(os.args,true,false,true); return }
@@ -357,6 +358,7 @@ resolve_overlay :: proc(g:^Game,dt:f32,action:bool) {
 
 run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 	g:Game
+	defer if story_live(&g) { story_session={} }
 	pack_session:=new(Pack_Session)
 	defer free(pack_session)
 	district_session:=new(Pack_Session)
@@ -409,6 +411,7 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 		if timing_discard {
 			dt=0
 			pending,pending_action,accum=false,false,0
+			if story_live(&g) { story_drop_input() }
 		}
 		if blocked {
 			if suspend_ui_modal_open() { suspend_ui_focus_lost() }
@@ -421,6 +424,18 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 			frame_clock.discard_next=true
 			pending,pending_action,accum=false,false,0
 			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
+			continue
+		}
+		if story_live(&g) {
+			if !story_session.modal && (perf_control(&g) || ui_settings_handle(&g)) {
+				story_drop_input()
+			} else {
+				cmd,buttons:=ui_controls(&g,false)
+				story_frame(&g,cmd,buttons,dt)
+			}
+			if !story_live(&g) { frame_clock.discard_next=true }
+			pending,pending_action,accum=false,false,0
+			paint(&g,false,0,nil,nil,started_frame)
 			continue
 		}
 		if !profile_help_open && !suspend_ui_modal_open() && perf_control(&g) {
@@ -439,6 +454,15 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 			continue
 		}
 		cmd,buttons:=ui_controls(&g,demo)
+		if g.mode==.Menu && !profile_help_open && !suspend_ui_modal_open() && !journey_view.open &&
+		   !ui_restart_modal.open && !editor_open && !ui_settings_open &&
+		   (story_shortcut() || story_hub_click()) {
+			story_start(&g)
+			demo=false
+			pending,pending_action,accum=false,false,0
+			paint(&g,false,0,nil,nil,started_frame)
+			continue
+		}
 		if !demo && !profile_help_open && !journey_view.open && !ui_restart_modal.open &&
 		   !editor_open && !ui_settings_open && suspend_game_ui(&g,r,&training,buttons) {
 			pending,pending_action,accum=false,false,0

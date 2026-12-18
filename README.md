@@ -48,6 +48,26 @@ gần bóng xanh số 1, nhảy lên đó rồi nhảy thêm một lần sang g�
 vòng vàng. Bấm V nếu muốn xem mẫu. Cờ chuyển từ trắng sang xanh khi đã lưu
 checkpoint; biểu tượng mũ vàng góc phải là mạng còn lại.
 
+## Năm giây còn lại (Lần 19)
+
+Ở hub, bấm **Ctrl+F3** hoặc chọn thẻ **Năm giây còn lại**. Linh trở lại trạm
+sau đêm phong tỏa để tìm Kha. Mai nghe được qua liên lạc nội bộ; ở từng khu,
+đến sát điểm có dấu thoại và bấm **E** (phím tương tác đã gán). Bạn vẫn cần
+qua các cổng bằng chính đường chơi: bóng rắn đỡ chân, phà và thiết bị
+không tua theo người. Chuyện của ba người đi tới một kết thúc, không có
+nhánh lựa chọn đáp án.
+
+**Enter** hoặc một lần bấm **E** mới đọc câu tiếp. **Space** bỏ đoạn thoại
+hiện tại; nút trên màn hình cũng dùng được. Thế giới đứng yên khi đọc và
+lượt chết không lặp đoạn đã đọc. Sau khi nói chuyện với Kha ở cổng cuối,
+hãy bấm **E** mới ở chốt cửa rồi tự đi qua cổng ra. Tuỳ chọn Tiếng Việt /
+English ở F1 vẫn áp dụng. Truyện có tiến độ trong phiên riêng: có thể thử
+lại phòng hiện tại từ Pause, nhưng không sửa lượt Chiến dịch/PB, không có
+lưu giữa truyện. **P → R** thử lại phòng hiện tại theo phím mặc định.
+`Ctrl+F3` không thay cách dùng F3 thường ở các chế độ cũ.
+
+Bản Linux: `dist/rewind-lan-19`, gói `dist/rewind-lan-19-linux-x86_64.tar.gz`.
+
 ## Tủ bản chơi (Lần 18)
 
 Chạy `python3 scripts/rewind_versions.py list` để xem bản đánh số trong
