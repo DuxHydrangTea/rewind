@@ -9,6 +9,7 @@ import rl "vendor:raylib"
 // per simulated Play tick. No paths, code, image assets or raw structs in it.
 RT_HEAD :: 40
 RT_LIMIT :: 144_000
+RT_LAN1_HASH :: u64(0x173879cad38ddc62)
 RT_MAGIC :: u32(0x31505752) // RWP1
 RT_ABI :: u8(1)
 RT_CUE_RESET :: u8(0x40)
@@ -16,7 +17,7 @@ RT_Tape :: struct {
 	n, active: int,
 	stage, mode: u8,
 	start:f32,
-	verify:u64,
+	verify,version:u64,
 	valid, overflow, practice:bool,
 	data:[]u8,
 }
@@ -111,6 +112,7 @@ rt_begin :: proc(r:^Run_Recorder,g:^Game) {
 	t:=&r.tape
 	t.n,t.stage,t.mode,t.start=0,u8(g.stage),u8(g.difficulty),g.time
 	t.valid,t.overflow,t.practice,t.active=false,false,g.practice,0
+	t.version=rec_sim_checksum()
 }
 
 rt_finish :: proc(r:^Run_Recorder,g:^Game) {
@@ -123,7 +125,7 @@ rt_header :: proc(t:^RT_Tape) -> [RT_HEAD]u8 {
 	h:[RT_HEAD]u8
 	rt_u32(h[:],0,RT_MAGIC)
 	h[4],h[5],h[6],h[7]=t.stage,t.mode,RT_ABI,u8(t.practice)
-	rt_u64(h[:],8,rec_sim_checksum())
+	rt_u64(h[:],8,t.version if t.version!=0 else rec_sim_checksum())
 	rt_u32(h[:],16,transmute(u32)t.start)
 	rt_u32(h[:],20,u32(t.n))
 	rt_u64(h[:],24,t.verify)
@@ -192,7 +194,8 @@ rt_load :: proc(path:string,t:^RT_Tape) -> string {
 		t.active+=1
 	}
 	if t.active<=0 { return "no play frames in replay" }
-	if rt_get64(h[:],8)!=rec_sim_checksum() { return "different room or simulation version" }
+	t.version=rt_get64(h[:],8)
+	if t.version!=rec_sim_checksum() && t.version!=RT_LAN1_HASH { return "different room or simulation version" }
 	t.stage,t.mode,t.n,t.start,t.verify=h[4],h[5],n,start,rt_get64(h[:],24)
 	t.valid=true
 	return ""
@@ -208,6 +211,7 @@ rt_replay_verify :: proc(t:^RT_Tape) -> bool { return rt_run(t,nil) }
 
 record_review_input :: proc(r:^Run_Recorder) {
 	if r==nil || !r.showcase { return }
+	if rc_panel_input(r) { return }
 	if rl.IsKeyPressed(.F5) {
 		r.notes.show=!r.notes.show
 		r.elapsed=0
@@ -215,6 +219,18 @@ record_review_input :: proc(r:^Run_Recorder) {
 	if rl.IsKeyPressed(.F6) {
 		r.notes.show=true
 		r.notes.export_label=rt_export(r)
+	}
+	if !r.notes.show { return }
+	if rl.IsKeyPressed(.F9) { r.notes.export_label=rc_export_csv(r) }
+	if rl.IsKeyPressed(.F10) {
+		if r.stage==3 { rc_compare_open(r) }
+		else { r.notes.export_label="ROUTE TIMELINES AVAILABLE IN ROOM 4" }
+	}
+	delta:=int(rl.IsKeyPressed(.DOWN))-int(rl.IsKeyPressed(.UP))
+	r.notes.selected=clamp(r.notes.selected+delta,0,max(0,int(r.notes.report.splits_n)-1))
+	if rl.IsKeyPressed(.F8) {
+		a,ok:=rc_split_end(&r.notes.report,r.notes.selected)
+		if !ok || !rc_open(r,&r.tape,a,.Closed) { r.notes.export_label="NO MATCHING REPLAY FOR THIS SPLIT" }
 	}
 }
 
@@ -228,4 +244,5 @@ replay_file_entry :: proc(args:[]string, visual:bool) {
 	if visual { rt_view(t); return }
 	if !rt_replay_verify(t) { fmt.eprintln("Replay rejected: simulation does not reach its stated finish"); os.exit(2) }
 	fmt.println("Verified replay / room",t.stage+1,"/",t.n,"frames /",t.active,"active ticks / no profile changes")
+	fmt.printf("REPLAY_DIGEST %016x\n",t.verify)
 }

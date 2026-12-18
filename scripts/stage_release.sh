@@ -29,12 +29,18 @@ tar -xzf "$archive" -C "$scratch/extracted"
   unset REWIND_EDITOR_VERIFY_DIR
   export REWIND_SAVE_DIR='' XDG_CONFIG_HOME="$scratch/empty-profile"
   "./$version" --version
-  "./$version" --verify
+  mkdir "$scratch/editor-qa"
+  REWIND_EDITOR_VERIFY_DIR="$scratch/editor-qa" "./$version" --verify
   "./$version" --smoke
   "./$version" --benchmark
 )
+if [[ $version == rewind-lan-2 ]]; then
+  bash "$scratch/extracted/scripts/verify_release_round_two.sh" "$root" "$tree" "$scratch/standalone/$version" "$scratch"
+fi
 if [[ -n ${REWIND_QA_XVFB:-} ]]; then
-  python3 "$scratch/extracted/scripts/verify_frontend.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB" --check-drill
+  flags=(--check-drill)
+  if [[ $version == rewind-lan-2 ]]; then flags+=(--check-training); fi
+  python3 "$scratch/extracted/scripts/verify_frontend.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB" "${flags[@]}"
 fi
 out="$root/dist"
 mkdir -p "$out"

@@ -50,6 +50,8 @@ Run_Recorder :: struct {
 	level: Level,
 	notes: Rec_Debrief,
 	tape: RT_Tape,
+	rec_panel: ^RC_Panel,
+	review_block:bool,
 }
 
 // Only game-specific records; an empty override disables persistence.
@@ -111,7 +113,7 @@ rec_restore :: proc(r:^Run_Recorder,dir:string,practice:bool) {
 }
 
 run_init :: proc(r:^Run_Recorder) {
-	delete(r.tape.data)
+	run_close(r)
 	mem.zero_item(r)
 	r.visible,r.unlocked,r.persist=true,1,true
 	for idx in 0..<2 {
@@ -126,12 +128,15 @@ run_init :: proc(r:^Run_Recorder) {
 
 run_close :: proc(r:^Run_Recorder) {
 	if r==nil { return }
+	rc_panel_close(r)
 	delete(r.tape.data)
 	r.tape.data=nil
 }
 
 record_reset :: proc(r:^Run_Recorder,g:^Game) {
 	if r==nil { return }
+	rc_panel_close(r)
+	r.review_block=false
 	r.stage,r.mode,r.practice=g.stage,int(g.difficulty),g.practice
 	r.current={magic=REC_MAGIC,slot=u8(r.stage*3+r.mode),stride=4}
 	r.rolling,r.placed,r.cut={},{},{}
@@ -206,6 +211,7 @@ record_finish :: proc(r:^Run_Recorder,g:^Game) {
 	r.showcase,r.elapsed=true,0
 	rn_finish(r,g)
 	rt_finish(r,g)
+	rc_archive_route(r,g)
 	if r.cut.landing.number==0 {
 		r.cut.after=r.rolling
 		rec_push(&r.cut.after,g.hero)
@@ -248,6 +254,8 @@ draw_best_ghost :: proc(r:^Run_Recorder,g:^Game) {
 
 highlight_update :: proc(r:^Run_Recorder,dt:f32,skip:bool,no_motion:=false) {
 	if r==nil || !r.showcase { return }
+	if r.review_block { r.review_block=false; return }
+	if r.rec_panel!=nil && r.rec_panel.mode!=.Closed { return }
 	if r.notes.show {
 		if skip { r.showcase=false }
 		return
@@ -273,6 +281,7 @@ rec_badge :: proc(x:f32,title:string,earned:bool) {
 // One camera, two real slices of gameplay: the death and the next landing.
 draw_highlight :: proc(r:^Run_Recorder) {
 	if r==nil || !r.showcase { return }
+	if rc_panel_draw(r) { return }
 	if r.notes.show { draw_run_notes(r); return }
 	c:=&r.cut
 	t:=r.elapsed

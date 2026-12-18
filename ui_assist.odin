@@ -189,6 +189,7 @@ ui_assist_hud :: proc(g:^Game) {
 	if ui_settings_open { return }
 	ui_landing_draw(g)
 	ui_cause_draw(g)
+	ui_context_controls(g)
 	if g.mode!=.Play { return }
 	s:=ui_settings()
 	if ui_hint_time>0 {
@@ -225,11 +226,7 @@ ui_contrast_world :: proc(g:^Game) {
 	for t in g.level.tiles[:g.level.count] {
 		r:=spike_rect(t)
 		if r.width<=0 { continue }
-		for i in 0..<max(1,int(r.width/14)) {
-			x:=r.x+f32(i)*14+4
-			line(x,r.y+r.height-2,x+5,r.y+3,1.8,LIGHT)
-		}
-		line(r.x,r.y+r.height,r.x+r.width,r.y+r.height,2,HOT)
+		ui_draw_hazard_stripes(r)
 	}
 	b:=beam_rect(g)
 	if b.width>0 {
@@ -250,4 +247,13 @@ ui_return_marker :: proc(g:^Game) {
 	w:f32=204
 	rw_card({x-w/2,y-41,w,24},TEAL,224)
 	ui_label("POSSIBLE LANDING","CHỖ CÓ THỂ ĐÁP",x-86,y-35,1.25,LIGHT)
+}
+
+ui_draw_hazard_stripes :: proc(r:Rect) {
+	if r.width<=0 { return }
+	for i in 0..<max(1,int(r.width/14)) {
+		x:=r.x+f32(i)*14+4
+		line(x,r.y+r.height-2,min(r.x+r.width,x+5),r.y+3,1.8,LIGHT)
+	}
+	line(r.x,r.y+r.height,r.x+r.width,r.y+r.height,2,HOT)
 }

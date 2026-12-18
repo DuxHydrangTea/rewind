@@ -61,7 +61,61 @@ def sample(im):
     return (*actor, bar, hearts, echo1, echo2)
 
 
-def run_input(game, env, scratch, artifacts, check_drill):
+def exercise_keys(env, key, artifacts):
+    # Menu right selects Practice. The exercises are available with a fresh
+    # account, using the same input/render loop as a normal installed game.
+    def tap(code):
+        key(code, 1)
+        T.sleep(0.065)
+        key(code, 0)
+        T.sleep(0.13)
+
+    def frame():
+        return ImageGrab.grab(xdisplay=env["DISPLAY"])
+
+    def actor_x():
+        x, *_ = sample(frame())
+        assert x is not None, "Expected the actual avatar in the training view."
+        return x
+
+    def walk(seconds):
+        key(ord("d"), 1)
+        T.sleep(seconds)
+        key(ord("d"), 0)
+        T.sleep(0.10)
+
+    tap(0xFF53)  # right: Practice from default Campaign focus
+    tap(0xFF0D)
+    tap(0xFFC0)  # F3 opens three exercises, default Turn
+    tap(0xFF0D)
+    initial = frame()
+    assert all(initial.getpixel((x, 552))[:3] == GOLD for x in range(93, 200, 15))
+    if artifacts is not None:
+        initial.save(artifacts / "training-turn.png")
+    x0 = actor_x()
+    tap(0xFFC6)  # F9: mark exact standing pose
+    walk(0.24)
+    full = actor_x() - x0
+    tap(0xFFC7)  # F10: restore all simulated state
+    assert abs(actor_x() - x0) <= 2, "Bookmark did not restore the initial standing pose."
+    tap(0xFFC5)  # F8: half-speed only here
+    walk(0.24)
+    half = actor_x() - x0
+    assert full >= 50 and 0.36 <= half / full <= 0.64, (full, half)
+    print(f"PASS: real Training menu, exact F9/F10, and F8 speed {full}px → {half}px for identical hold.")
+    x1 = actor_x()
+    tap(ord("r"))  # restart confirmation deliberately defaults to cancel
+    walk(0.16)
+    tap(0xFF08)
+    assert abs(actor_x() - x1) <= 2, "Cancel changed the live training state."
+    print("PASS: real R modal freezes training; Backspace restores the same state.")
+    tap(0xFF08)  # training -> exercise list
+    tap(0xFF08)  # exercise list -> practice
+    tap(0xFF08)  # practice -> hub
+    tap(0xFF51)  # left to Campaign
+
+
+def run_input(game, env, scratch, artifacts, check_drill, check_training):
     d, x, key = connect(env["DISPLAY"])
     with (scratch / "game.log").open("w") as log:
         child = S.Popen([str(game)], cwd=scratch, env=env, stdout=log, stderr=S.STDOUT)
@@ -79,6 +133,8 @@ def run_input(game, env, scratch, artifacts, check_drill):
             T.sleep(0.5)
             x.XSetInputFocus(d, int(match[1], 16), 1, 0)
             x.XFlush(d)
+            if check_training:
+                exercise_keys(env, key, artifacts)
             key(0xFF0D, 1)
             T.sleep(0.08)
             key(0xFF0D, 0)
@@ -157,6 +213,7 @@ def main():
     parser.add_argument("--game", type=Path, default=Path("./ghost_ledger"))
     parser.add_argument("--xvfb", default="Xvfb")
     parser.add_argument("--check-drill", action="store_true")
+    parser.add_argument("--check-training", action="store_true")
     parser.add_argument("--artifacts", type=Path, help="Optional destination for our own game frames")
     args = parser.parse_args()
     game = args.game.resolve(strict=True)
@@ -192,7 +249,7 @@ def main():
                 if not n.isdecimal():
                     raise RuntimeError("Xvfb did not return a valid display number.")
                 env["DISPLAY"] = f":{n}"
-                run_input(game, env, scratch, args.artifacts, args.check_drill)
+                run_input(game, env, scratch, args.artifacts, args.check_drill, args.check_training)
             finally:
                 os.close(read_fd)
                 xvfb.send_signal(signal.SIGTERM)

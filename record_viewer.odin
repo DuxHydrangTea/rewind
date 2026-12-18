@@ -20,6 +20,9 @@ RT_View :: struct {
 }
 
 rt_run :: proc(t:^RT_Tape, index:^RT_Index) -> bool {
+	if t==nil || !t.valid || t.n<=0 || t.n>RT_LIMIT || t.n>len(t.data) ||
+	   t.stage>=ROOM_COUNT || t.mode>=3 || t.active<=0 || t.active>t.n ||
+	   !(t.start>=0 && t.start<=86400*7) { return false }
 	g:Game
 	rt_start_room(t,&g)
 	for i in 0..<t.n {
@@ -45,6 +48,7 @@ rt_apply :: proc(t:^RT_Tape,g:^Game,i:int) -> bool {
 		g.hero=pose
 		g.history_at,g.history_count=0,0
 	} else {
+		if !rec_valid_word(b) { return false }
 		step(g,rec_decode(b))
 	}
 	return true
@@ -108,16 +112,21 @@ rt_confirm_card :: proc(t:^RT_Tape, hint:string) {
 	label:= "PRACTICE" if t.practice else "CAMPAIGN"
 	descr:=fmt.bprintf(buf[:],"ROOM %d / %s / %s / %.2f ACTIVE S",t.stage+1,label,difficulty[t.mode],f32(t.active)*STEP)
 	center_text(descr,W/2,292,1.9,LIGHT)
-	checksum:=fmt.bprintf(buf[:],"MATCHED SIMULATION VERSION %016X",rec_sim_checksum())
+	version_text:="MATCHED SIMULATION VERSION" if t.version==rec_sim_checksum() else "COMPATIBLE EARLIER REPLAY VERSION"
+	checksum:=fmt.bprintf(buf[:],"%s %016X",version_text,t.version)
 	center_text(checksum,W/2,350,1.8,GOLD)
-	center_text("CHECKSUM VERIFIED / VIEW ONLY / NO SAVE WRITES",W/2,400,1.7,TEAL)
+	center_text("CHECKSUM VERIFIED / VIEW ONLY / PROGRESS UNCHANGED",W/2,400,1.7,TEAL)
 	center_text(hint,W/2,472,1.95,LIGHT)
 }
 
-rt_draw_view :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index) {
-	g:=&v.g
+rt_draw_view :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil) {
 	ui_frame_begin()
 	defer ui_frame_end()
+	rt_draw_scene(t,v,index,b)
+}
+
+rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inline:=false) {
+	g:=&v.g
 	rl.ClearBackground(INK)
 	draw_scenery(g.time,g.scroll,g.stage)
 	world(g)
@@ -148,7 +157,8 @@ rt_draw_view :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index) {
 	} else {
 		center_text("P / PAUSE    PERIOD / STEP    S / SLOW    ENTER / SKIP REWIND",W/2,H-51,1.85,LIGHT)
 	}
-	center_text("LEFT / RIGHT / JUMP BETWEEN EVENTS       ESC / CLOSE",W/2,H-26,1.65,LIGHT)
+	center_text("LEFT RIGHT JUMP EVENTS     BACKSPACE RETURN" if inline else "LEFT RIGHT JUMP EVENTS     ESC CLOSE",W/2,H-26,1.65,LIGHT)
+	rb_ui(t,b,track)
 }
 
 rt_advance :: proc(t:^RT_Tape,v:^RT_View,elapsed:f32) {
@@ -158,6 +168,22 @@ rt_advance :: proc(t:^RT_Tape,v:^RT_View,elapsed:f32) {
 		v.accum-=STEP
 		rt_fixed_frame(t,v)
 	}
+}
+
+rt_controls :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View,dt:f32) {
+	if rb_handle(t,v,index,b) { return }
+	_, keys:=ui_controls(&v.g,false)
+	if keys.confirm && v.frame==t.n { rt_seek(t,v,index,0); v.paused=false }
+	if rl.IsKeyPressed(.P) { v.paused=!v.paused; v.accum=0 }
+	if rl.IsKeyPressed(.S) { v.slow=!v.slow; v.accum=0 }
+	dir:=int(rl.IsKeyPressed(.RIGHT))-int(rl.IsKeyPressed(.LEFT))
+	if dir!=0 {
+		frame:=rt_event_target(index,v.frame,dir)
+		if frame>=0 { rt_seek(t,v,index,frame); v.paused=true }
+	}
+	if keys.skip && v.g.mode==.Rewinding { finish_rewind(&v.g) }
+	if rl.IsKeyPressed(.PERIOD) { v.paused=true; v.accum=0; rt_fixed_frame(t,v) }
+	rt_advance(t,v,dt)
 }
 
 rt_view :: proc(t:^RT_Tape) {
@@ -170,26 +196,19 @@ rt_view :: proc(t:^RT_Tape) {
 	rl.SetTargetFPS(60)
 	if !rt_validate_confirm(t) { return }
 	index:RT_Index
-	defer { delete(index.snapshots); delete(index.marks) }
+	defer rc_index_close(&index)
 	if !rt_run(t,&index) {
 		for !rl.WindowShouldClose() { rt_confirm_card(t,"SIMULATION DOES NOT MATCH / ESC / CLOSE") }
 		return
 	}
+	rl.SetExitKey(.KEY_NULL)
 	v:RT_View
+	bookmarks:RB_View
+	rb_load(t,&bookmarks)
 	rt_seek(t,&v,&index,0)
 	for !rl.WindowShouldClose() {
-		_, keys:=ui_controls(&v.g,false)
-		if keys.confirm && v.frame==t.n { rt_seek(t,&v,&index,0); v.paused=false }
-		if rl.IsKeyPressed(.P) { v.paused=!v.paused; v.accum=0 }
-		if rl.IsKeyPressed(.S) { v.slow=!v.slow; v.accum=0 }
-		dir:=int(rl.IsKeyPressed(.RIGHT))-int(rl.IsKeyPressed(.LEFT))
-		if dir!=0 {
-			frame:=rt_event_target(&index,v.frame,dir)
-			if frame>=0 { rt_seek(t,&v,&index,frame); v.paused=true }
-		}
-		if keys.skip && v.g.mode==.Rewinding { finish_rewind(&v.g) }
-		if rl.IsKeyPressed(.PERIOD) { v.paused=true; v.accum=0; rt_fixed_frame(t,&v) }
-		rt_advance(t,&v,rl.GetFrameTime())
-		rt_draw_view(t,&v,&index)
+		if rl.IsKeyPressed(.ESCAPE) && !bookmarks.renaming { break }
+		rt_controls(t,&v,&index,&bookmarks,rl.GetFrameTime())
+		rt_draw_view(t,&v,&index,&bookmarks)
 	}
 }

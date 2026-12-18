@@ -53,7 +53,7 @@ editor_paste_rectangle :: proc(r:^Editor_Room,board:^Editor_Clipboard,at:int) ->
 	if b.w>ED_COLS-ox || b.h>ED_ROWS-oy { return false }
 	// Paste blanks as well, and re-anchor each included unique marker.
 	for y in 0..<b.h {
-		for x in 0..<b.w { editor_place(r,Editor_Brush(board.cells[y*b.w+x]),(oy+y)*ED_COLS+ox+x) }
+		for x in 0..<b.w { editor_place(r,editor_terrain_brush(board.cells[y*b.w+x]),(oy+y)*ED_COLS+ox+x) }
 	}
 	for i,j in board.markers {
 		if i>=0 { editor_place(r,Editor_Brush(j+int(Editor_Brush.Spawn)),(oy+i/b.w)*ED_COLS+ox+i%b.w) }
@@ -70,4 +70,34 @@ editor_template :: proc() -> Editor_Room {
 	r.cells[ED_COLS*9+13]=.Ferry
 	for x in 17..<ED_COLS { r.cells[ED_COLS*8+x]=.Solid }
 	return r
+}
+
+editor_terrain_brush :: proc(cell:Editor_Cell) -> Editor_Brush {
+	return .Ferry_Left if cell==.Ferry_Left else Editor_Brush(cell)
+}
+editor_brush_at :: proc(r:^Editor_Room,at:int) -> (Editor_Brush,bool) {
+	if !editor_cell_valid(at) { return .Erase,false }
+	for i,j in ([5]int{r.spawn,r.exit,r.checkpoint,r.switch_cell,r.gate_cell}) {
+		if i==at { return Editor_Brush(j+int(Editor_Brush.Spawn)),true }
+	}
+	return editor_terrain_brush(r.cells[at]),true
+}
+
+editor_mirror_clipboard :: proc(cb:^Editor_Clipboard) -> bool {
+	w,h:=cb.box.w,cb.box.h
+	if w<1 || h<1 || w>ED_COLS || h>ED_ROWS { return false }
+	for y in 0..<h {
+		for x in 0..<w/2 {
+			a,b:=y*w+x,y*w+w-1-x
+			cb.cells[a],cb.cells[b]=cb.cells[b],cb.cells[a]
+		}
+	}
+	for &cell in cb.cells[:w*h] {
+		if cell==.Ferry { cell=.Ferry_Left }
+		else if cell==.Ferry_Left { cell=.Ferry }
+	}
+	for &k in cb.markers {
+		if k>=0 && k<w*h { k=(k/w)*w+w-1-(k%w) }
+	}
+	return true
 }

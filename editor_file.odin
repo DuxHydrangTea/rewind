@@ -52,39 +52,83 @@ editor_serialize :: proc(r:^Editor_Room,tape:[]u8) -> []byte {
 	return output
 }
 
-editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof) -> bool {
+editor_json_schema :: proc(bytes:[]byte) -> bool {
+	if !json.is_valid(bytes,.JSON,true) { return false }
+	value,err:=json.parse(bytes,.JSON,true)
+	if err!=.None { return false }
+	defer json.destroy_value(value)
+	obj,object:=value.(json.Object)
+	if !object { return false }
+	for key,v in obj {
+		switch key {
+		case "cells","inputs":
+			if key=="inputs" {
+				if _,empty:=v.(json.Null); empty { continue }
+			}
+			items,ok:=v.(json.Array)
+			if !ok || len(items)>(ED_PROOF_CAP if key=="inputs" else ED_SIZE) { return false }
+			for element in items {
+				if _,integer:=element.(json.Integer); !integer { return false }
+			}
+		case "version","spawn","exit","checkpoint","switch_cell","gate_cell","proof_version","checksum_high","checksum_low":
+			n,integer:=v.(json.Integer)
+			if !integer { return false }
+			if (key=="checksum_high" || key=="checksum_low") && (n<0 || n>0xffff_ffff) { return false }
+		case: return false
+		}
+	}
+	for key in ([5]string{"version","cells","spawn","exit","checkpoint"}) {
+		if key not_in obj { return false }
+	}
+	if obj["version"].(json.Integer)>1 {
+		if "switch_cell" not_in obj || "gate_cell" not_in obj { return false }
+	} else {
+		for key in ([2]string{"switch_cell","gate_cell"}) {
+			if v,present:=obj[key]; present && v.(json.Integer)!=-1 { return false }
+		}
+	}
+	return true
+}
+
+editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=false) -> bool {
 	if len(bytes)==0 || len(bytes)>ED_FILE_CAP || !editor_json_depth(bytes) { return false }
+	if strict && !editor_json_schema(bytes) { return false }
 	d:=Editor_Document{spawn=-1,exit=-1,checkpoint=-1,switch_cell=-1,gate_cell=-1}
-	err:=json.unmarshal(bytes,&d)
+	err:=json.unmarshal(bytes,&d,.JSON if strict else json.DEFAULT_SPECIFICATION)
 	defer delete(d.cells)
 	defer delete(d.inputs)
-	if err!=nil || (d.version!=1 && d.version!=ED_VERSION) || len(d.cells)!=ED_SIZE || len(d.inputs)>ED_PROOF_CAP { return false }
+	if err!=nil || d.version<1 || d.version>ED_VERSION || len(d.cells)!=ED_SIZE || len(d.inputs)>ED_PROOF_CAP { return false }
 	if d.version==1 { d.switch_cell,d.gate_cell=-1,-1 }
 	for n in ([5]int{d.spawn,d.exit,d.checkpoint,d.switch_cell,d.gate_cell}) {
 		if n < -1 || n>=ED_SIZE { return false }
 	}
 	room:=Editor_Room{spawn=d.spawn,exit=d.exit,checkpoint=d.checkpoint,switch_cell=d.switch_cell,gate_cell=d.gate_cell}
 	for v,i in d.cells {
-		if v<0 || v>int(Editor_Cell.Ferry) { return false }
+		max_cell:=Editor_Cell.Ferry_Left if d.version>=3 else .Ferry
+		if v<0 || v>int(max_cell) { return false }
 		room.cells[i]=Editor_Cell(v)
 	}
-	r^=room
-	p^={}
-	if d.proof_version==ED_PROOF_VERSION && len(d.inputs)>0 {
-		// Proof may go stale after an engine change. Do not drop the room.
-		proof:Editor_Proof
+	if strict && editor_check(&room).problem!="" { return false }
+	proof:Editor_Proof
+	valid:=len(d.inputs)>0 && d.proof_version==ED_PROOF_VERSION
+	if valid {
 		proof.len=len(d.inputs)
 		proof.checksum=(u64(d.checksum_high)<<32)|u64(d.checksum_low)
 		for v,i in d.inputs {
-			if v<0 || v>255 || !editor_valid_word(u8(v)) { return true }
+			if v<0 || v>255 || !editor_valid_word(u8(v)) { valid=false; break }
 			proof.tape[i]=u8(v)
 		}
-		if editor_replay(r,proof.tape[:proof.len],proof.checksum) { p^=proof }
+		if valid {
+			valid=editor_replay(&room,proof.tape[:proof.len],proof.checksum)
+		}
 	}
+	if strict && !valid && len(d.inputs)>0 { return false }
+	r^=room
+	if valid { p^=proof } else { p^={} }
 	return true
 }
 
-editor_read_file :: proc(path:string,r:^Editor_Room,p:^Editor_Proof) -> bool {
+editor_read_file :: proc(path:string,r:^Editor_Room,p:^Editor_Proof,strict:=false) -> bool {
 	info,err:=os.lstat(path,context.allocator)
 	if err!=nil { return false }
 	defer os.file_info_delete(info,context.allocator)
@@ -92,9 +136,10 @@ editor_read_file :: proc(path:string,r:^Editor_Room,p:^Editor_Proof) -> bool {
 	f,open_err:=os.open(path)
 	if open_err!=nil { return false }
 	defer os.close(f)
-	buffer:[ED_FILE_CAP]byte
-	_,read_err:=os.read_full(f,buffer[:int(info.size)])
-	return read_err==nil && editor_deserialize(buffer[:int(info.size)],r,p)
+	buffer:=make([]byte,int(info.size))
+	defer delete(buffer)
+	_,read_err:=os.read_full(f,buffer)
+	return read_err==nil && editor_deserialize(buffer,r,p,strict)
 }
 
 editor_write_file :: proc(dir,path:string,r:^Editor_Room,tape:[]u8,create_only:=false) -> bool {

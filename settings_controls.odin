@@ -8,6 +8,8 @@ UI_Bindings :: struct {
 	keys: [UI_Action]rl.KeyboardKey,
 	pad: [UI_Action]rl.GamepadButton,
 	dead_zone: f32,
+	master_volume,menu_volume,game_volume:u8,
+	compact_hud,no_flashes:bool,
 	reduce_motion, large_hud, contrast, jump_guide, aliases, vietnamese: bool,
 }
 
@@ -23,7 +25,7 @@ ui_default_settings :: proc() -> UI_Bindings {
 	return {
 		keys={.Left=.A,.Right=.D,.Jump=.SPACE,.Action=.E,.Push=.LEFT_SHIFT,.Pause=.P,.Confirm=.ENTER,.Practice=.TAB,.Back=.BACKSPACE,.Hint=.H,.Reset=.R},
 		pad={.Left=.LEFT_FACE_LEFT,.Right=.LEFT_FACE_RIGHT,.Jump=.RIGHT_FACE_DOWN,.Action=.RIGHT_FACE_LEFT,.Push=.RIGHT_TRIGGER_1,.Pause=.MIDDLE_RIGHT,.Confirm=.RIGHT_FACE_RIGHT,.Practice=.RIGHT_FACE_UP,.Back=.MIDDLE_LEFT,.Hint=.LEFT_TRIGGER_1,.Reset=.LEFT_THUMB},
-		dead_zone=0.24,jump_guide=true,aliases=true,
+		dead_zone=0.24,jump_guide=true,aliases=true,master_volume=100,menu_volume=100,game_volume=100,
 	}
 }
 
@@ -34,12 +36,14 @@ ui_one_hand_settings :: proc(s:UI_Bindings) -> UI_Bindings {
 	return r
 }
 
-ui_key_assignable :: proc(key:rl.KeyboardKey) -> bool {
+ui_key_legacy :: proc(key:rl.KeyboardKey) -> bool {
 	if key==.KEY_NULL || key==.ESCAPE || key==.F1 || key==.F2 || key==.F3 || key==.F4 || key==.F5 ||
 	   key==.F6 || key==.F7 || key==.F8 || key==.K || key==.M || key==.G || key==.V || key==.N || key==.C || key==.F11 { return false }
 	for k in rl.KeyboardKey { if k==key { return true } }
 	return false
 }
+
+ui_key_assignable :: proc(key:rl.KeyboardKey) -> bool { return key!=.F9 && key!=.F10 && ui_key_legacy(key) }
 
 ui_bind_key :: proc(s:^UI_Bindings, action:UI_Action, key:rl.KeyboardKey) -> bool {
 	if !ui_key_assignable(key) { return false }
@@ -84,6 +88,8 @@ ui_settings :: proc() -> ^UI_Bindings {
 ui_reduce_motion :: proc() -> bool { return ui_settings().reduce_motion }
 ui_high_contrast :: proc() -> bool { return ui_settings().contrast }
 ui_large_hud :: proc() -> bool { return ui_settings().large_hud }
+ui_compact_hud :: proc() -> bool { return ui_settings().compact_hud }
+ui_flash_enabled :: proc() -> bool { return !ui_settings().no_flashes }
 
 ui_key_held :: proc(s:^UI_Bindings, action:UI_Action, pad:i32, pressed:bool=false) -> bool {
 	if pressed {
@@ -132,7 +138,7 @@ ui_controls :: proc(g:^Game, demo:bool) -> (Controls,UI_Buttons) {
 	}
 }
 
-ui_setting_names :: [?]string {"Stick dead zone","Reduced motion","Larger HUD","High contrast","Assist jump guide","One-hand preset","Language","Reset keyboard","Reset controller","Reset accessibility","Reset language"}
+ui_setting_names :: [?]string {"Stick dead zone","Reduced motion","Larger HUD","High contrast","Assist jump guide","One-hand preset","Language","Reset keyboard","Reset controller","Reset accessibility","Reset language","Compact HUD","Disable flashes","Master volume","UI volume","Game SFX volume","Reset audio"}
 UI_SETTING_ROWS :: len(UI_Action)+len(ui_setting_names)
 ui_settings_handle :: proc(g:^Game) -> bool {
 	pad:=ui_active_pad()
@@ -145,7 +151,7 @@ ui_settings_handle :: proc(g:^Game) -> bool {
 	if !ui_settings_open { return false }
 	s:=ui_settings()
 	before:=s^
-	defer { if before!=s^ { ui_settings_publish() } }
+	defer { if before!=s^ { ui_sound_apply_mix(); ui_sound_click(); ui_settings_publish() } }
 	if ui_settings_capture>0 {
 		i:=UI_Action(ui_settings_selected)
 		if ui_settings_capture==1 && ui_bind_key(s,i,rl.GetKeyPressed()) { ui_settings_capture=0 }
@@ -172,7 +178,15 @@ ui_settings_navigate :: proc(s:^UI_Bindings,pad:i32) {
 		}
 		return
 	}
-	if i==len(UI_Action) && adjust!=0 { s.dead_zone=clamp(s.dead_zone+f32(adjust)*0.05,0.10,0.65) }
+	j:=i-len(UI_Action)
+	if j==0 && adjust!=0 { s.dead_zone=clamp(s.dead_zone+f32(adjust)*0.05,0.10,0.65) }
+	if adjust!=0 {
+		switch j {
+		case 13: s.master_volume=ui_volume_adjust(s.master_volume,adjust)
+		case 14: s.menu_volume=ui_volume_adjust(s.menu_volume,adjust)
+		case 15: s.game_volume=ui_volume_adjust(s.game_volume,adjust)
+		}
+	}
 	if !activate { return }
 	switch i-len(UI_Action) {
 	case 0: s.dead_zone=0.24
@@ -186,6 +200,12 @@ ui_settings_navigate :: proc(s:^UI_Bindings,pad:i32) {
 	case 8: ui_reset_category(s,.Controller)
 	case 9: ui_reset_category(s,.Accessibility)
 	case 10: ui_reset_category(s,.Language)
+	case 11: s.compact_hud=!s.compact_hud
+	case 12: s.no_flashes=!s.no_flashes
+	case 13: s.master_volume=100
+	case 14: s.menu_volume=100
+	case 15: s.game_volume=100
+	case 16: ui_reset_category(s,.Audio)
 	}
 }
 
@@ -224,11 +244,14 @@ ui_settings_draw :: proc(g:^Game) {
 		return
 	}
 	rl.DrawRectangle(0,0,W,H,alpha(INK,230))
-	rw_card({156,36,968,647},TEAL)
+	rw_card({103,36,1074,647},TEAL)
 	ui_label("SETTINGS","CÀI ĐẶT",182,58,4.0,LIGHT)
 	ui_copy("Up / Down: select  |  Left / Right: adjust  |  Enter: change  |  F1: close","Lên / xuống: chọn | Trái / phải: chỉnh | Enter: đổi | F1: đóng",184,102,17,LIGHT)
 	s:=ui_settings()
-	for i in 0..<UI_SETTING_ROWS { ui_settings_row(s,i) }
+	visible_rows::21
+	first:=clamp(ui_settings_selected-11,0,max(0,UI_SETTING_ROWS-visible_rows))
+	for i in first..<min(first+visible_rows,UI_SETTING_ROWS) { ui_settings_row(s,i,i-first) }
+	ui_settings_sample(s)
 	msg:="Saved automatically. F1 / GUIDE or hold START then SELECT to close."
 	vi:="Tự lưu. F1 / GUIDE hoặc giữ START rồi bấm SELECT để đóng."
 	if ui_settings_capture==1 { msg,vi="Press a keyboard key. A duplicate swaps assignments.","Bấm một phím. Nếu trùng, hai phím sẽ đổi chỗ." }
@@ -237,9 +260,9 @@ ui_settings_draw :: proc(g:^Game) {
 	ui_copy(msg,vi,184,650,17,GOLD)
 }
 
-ui_settings_row :: proc(s:^UI_Bindings,i:int) {
-	y:=f32(132+i*22)
-	if i==ui_settings_selected { block(177,y-3,926,21,alpha(TEAL,37)) }
+ui_settings_row :: proc(s:^UI_Bindings,i,row:int) {
+	y:=f32(132+row*22)
+	if i==ui_settings_selected { block(177,y-3,675,21,alpha(TEAL,37)) }
 	c:=TEAL if i==ui_settings_selected else LIGHT
 	buf:[36]u8
 	if i<len(UI_Action) {
@@ -247,7 +270,7 @@ ui_settings_row :: proc(s:^UI_Bindings,i:int) {
 		a:=UI_Action(i)
 		ui_copy(names[a],vi[a],190,i32(y),18,c)
 		rw_text(ui_key_name(s.keys[a],buf[:]),613,i32(y),18,GOLD if !ui_settings_pad_mode else LIGHT)
-		rw_text(ui_pad_name(s.pad[a]),853,i32(y),18,GOLD if ui_settings_pad_mode else LIGHT)
+		rw_text(ui_pad_name(s.pad[a]),738,i32(y),18,GOLD if ui_settings_pad_mode else LIGHT)
 		return
 	}
 	j:=i-len(UI_Action)
@@ -260,6 +283,11 @@ ui_settings_row :: proc(s:^UI_Bindings,i:int) {
 	case 3: choice="ON" if s.contrast else "OFF"
 	case 4: choice="ON" if s.jump_guide else "OFF"
 	case 6: choice="TIẾNG VIỆT" if s.vietnamese else "ENGLISH"
+	case 11: choice="ON" if s.compact_hud else "OFF"
+	case 12: choice="ON" if s.no_flashes else "OFF"
+	case 13: choice=fmt.bprintf(buf[:],"%d %%",s.master_volume)
+	case 14: choice=fmt.bprintf(buf[:],"%d %%",s.menu_volume)
+	case 15: choice=fmt.bprintf(buf[:],"%d %%",s.game_volume)
 	}
 	ui_copy(names[j],vi[j],190,i32(y),18,c)
 	local:=choice
@@ -267,4 +295,23 @@ ui_settings_row :: proc(s:^UI_Bindings,i:int) {
 	else if choice=="OFF" { local="TẮT" }
 	else if choice=="APPLY" { local="ÁP DỤNG" }
 	ui_copy(choice,local,613,i32(y),18,GOLD)
+}
+
+ui_volume_adjust :: proc(v:u8,delta:int) -> u8 { return u8(clamp(int(v)+clamp(delta,-1,1)*5,0,100)) }
+
+ui_settings_sample :: proc(s:^UI_Bindings) {
+	rw_card({881,134,268,421},GOLD,246)
+	ui_copy("Live sample","Xem thử ngay",900,159,20,GOLD)
+	ui_copy("Text and surfaces","Chữ và bề mặt",900,192,17,LIGHT)
+	sz:=i32(25) if s.large_hud else 16
+	ui_copy("LIVES 05","MẠNG 05",901,224,sz,LIGHT)
+	ui_copy("ECHOES 02 / 12","BÓNG 02 / 12",901,261,sz,TEAL)
+	ui_preview_surfaces({907,338},{1056,338},s.contrast)
+	ui_copy("Echo","Bóng",903,366,16,TEAL)
+	ui_copy("Trap","Bẫy",1050,366,16,HOT)
+	ui_copy("Compact HUD","HUD gọn",901,426,18,LIGHT)
+	ui_copy("ON" if s.compact_hud else "OFF","BẬT" if s.compact_hud else "TẮT",1049,426,18,GOLD)
+	ui_copy("Flashes","Chớp sáng",901,460,18,LIGHT)
+	ui_copy("OFF" if s.no_flashes else "ON","TẮT" if s.no_flashes else "BẬT",1049,460,18,GOLD)
+	ui_copy("Left / Right adjusts value","Trái / phải để chỉnh",900,513,14,TEAL)
 }

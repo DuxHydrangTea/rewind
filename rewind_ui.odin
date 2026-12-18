@@ -151,8 +151,10 @@ rw_support_mark :: proc(g:^Game) {
 
 draw_mode_hud :: proc(g: ^Game) {
 	rw_support_mark(g)
-	if ui_large_hud() { rw_large_status(g) }
-	else { rw_small_status(g) }
+	if !ui_compact_hud() {
+		if ui_large_hud() { rw_large_status(g) }
+		else { rw_small_status(g) }
+	}
 
 	if g.mode==.Rewinding {
 		text:="AUTO REWIND / 5S"

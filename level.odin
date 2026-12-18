@@ -71,7 +71,11 @@ move_ferry :: proc(g: ^Game) {
 	for &tile,i in g.level.tiles[:g.level.count] {
 		if tile.travel <= 0 || !tile_active(g,i) { continue }
 		last := tile.box.x
-		tile.box.x = tile.base+tile.travel*(1-math.cos(g.time*1.65))*0.5
+		if g.editor_room>0 && tile.spikes<0 {
+			tile.box.x=tile.base+tile.travel*(1+math.cos(g.time*1.65))*0.5
+		} else {
+			tile.box.x = tile.base+tile.travel*(1-math.cos(g.time*1.65))*0.5
+		}
 		delta:=tile.box.x-last
 		if g.hero.ground == i { g.hero.body.x += delta }
 		else { solve_x(&g.hero,tile.box,-delta) }

@@ -12,16 +12,16 @@ rewind_icon :: proc(x,y,s:f32, c:rl.Color) {
 
 menu :: proc(g:^Game) {
 	rl.DrawRectangleGradientH(0,0,785,H,alpha(INK,217),alpha(INK,0))
-	rewind_icon(86,104,15,GOLD)
-	label("GHOST LEDGER",136,97,2,GOLD)
-	label("REWIND",86,150,14,alpha(INK,157))
-	label("REWIND",82,144,14,LIGHT)
-	rl.DrawRectangleRounded({84,335,244,56},0.22,6,GOLD)
-	block(0,H-56,W,56,alpha(INK,226))
-	ui_menu_labels(g)
+	rewind_icon(86,76,15,GOLD)
+	label("GHOST LEDGER",136,69,2,GOLD)
+	label("REWIND",86,117,13,alpha(INK,157))
+	label("REWIND",82,111,13,LIGHT)
+	ui_label("WHERE DO YOU WANT TO PLAY?","BẠN MUỐN CHƠI Ở ĐÂU?",86,258,2.1,TEAL)
+	ui_hub_render(g)
 }
 
-hud :: proc(g:^Game, demo:bool) {
+hud :: proc(g:^Game, demo:bool,t:^Training=nil) {
+	if ui_compact_hud() { ui_compact_status(g); return }
 	names:=ROOMS
 	rl.DrawRectangleGradientV(0,0,W,125,alpha(INK,217),alpha(INK,0))
 	rewind_icon(42,46,11,TEAL)
@@ -36,7 +36,10 @@ hud :: proc(g:^Game, demo:bool) {
 		label(weekly_name(g),316,39,2,LIGHT)
 	} else if g.annex_id>0 { label(annex_title(g.annex_id),208,39,2,LIGHT) }
 	else if g.editor_room>0 { label("WORKSHOP TEST",208,39,2,LIGHT) }
-	else { label(names[g.stage],208,39,2,LIGHT) }
+	else if t!=nil && t.kind!=.None {
+		en,vi:=TRAIN_NAMES_EN,TRAIN_NAMES_VI
+		ui_label(en[int(t.kind)-1],vi[int(t.kind)-1],208,39,1.65,LIGHT)
+	} else { label(names[g.stage],208,39,2,LIGHT) }
 	if g.debug_hitboxes { label("F3 / HITBOXES",526,77,1.2,GOLD) }
 	if g.return_blocked { label("RELEASE OR JUMP",850,77,1.2,GOLD) }
 	if g.echo_alert>0 {
@@ -83,42 +86,43 @@ overlay :: proc(title, action:string, c:rl.Color) {
 	center_text("ESC / EXIT",W/2,459,2,TEAL)
 }
 
-paint :: proc(g:^Game, demo:bool, selected:int=0) {
+paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil) {
 	ui_frame_begin()
 	defer ui_frame_end()
 	rl.ClearBackground(INK)
 	motion:=!ui_reduce_motion()
-	draw_scenery(g.time if motion else 0,g.scroll if motion else 0,g.stage)
+	draw_scenery(g.time if motion else 0,ui_room_scroll(g) if motion else 0,g.stage)
 	for i in 0..<(42 if motion else 0) {
 		x:=f32(i*127%W)+14*math.sin(f32(i)+g.time*0.44)
 		y:=f32(i*31%340+248)+9*math.sin(f32(i)*2+g.time*0.65)
 		a:=90+73*math.sin(f32(i)+g.time*1.2)
 		block(x,y,2,2,alpha(TEAL,a))
 	}
-	world(g)
+	world(g,t)
 	switch g.mode {
 	case .Menu: menu(g)
 	case .Play, .Rewinding:
-		hud(g,demo)
+		hud(g,demo,t)
 		if !demo {
 			draw_mode_hud(g)
 			ui_assist_hud(g)
+			if t!=nil { training_draw_hud(g,t) }
+			ui_context_controls(g)
 			if g.mode==.Play && g.rec!=nil { draw_record_clock(g.rec) }
 		}
-	case .Practice_Menu: draw_practice(g,selected)
+	case .Practice_Menu:
+		if t!=nil && t.picker { training_draw_picker(t,selected) }
+		else {
+			draw_practice(g,selected)
+			training_draw_link()
+		}
 	case .Annex_Menu: annex_picker(g,selected)
 	case .Review: if g.rec!=nil { draw_highlight(g.rec) }
-	case .Pause:
-		if g.checkpoint_drill {
-			overlay("CHECKPOINT DRILL","P / DRILL    R / RESET DRILL    ENTER / RETURN TO CAMPAIGN",TEAL)
-		} else if g.practice {
-			overlay("PAUSED","P / RESUME      R / RESTART",TEAL)
-		} else {
-			overlay("PAUSED","P / RESUME      ENTER / PRACTICE CURRENT CHECKPOINT",TEAL)
-		}
+	case .Pause: ui_pause_draw(g)
 	case .Over: overlay("GAME OVER","ENTER / BACK TO THE FIRST ROOM",HOT)
 	case .Won:
-		if g.checkpoint_drill { overlay("DRILL COMPLETE","ENTER / AGAIN     BACKSPACE / RETURN TO CAMPAIGN",TEAL) }
+		if t!=nil && t.kind!=.None { overlay("EXERCISE CLEAR","ENTER / AGAIN     BACKSPACE / EXERCISES",TEAL) }
+		else if g.checkpoint_drill { overlay("DRILL COMPLETE","ENTER / AGAIN     BACKSPACE / RETURN TO CAMPAIGN",TEAL) }
 		else if g.remix_id>0 { overlay("WEEKLY CLEAR","ENTER / AGAIN     F8 / NEXT VARIANT",TEAL) }
 		else if g.annex_id>0 { overlay("ANNEX CLEAR","ENTER / AGAIN     F4 / CHOOSE ROOM",TEAL) }
 		else if g.editor_room>0 { overlay("WORKSHOP CLEAR","F2 / BACK TO WORKSHOP",TEAL) }
@@ -128,4 +132,5 @@ paint :: proc(g:^Game, demo:bool, selected:int=0) {
 	if g.rec!=nil { draw_record_recovery(g.rec) }
 	editor_draw(g)
 	ui_settings_draw(g)
+	ui_restart_draw(g)
 }

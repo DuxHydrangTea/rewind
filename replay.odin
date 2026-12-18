@@ -8,6 +8,8 @@ verify :: proc() {
 	for mode in Difficulty { verify_campaign(mode) }
 	verify_edges()
 	verify_expansion()
+	verify_round_two_training()
+	verify_access_round_two()
 	fmt.println("PASS: campaigns in all modes, collisions, input grace, life cycle")
 }
 

@@ -33,7 +33,7 @@ Rec_Debrief :: struct {
 	report, baseline, previous, alternative: Rec_Outcome,
 	seen: [MAX_BODIES]int,
 	active, split_started, turn_notice: u32,
-	current_checkpoint: int,
+	current_checkpoint,selected: int,
 	awaiting_return, show, finished: bool,
 	export_label: string,
 }
@@ -90,7 +90,7 @@ rn_reset :: proc(r:^Run_Recorder,g:^Game) {
 	j:=rn_journal(r)
 	n.report,n.baseline,n.previous,n.alternative={},j.best,j.last,{}
 	n.seen,n.active,n.split_started,n.turn_notice={},0,0,0
-	n.current_checkpoint=g.level.checkpoint
+	n.current_checkpoint,n.selected=g.level.checkpoint,0
 	n.awaiting_return,n.show,n.finished=false,false,false
 	n.export_label=""
 }
@@ -198,7 +198,8 @@ rn_splits_draw :: proc(n:^Rec_Debrief) {
 		y:=199+f32(i*26)
 		dest:=n.report.destinations[i]
 		cap:="BEACON" if dest<MAX_TILES else "EXIT"
-		label(fmt.bprintf(buf[:],"%d / %s",i+1,cap),67,y,1.7,LIGHT)
+		if i==n.selected { block(57,y-4,552,23,alpha(SLATE,160)) }
+		label(fmt.bprintf(buf[:],"%d / %s",i+1,cap),67,y,1.7,GOLD if i==n.selected else LIGHT)
 		t:=rn_seconds(n.report.splits[i])
 		label(fmt.bprintf(buf[:],"%.2f S",t),266,y,1.7,LIGHT)
 		if prev,ok:=rn_delta(&n.baseline,n.report.checkpoints[i],n.report.destinations[i]); ok {
@@ -280,7 +281,8 @@ draw_run_notes :: proc(r:^Run_Recorder) {
 	if r.practice { title="PRACTICE NOTES / SEPARATE PROFILE" }
 	center_text(title,W/2,27,4,LIGHT)
 	hint:="F5 / HIGHLIGHT       ENTER / NEXT       F6 / EXPORT OFFLINE REPLAY"
-	center_text(hint,W/2,83,1.65,TEAL)
+	center_text(hint,W/2,72,1.55,TEAL)
+	center_text("UP DOWN SELECT SPLIT    F8 INSPECT    F9 CSV    F10 ROUTE TIMELINES",W/2,98,1.55,GOLD)
 	rn_splits_draw(&r.notes)
 	rn_compare_draw(r)
 	rn_heat_draw(r)

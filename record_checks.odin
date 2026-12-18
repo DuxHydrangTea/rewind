@@ -1,6 +1,7 @@
 package main
 
 import "core:fmt"
+import "core:strings"
 
 rn_clear_check :: proc(r:^Run_Recorder,g:^Game,high:bool) {
 	g.time=0 if high else 1.375
@@ -33,6 +34,7 @@ verify_run_notes :: proc() {
 	}
 	assert(falls==2 && returns==2)
 	rt_verify_controls(&r.tape)
+	rt_verify_study_tools(r)
 	low:=j.last
 	rn_clear_check(r,&g,true)
 	assert(r.notes.alternative==low && j.high.echoes==1 && j.high.landings_n==1)
@@ -85,4 +87,32 @@ rt_verify_controls :: proc(t:^RT_Tape) {
 	}
 	assert(v.frame==t.n && v.g.mode==.Review && rt_state_hash(&v.g)==t.verify)
 	fmt.println("PASS: fixed step, slow timing and exact death/checkpoint replay seek")
+}
+
+rt_verify_study_tools :: proc(r:^Run_Recorder) {
+	t:=&r.tape
+	bookmarks:RB_View
+	bookmarks.file={magic=RB_MAGIC,key=rb_key(t)}
+	assert(rb_add(t,&bookmarks,0))
+	assert(!rb_add(t,&bookmarks,t.n+1))
+	m:=&bookmarks.file.marks[0]
+	assert(rb_set(m,`  ="Mốc, ải"`))
+	assert(!rb_set(m,"\u202eMốc") && !rb_set(m,"\xFF"))
+	csv:strings.Builder
+	strings.builder_init_none(&csv)
+	defer strings.builder_destroy(&csv)
+	rc_build_csv(r,&bookmarks.file,&csv)
+	s:=strings.to_string(csv)
+	assert(strings.contains(s,`"'  =""Mốc, ải"""`))
+	assert(strings.count(s,"\r\n")==int(r.notes.report.splits_n)+1)
+	at,ok:=rc_split_end(&r.notes.report,0)
+	assert(ok && rc_open(r,t,at,.Closed))
+	p:=r.rec_panel
+	assert(p.view.g.ticks==at && p.view.g.level.checkpoint>0 && p.view.g.rec==nil)
+	v:=t.data[0]
+	t.data[0]=0xff
+	assert(!rc_open(r,t,at,.Closed))
+	t.data[0]=v
+	rc_panel_close(r)
+	fmt.println("PASS: local bookmarks, UTF-8 CSV escaping, exact stats replay seek")
 }

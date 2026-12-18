@@ -19,19 +19,20 @@ bằng mã; nếu thiết bị không sẵn sàng, game vẫn chạy. Không c�
 
 | Phím | Tác dụng |
 |---|---|
-| Enter | Bắt đầu; chơi lại từ đầu khi thua/thắng; thoát replay để tự chơi |
+| Enter | Mở mục đang chọn trong hub; từ thắng/thua chạy lại; thoát demo để tự chơi |
 | A/D hoặc ←/→ | Đi sang trái/phải |
 | Space hoặc W | Nhảy; giữ để nhảy cao, thả sớm để nhảy thấp |
 | Shift + đi | Tì nhẹ vào một bóng khi đang đứng trên nền |
 | Khi chết (không cần phím) | Mất 1 mạng, tạo bóng rắn tại chỗ chết và lập tức lùi theo đường cũ. |
 | Enter hoặc Space (khi đang chiếu hiệu ứng/replay) | Bỏ qua hiệu ứng |
 | E | Bật công tắc; trên phà đặc biệt ở màn 3, để bóng có thể đi cùng phà |
-| Tab | Danh sách màn tập từ menu đầu hoặc màn thắng/thua; ←/→ để chọn, Enter để vào |
+| Tab | Danh sách màn tập; F3 hoặc chọn ô vàng để vào ba bài kỹ năng luôn mở |
+| F8 / F9 / F10 (khi tập) | Tốc độ ½× / đánh dấu chỗ đứng an toàn / quay lại đúng điểm và pha đã đánh dấu |
 | C (khi đang tập) | Về checkpoint ngay và giữ các bóng đã đặt |
 | M / K (menu) | Chọn Standard, Assist, Hard / tự bỏ qua hiệu ứng |
 | G | Bật/tắt bóng kỷ lục cá nhân, không va chạm |
-| P | Tạm dừng/tiếp tục |
-| R | Chơi lại chiến dịch từ màn 1 |
+| P | Tạm dừng hoặc tiếp tục; khi tạm dừng, giữ trái/phải để xem quanh màn |
+| R | Hỏi trước khi chơi lại màn hiện tại; mặc định Hủy |
 | V | Xem bot giải cả 5 màn bằng điều khiển thông thường |
 | Esc | Thoát |
 
@@ -296,3 +297,34 @@ Gói xuất trong `dist/`, không được đưa lên Git. Game không cần t�
 nguyên từ mạng hay từ thư mục dự án. `SHA256SUMS` đối chiếu nội dung khi giải
 nén; `BUILD_SOURCE_TREE` ghi lại cây Git đã dùng. `REWIND_QA_XVFB` có thể trỏ
 đến Xvfb để chạy thêm bài kiểm thử hai lần chết bằng phím trên màn hình ảo.
+
+## Lần 2: tập kỹ năng, Workshop và replay
+
+- Ở hub dùng trái/phải, tay cầm hoặc chuột chọn **Chiến dịch**, **Luyện tập**,
+  **Workshop**, **Annex** hoặc **Hằng tuần**. Trong Luyện tập, **F3** mở ba
+  bài luôn có sẵn: đổi hướng giữa cú nhảy, canh phà và đặt rồi leo lên bóng
+  thật. **Enter** chơi lại khi xong, **Backspace** quay lại danh sách.
+- **F8** chỉ làm chậm thời gian thực trong bài tập/phòng luyện thường: vật lý
+  vẫn tính 120 bước mỗi giây mô phỏng, hiệu ứng tua không bị kéo dài. **F9**
+  lưu đúng chỗ đang đứng an toàn, kể cả trên phà/bóng; **F10** khôi phục
+  cả thời điểm, thiết bị, bóng và lịch sử của lượt tập. Dấu chỉ sống trong RAM
+  của lượt hiện tại. Sau F10, lượt đó không ghi kỷ lục/replay. Bộ đếm giữ lại
+  số lần rời mặt đỡ và số lần đáp an toàn không chết trong cùng cú.
+- **F1** có tùy chọn HUD gọn, tắt nháy, âm lượng tổng/menu/game riêng và ô
+  xem trước chữ lớn/tương phản. Khi tạm dừng, camera quan sát không làm chạy
+  đồng hồ, phà hay nhân vật. **R** hỏi trước khi chơi lại màn.
+- Trong **F2 Workshop**: **L** vẽ đoạn thẳng, **I** hút mẫu, **M** lật vùng
+  đã sao chép (kể cả hướng phà). **Ctrl+O** tìm phòng theo tên, **Ctrl+R**
+  đổi tên phòng đã lưu, **Ctrl+E** xuất và **Ctrl+I** nhập bản sao JSON
+  trong thư mục cục bộ `workshop-share`; không
+  ghi đè tên đang có. Không có tải lên hay chia sẻ mạng.
+- Trong phát lại, **B** đặt mốc, **N** đặt tên mốc đang chọn, **lên/xuống**
+  chọn, **J** nhảy tới đó. Trong ghi chú sau khi qua màn, **F8** xem đoạn
+  đang chọn, **F9** xuất CSV cục bộ, **F10** so hai đường Two Debts đã ghi;
+  so sánh không tự đồng nhất hai checkpoint khác nhau.
+
+`dist/rewind-lan-2` và `dist/rewind-lan-2-linux-x86_64.tar.gz` là bản cài
+Linux x86-64 của lần 2; giữ nguyên gói lần 1. Việc dựng bản phát hành kiểm
+digest của cùng một replay trên hai cây nguồn sạch; tạo hồ sơ giả bằng đúng
+mã lần 1, mở hồ sơ/replay cũ bằng bản mới và so toàn bộ byte, không dùng hồ sơ
+thật. Xem [CHANGELOG.md](CHANGELOG.md) cho bảng đủ 30 thay đổi.

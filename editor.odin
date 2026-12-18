@@ -21,15 +21,18 @@ editor_undo,editor_redo:Editor_History
 editor_clipboard:Editor_Clipboard
 editor_selected:Editor_Selection
 editor_selection_start:int
-editor_select_mode,editor_stroke_saved,editor_proof_stale:bool
+editor_select_mode,editor_line_mode,editor_stroke_saved,editor_proof_stale:bool
+editor_line_live:bool
+editor_line_from,editor_line_to:int
+editor_line_tool:Editor_Brush
 editor_drag_cell: int
 editor_drag_active: bool
 editor_brush: Editor_Brush
 editor_status: string
 
-editor_brush_names :: [9]string{"ERASE","SOLID","THORNS","FERRY","SPAWN","EXIT","CHECKPOINT","SWITCH","GATE"}
-editor_brush_colors := [9]rl.Color{
-	LIGHT, rl.Color{130,169,212,255}, HOT, TEAL, rl.Color{178,242,180,255}, GOLD, rl.Color{204,172,251,255}, rl.Color{135,214,249,255}, rl.Color{249,147,148,255},
+editor_brush_names :: [10]string{"ERASE","SOLID","THORNS","FERRY >","SPAWN","EXIT","CHECKPOINT","SWITCH","GATE","FERRY <"}
+editor_brush_colors := [10]rl.Color{
+	LIGHT, rl.Color{130,169,212,255}, HOT, TEAL, rl.Color{178,242,180,255}, GOLD, rl.Color{204,172,251,255}, rl.Color{135,214,249,255}, rl.Color{249,147,148,255}, TEAL,
 }
 
 editor_init :: proc() {
@@ -115,6 +118,33 @@ editor_stroke :: proc(hit:int,brush:Editor_Brush) {
 	}
 	editor_drag_cell=hit
 }
+editor_line_frame :: proc(hit:int,brush:Editor_Brush,press,down,release:bool) {
+	if press {
+		editor_line_live=editor_cell_valid(hit)
+		if editor_line_live { editor_line_from,editor_line_to,editor_line_tool=hit,hit,brush }
+	}
+	if !editor_line_live { return }
+	if down && editor_cell_valid(hit) { editor_line_to=hit }
+	if release {
+		editor_line_live=false
+		if !editor_cell_valid(hit) { editor_status="Line cancelled outside the board."; return }
+		before:=editor_draft
+		editor_brush_line(&editor_draft,editor_line_tool,editor_line_from,hit)
+		editor_commit(before)
+		editor_status="Line applied as one edit."
+	} else if !down && !press {
+		editor_line_live=false
+	}
+}
+editor_enter :: proc(g:^Game) {
+	editor_init()
+	if !editor_open && g.editor_room==0 {
+		editor_previous=g^
+		editor_have_previous=true
+	}
+	editor_open=true
+	editor_drag_active,editor_line_live=false,false
+}
 editor_start_copy :: proc(with_template:bool) {
 	editor_draft=editor_template() if with_template else editor_default()
 	editor_undo,editor_redo={},{}
@@ -155,17 +185,11 @@ editor_menu :: proc(g:^Game) -> bool {
 			editor_have_previous=false
 			return true
 		}
-		if g.editor_room==0 {
-			editor_previous=g^
-			editor_have_previous=true
-		}
-		editor_open=true
-		editor_drag_active=false
+		editor_enter(g)
 		return true
 	}
 	if g.editor_room>0 && !editor_open && rl.IsKeyPressed(.T) {
-		editor_open=true
-		editor_drag_active=false
+		editor_enter(g)
 		return true
 	}
 	if !editor_open { return false }
@@ -195,9 +219,12 @@ editor_menu :: proc(g:^Game) -> bool {
 	}
 	if button==3 || ctrl && rl.IsKeyPressed(.D) { editor_new_name_dialog(true); return true }
 	if button==4 || ctrl && rl.IsKeyPressed(.O) { editor_open_room_dialog(); return true }
+	if ctrl && rl.IsKeyPressed(.R) { editor_start_exchange(.Rename); return true }
+	if ctrl && rl.IsKeyPressed(.E) { editor_start_exchange(.Export); return true }
+	if ctrl && rl.IsKeyPressed(.I) { editor_open_room_dialog(true); return true }
 	if button==6 || rl.IsKeyPressed(.Q) {
 		editor_select_mode=!editor_select_mode
-		editor_drag_active=false
+		editor_drag_active,editor_line_mode,editor_line_live=false,false,false
 		editor_selection_start=-1
 		editor_status="Drag a region; Ctrl+C then Ctrl+V at the destination." if editor_select_mode else "Paint mode restored."
 		return true
@@ -221,7 +248,7 @@ editor_menu :: proc(g:^Game) -> bool {
 		}
 		return true
 	}
-	keys := [9]rl.KeyboardKey{.ZERO,.ONE,.TWO,.THREE,.FOUR,.FIVE,.SIX,.SEVEN,.EIGHT}
+	keys := [10]rl.KeyboardKey{.ZERO,.ONE,.TWO,.THREE,.FOUR,.FIVE,.SIX,.SEVEN,.EIGHT,.NINE}
 	for key,i in keys {
 		if rl.IsKeyPressed(key) || tap && editor_hover(point,editor_palette_box(i)) {
 			editor_brush=Editor_Brush(i)
@@ -231,6 +258,24 @@ editor_menu :: proc(g:^Game) -> bool {
 		}
 	}
 	hit:=editor_grid_at(point)
+	if !ctrl && rl.IsKeyPressed(.L) {
+		editor_line_mode=!editor_line_mode
+		editor_select_mode,editor_drag_active,editor_line_live=false,false,false
+		editor_status="Straight line: hold, preview and release. L returns to freehand." if editor_line_mode else "Freehand restored."
+		return true
+	}
+	if !ctrl && rl.IsKeyPressed(.I) || rl.IsMouseButtonPressed(.MIDDLE) {
+		if sampled,ok:=editor_brush_at(&editor_draft,hit); ok {
+			editor_brush=sampled
+			editor_select_mode=false
+			editor_status="Picked the hovered cell's brush."
+		} else { editor_status="Point at a tile before sampling." }
+		return true
+	}
+	if !ctrl && rl.IsKeyPressed(.M) {
+		editor_status="Clipboard mirrored, including ferry direction and marker positions." if editor_mirror_clipboard(&editor_clipboard) else "Copy a rectangle before mirroring."
+		return true
+	}
 	if ctrl && rl.IsKeyPressed(.C) {
 		if editor_copy_rectangle(&editor_draft,editor_selected,&editor_clipboard) { editor_status="Copied region including empty cells and markers." }
 		else { editor_status="Press Q and drag a grid region to copy." }
@@ -242,6 +287,11 @@ editor_menu :: proc(g:^Game) -> bool {
 			editor_commit(before)
 			editor_status="Pasted. Included unique markers moved here."
 		} else { editor_status="Paste needs a copied region that fits at the pointer." }
+		return true
+	}
+	if editor_line_mode {
+		up:=rl.IsMouseButtonReleased(.LEFT) || rl.IsMouseButtonReleased(.RIGHT)
+		editor_line_frame(hit,Editor_Brush.Erase if right || right_tap else editor_brush,tap||right_tap,left||right,up)
 		return true
 	}
 	if !left && !right {
@@ -301,10 +351,11 @@ editor_draw :: proc(g:^Game) {
 		#partial switch cell {
 		case .Solid: block(b.x+1,b.y+1,b.width-2,b.height-2,alpha(editor_brush_colors[1],110)); block(b.x+2,b.y+2,b.width-4,3,editor_brush_colors[1])
 		case .Thorns: spike_belt(b.x+1,b.y+b.height-7,b.width-2)
-		case .Ferry:
-			w:=min(b.width*3,ED_GRID_X+ED_GRID_W-b.x)
+		case .Ferry,.Ferry_Left:
+			left:=b.x if cell==.Ferry else max(ED_GRID_X,b.x-b.width*2)
+			right:=min(ED_GRID_X+ED_GRID_W,b.x+b.width*3) if cell==.Ferry else b.x+b.width
 			block(b.x+1,b.y+4,b.width-2,17,alpha(TEAL,140))
-			for j in 0..<int(w/9) { block(b.x+f32(j*9),b.y+24,5,2,alpha(TEAL,160)) }
+			for j in 0..<int((right-left)/9) { block(left+f32(j*9),b.y+24,5,2,alpha(TEAL,160)) }
 		}
 		if editor_validation.marked[i] {
 			color:=HOT if editor_validation.problem!="" else GOLD
@@ -315,6 +366,12 @@ editor_draw :: proc(g:^Game) {
 	}
 	hit:=editor_grid_at(point)
 	if hit>=0 { rl.DrawRectangleLinesEx(editor_grid_box(hit),2,editor_brush_colors[editor_brush]) }
+	if editor_line_live {
+		a,b:=editor_grid_box(editor_line_from),editor_grid_box(editor_line_to)
+		p,q:=Vec{a.x+a.width/2,a.y+a.height/2},Vec{b.x+b.width/2,b.y+b.height/2}
+		rl.DrawLineEx(p,q,5,editor_brush_colors[editor_line_tool])
+		rl.DrawCircleV(p,5,TEAL); rl.DrawCircleV(q,5,TEAL)
+	}
 	q:=editor_selected
 	if q.w>0 && q.h>0 {
 		b:=Rect{ED_GRID_X+f32(q.x*ED_UI_CELL),ED_GRID_Y+f32(q.y*ED_UI_CELL),f32(q.w*ED_UI_CELL),f32(q.h*ED_UI_CELL)}
@@ -336,17 +393,17 @@ editor_draw :: proc(g:^Game) {
 		rl.DrawRectangleLinesEx({gate.x+2,top+2,ED_UI_CELL-4,gate.y+ED_UI_CELL-top-4},2,editor_brush_colors[8])
 		editor_draw_marker(editor_draft.gate_cell,"G",editor_brush_colors[8])
 	}
-	rw_text("BRUSHES   /   0-8",ED_PANEL_X,112,17,LIGHT)
+	rw_text("BRUSHES   /   0-9",ED_PANEL_X,112,17,LIGHT)
 	for name,i in editor_brush_names { editor_draw_button(editor_palette_box(i),name,editor_brush_colors[i],int(editor_brush)==i,point) }
 	for name,i in ([8]string{"UNDO Z","REDO ^Y","SAVE","DUPLICATE","OPEN","TEST T","SELECT Q","TEMPLATE B"}) {
 		editor_draw_button(editor_button_box(i),name,TEAL,i==6 && editor_select_mode,point)
 	}
 	rw_text("Ctrl+C / V: region at pointer",ED_PANEL_X,535,14,LIGHT)
-	rw_text("Ctrl+Shift+S: save as new",ED_PANEL_X,554,14,LIGHT)
+	rw_text("L line / I pick / M mirror",ED_PANEL_X,554,14,TEAL if editor_line_mode else LIGHT)
 	if editor_has_proof() { rw_text("SOLUTION REPLAY VERIFIED",ED_PANEL_X,582,16,TEAL) }
 	else if editor_proof_stale { rw_text("STALE PROOF / RUN AGAIN",ED_PANEL_X,582,16,GOLD) }
 	else { rw_text("NO VERIFIED SOLUTION",ED_PANEL_X,582,16,GOLD) }
-	rw_text("E: trigger switch during test",ED_PANEL_X,606,14,LIGHT)
+	rw_text("Ctrl+R rename / E export / I import",ED_PANEL_X,606,13,LIGHT)
 	status:="Layout check passed. Complete a test run to prove the route."
 	color:=TEAL
 	if editor_validation.problem!="" { status,color=editor_validation.problem,HOT }

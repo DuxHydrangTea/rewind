@@ -6,12 +6,12 @@ ED_SIZE :: ED_COLS*ED_ROWS
 ED_WORLD_CELL :: 64
 ED_FERRY_TRAVEL :: 2*ED_WORLD_CELL
 ED_PROOF_CAP :: 120*90
-ED_VERSION :: 2
+ED_VERSION :: 3
 ED_GEOMETRY_VERSION :: 1
 ED_PROOF_VERSION :: 1
 
-Editor_Cell :: enum u8 { Empty, Solid, Thorns, Ferry }
-Editor_Brush :: enum u8 { Erase, Solid, Thorns, Ferry, Spawn, Exit, Checkpoint, Switch, Gate }
+Editor_Cell :: enum u8 { Empty, Solid, Thorns, Ferry, Ferry_Left }
+Editor_Brush :: enum u8 { Erase, Solid, Thorns, Ferry, Spawn, Exit, Checkpoint, Switch, Gate, Ferry_Left }
 Editor_Room :: struct {
 	cells: [ED_SIZE]Editor_Cell,
 	spawn, exit, checkpoint, switch_cell, gate_cell: int,
@@ -51,12 +51,13 @@ editor_place :: proc(r:^Editor_Room, brush:Editor_Brush, i:int) {
 	case .Checkpoint: r.cells[i]=.Empty; r.checkpoint=i
 	case .Switch: r.cells[i]=.Empty; r.switch_cell=i
 	case .Gate: r.cells[i]=.Empty; r.gate_cell=i
+	case .Ferry_Left: r.cells[i]=.Ferry_Left
 	case: r.cells[i]=Editor_Cell(brush)
 	}
 }
 editor_brush_line :: proc(r:^Editor_Room, brush:Editor_Brush, a,b:int) {
 	if !editor_cell_valid(a) || !editor_cell_valid(b) { return }
-	if brush>=.Spawn { editor_place(r,brush,b); return }
+	if brush>=.Spawn && brush<=.Gate { editor_place(r,brush,b); return }
 	x,y:=a%ED_COLS,a/ED_COLS
 	x1,y1:=b%ED_COLS,b/ED_COLS
 	dx,dy:=abs(x1-x),-abs(y1-y)
@@ -88,12 +89,17 @@ editor_gate_box :: proc(i:int) -> Rect {
 	return {editor_x(i)-ED_WORLD_CELL*0.5,editor_y(i)-ED_WORLD_CELL,ED_WORLD_CELL,2*ED_WORLD_CELL}
 }
 
+editor_tile_sweep :: proc(t:Tile) -> Rect {
+	if t.travel<=0 { return t.box }
+	return {t.base,t.box.y,t.box.width+t.travel,t.box.height}
+}
+
 editor_marker_clear :: proc(level:^Level, cell:int, ferry_sweep:=false) -> bool {
 	b:=editor_actor_box(cell)
 	if b.y+b.height>=H-12-SPIKE_H { return false }
 	for tile in level.tiles[:level.count] {
 		box:=tile.box
-		if ferry_sweep { box.width+=tile.travel }
+		if ferry_sweep { box=editor_tile_sweep(tile) }
 		if overlap(b,box) || overlap(b,spike_rect(tile)) { return false }
 	}
 	return true
@@ -148,13 +154,13 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 			i:=y*ED_COLS+x
 			v:=r.cells[i]
 			if v==.Empty { x+=1; continue }
-			if v>.Ferry || l.count>=MAX_TILES {
+			if v>.Ferry_Left || l.count>=MAX_TILES {
 				report.problem="Too many blocks: join horizontal cells."
 				editor_mark(&report,i)
 				return
 			}
 			n:=1
-			if v!=.Ferry {
+			if v!=.Ferry && v!=.Ferry_Left {
 				for x+n<ED_COLS && r.cells[i+n]==v &&
 					i+n!=r.spawn+ED_COLS && (r.checkpoint<0 || i+n!=r.checkpoint+ED_COLS) { n+=1 }
 			}
@@ -165,14 +171,18 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 				t.box.y+=ED_WORLD_CELL-10
 				t.box.height=0
 				t.spikes=t.box.width
-			case .Ferry:
-				if x+3>ED_COLS {
-					report.problem="Ferry needs two free cells on its right."
+			case .Ferry,.Ferry_Left:
+				if v==.Ferry && x+3>ED_COLS || v==.Ferry_Left && x<2 {
+					report.problem="Ferry needs two free cells on its starting travel side."
 					editor_mark(&report,i)
 					return
 				}
 				t.box.height=26
 				t.travel=ED_FERRY_TRAVEL
+				if v==.Ferry_Left {
+					t.base-=t.travel
+					t.spikes=-1 // Only Workshop ferries decode this as a reversed start phase.
+				}
 			}
 			if v==.Solid && (i==r.spawn+ED_COLS || i==r.checkpoint+ED_COLS && r.checkpoint>=0) {
 				t.flag=true
@@ -208,8 +218,7 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 			return
 		}
 		for tile in l.tiles[:l.count] {
-			swept:=tile.box
-			swept.width+=tile.travel
+			swept:=editor_tile_sweep(tile)
 			if overlap(swept,l.editor_gate) || overlap(spike_rect(tile),l.editor_gate) {
 				report.problem="Gate overlaps solid, thorns or a ferry track."
 				editor_mark_box(&report,l.editor_gate)
@@ -225,12 +234,10 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 	}
 	for t,i in l.tiles[:l.count] {
 		if t.travel<=0 { continue }
-		sweep:=t.box
-		sweep.width+=t.travel
+		sweep:=editor_tile_sweep(t)
 		for other,j in l.tiles[:l.count] {
 			if i==j { continue }
-			ob:=other.box
-			ob.width+=other.travel
+			ob:=editor_tile_sweep(other)
 			if overlap(sweep,ob) || overlap(sweep,spike_rect(other)) {
 				report.problem="Ferry track sweeps through solid or thorns."
 				editor_mark_box(&report,t.box)

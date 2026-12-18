@@ -119,7 +119,7 @@ flag :: proc(t:Tile,active:bool,clock:f32) {
 
 gateway :: proc(pos:Vec, clock:f32) {
 	a:=clock*65
-	pulse:=math.sin(clock*3)
+	pulse:=math.sin(clock*3) if ui_flash_enabled() else 0
 	rl.DrawCircleGradient(pos,92+8*pulse,alpha(GOLD,108),alpha(GOLD,0))
 	rl.DrawCircleGradient(pos,36,alpha(INK,220),alpha(GOLD,12))
 	for i in 0..<3 {
@@ -148,8 +148,8 @@ shatter :: proc(g:^Game) {
 	}
 }
 
-world :: proc(g:^Game) {
-	rl.BeginMode2D({target={g.scroll,0},zoom=1})
+world :: proc(g:^Game,t:^Training=nil) {
+	rl.BeginMode2D({target={ui_room_scroll(g),0},zoom=1})
 	defer rl.EndMode2D()
 	for t,i in g.level.tiles[:g.level.count] {
 		if g.editor_room>0 && t.box.height==0 && t.spikes>0 {
@@ -174,12 +174,13 @@ world :: proc(g:^Game) {
 		cliff(t)
 		if t.flag { flag(t,i<=g.level.checkpoint,g.time) }
 	}
-	gateway(g.level.portal,g.time)
+	if g.level.portal.x>=0 { gateway(g.level.portal,g.time) }
+	if t!=nil { training_draw_marks(g,t) }
 	if g.editor_room>0 { editor_mechanism_draw(g) }
 	if g.annex_id>0 { annex_draw(g) }
 	else if g.remix_id==0 && g.editor_room==0 {
 		draw_mechanisms(g)
-		draw_clue(g)
+		if t==nil || t.kind==.None || t.kind==.Echo { draw_clue(g) }
 		draw_etchings(g)
 	}
 	draw_trap_bounds(g)
@@ -194,9 +195,9 @@ world :: proc(g:^Game) {
 	}
 	ui_assist_world(g)
 	if g.mode==.Rewinding {
-		if !ui_reduce_motion() && rewind_progress(g)<0.40 { shatter(g) }
+		if ui_flash_enabled() && !ui_reduce_motion() && rewind_progress(g)<0.40 { shatter(g) }
 		p:=rewind_pose(g)
-		if rewind_transfer(g)>0 && g.timer<REWIND_TRANSFER {
+		if ui_flash_enabled() && rewind_transfer(g)>0 && g.timer<REWIND_TRANSFER {
 			center:=Vec{p.body.x+PW/2,p.body.y+PH/2}
 			strength:=1-abs(g.timer/REWIND_TRANSFER-0.5)*2
 			rl.DrawCircleGradient(center,48,alpha(TEAL,140*strength),alpha(TEAL,0))

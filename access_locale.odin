@@ -83,6 +83,7 @@ ui_copy :: proc(en,vi:string,x,y,size:i32,c:rl.Color) {
 ui_setting_names_vi :: [?]string{
 	"Vùng chết cần analog","Giảm chuyển động","HUD lớn","Tương phản cao","Đường nhảy trợ giúp",
 	"Bố trí một tay","Ngôn ngữ","Đặt lại bàn phím","Đặt lại tay cầm","Đặt lại trợ năng","Đặt lại ngôn ngữ",
+	"HUD gọn","Tắt chớp sáng","Âm lượng chính","Âm giao diện","Âm hiệu ứng game","Đặt lại âm thanh",
 }
 UI_ACTIONS_VI :: [UI_Action]string{
 	.Left="Sang trái",.Right="Sang phải",.Jump="Nhảy / bỏ qua",.Action="Tương tác",

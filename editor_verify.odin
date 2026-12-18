@@ -71,7 +71,7 @@ editor_verify :: proc() {
 	certificate: Editor_Proof
 	assert(editor_deserialize(doc,&saved,&certificate))
 	assert(saved==room && certificate.len==count)
-	legacy,_:=strings.replace_all(string(doc), `"version":2`, `"version":1`)
+	legacy,_:=strings.replace_all(string(doc), `"version":3`, `"version":1`)
 	defer delete(legacy)
 	assert(legacy!=string(doc))
 	assert(editor_deserialize(transmute([]byte)legacy,&saved,&certificate))
@@ -89,6 +89,7 @@ editor_verify :: proc() {
 	editor_verify_rewind()
 	editor_verify_switch()
 	editor_verify_lan()
+	editor_verify_round2()
 
 	fmt.println("PASS: workshop grid/geometry, real room clear, versioned JSON and exact checksum input proof")
 }

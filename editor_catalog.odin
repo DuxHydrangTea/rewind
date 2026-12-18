@@ -11,11 +11,12 @@ ED_PAGE_ROOMS :: 8
 
 Editor_Name :: struct {bytes:[ED_NAME_CAP]byte, len:int}
 Editor_List :: struct {count:int,names:[ED_ROOMS_CAP]Editor_Name}
-Editor_Dialog :: enum {Closed, New_Copy, Open_Room}
+Editor_Dialog :: enum {Closed, New_Copy, Open_Room, Rename, Export, Import_Picker, Import_Preview, Import_Copy}
 
 editor_current_name,editor_name_input:Editor_Name
 editor_dialog:Editor_Dialog
-editor_room_list:Editor_List
+editor_room_list,editor_full_list:Editor_List
+editor_room_query:Editor_Name
 editor_selected_room,editor_confirm_room:int
 editor_dialog_note:string
 editor_dirty:bool
@@ -125,16 +126,43 @@ editor_store_current :: proc(new_copy:bool) -> bool {
 	editor_status="Saved named room and validated replay." if n>0 else "Saved named workshop room."
 	return true
 }
-editor_open_room_dialog :: proc() {
+editor_ascii_fold :: proc(c:u8) -> u8 { return c+'a'-'A' if c>='A' && c<='Z' else c }
+editor_name_matches :: proc(name,query:string) -> bool {
+	if query=="" { return true }
+	if len(query)>len(name) { return false }
+	for start in 0..=len(name)-len(query) {
+		ok:=true
+		for i in 0..<len(query) {
+			if editor_ascii_fold(name[start+i])!=editor_ascii_fold(query[i]) { ok=false; break }
+		}
+		if ok { return true }
+	}
+	return false
+}
+editor_catalog_filter :: proc(input:^Editor_List,query:string) -> (out:Editor_List) {
+	for i in 0..<input.count {
+		if editor_name_matches(editor_name_text(&input.names[i]),query) {
+			out.names[out.count]=input.names[i]
+			out.count+=1
+		}
+	}
+	return
+}
+editor_open_room_dialog :: proc(importing:=false) {
 	root:=rec_directory()
 	defer delete(root)
-	folder:=editor_catalog_path(root)
+	folder:=editor_share_path(root) if importing else editor_catalog_path(root)
 	defer delete(folder)
-	editor_room_list=editor_catalog_list(folder)
-	editor_dialog=.Open_Room
+	editor_full_list=editor_catalog_list(folder)
+	editor_room_list=editor_full_list
+	editor_room_query={}
+	editor_import_previewed=false
+	editor_dialog=.Import_Picker if importing else .Open_Room
 	editor_selected_room,editor_confirm_room=0,-1
-	editor_dialog_note="Choose a room. The last row opens the legacy file read-only."
+	editor_dialog_note="Choose a JSON from workshop-share to preview."
+	if !importing { editor_dialog_note="Choose a room. The last row opens the legacy file read-only." }
 }
+
 editor_load_choice :: proc(i:int) -> bool {
 	root:=rec_directory()
 	defer delete(root)
@@ -166,35 +194,53 @@ editor_load_choice :: proc(i:int) -> bool {
 	return true
 }
 
-editor_dialog_input :: proc(point:Vec,tap:bool) {
-	if rl.IsKeyPressed(.BACKSPACE) && editor_dialog==.New_Copy {
-		editor_name_input.len=max(0,editor_name_input.len-1)
+editor_name_keys :: proc(n:^Editor_Name) -> bool {
+	changed:=false
+	if rl.IsKeyPressed(.BACKSPACE) && n.len>0 { n.len-=1; changed=true }
+	for {
+		c:=rl.GetCharPressed()
+		if c==0 { break }
+		if c>0 && c<128 && editor_name_byte(u8(c)) && n.len<ED_NAME_CAP {
+			n.bytes[n.len]=u8(c)
+			n.len+=1
+			changed=true
+		}
 	}
+	return changed
+}
+editor_dialog_input :: proc(point:Vec,tap:bool) {
 	if rl.IsKeyPressed(.TAB) || tap && editor_hover(point,{828,164,120,36}) {
 		editor_dialog=.Closed
+		editor_import_previewed=false
 		return
 	}
 	confirm:=rl.IsKeyPressed(.ENTER)
-	if editor_dialog==.New_Copy {
-		for {
-			c:=rl.GetCharPressed()
-			if c==0 { break }
-			if c>0 && c<128 && editor_name_byte(u8(c)) && editor_name_input.len<ED_NAME_CAP {
-				editor_name_input.bytes[editor_name_input.len]=u8(c)
-				editor_name_input.len+=1
-			}
-		}
-		if (confirm || tap && editor_hover(point,{824,366,124,42})) && editor_store_current(true) { editor_dialog=.Closed }
+	if editor_dialog==.Import_Preview {
+		if confirm || tap && editor_hover(point,{754,353,194,43}) { editor_start_exchange(.Import_Copy) }
 		return
 	}
+	if editor_dialog==.New_Copy || editor_dialog==.Rename || editor_dialog==.Export || editor_dialog==.Import_Copy {
+		editor_name_keys(&editor_name_input)
+		if confirm || tap && editor_hover(point,{796,366,152,42}) {
+			ok:=editor_store_current(true) if editor_dialog==.New_Copy else editor_commit_exchange(editor_dialog)
+			if ok { editor_dialog=.Closed }
+		}
+		return
+	}
+	if editor_name_keys(&editor_room_query) {
+		editor_room_list=editor_catalog_filter(&editor_full_list,editor_name_text(&editor_room_query))
+		editor_selected_room,editor_confirm_room=0,-1
+	}
+	count:=editor_room_list.count+int(editor_dialog==.Open_Room)
+	if count==0 { return }
 	move:=int(rl.IsKeyPressed(.DOWN)) - int(rl.IsKeyPressed(.UP))
 	move+=(int(rl.IsKeyPressed(.PAGE_DOWN))-int(rl.IsKeyPressed(.PAGE_UP)))*ED_PAGE_ROOMS
 	if move!=0 {
-		editor_selected_room=clamp(editor_selected_room+move,0,editor_room_list.count)
+		editor_selected_room=clamp(editor_selected_room+move,0,count-1)
 		editor_confirm_room=-1
 	}
 	page:=editor_selected_room/ED_PAGE_ROOMS*ED_PAGE_ROOMS
-	for i in page..<min(editor_room_list.count+1,page+ED_PAGE_ROOMS) {
+	for i in page..<min(count,page+ED_PAGE_ROOMS) {
 		if tap && editor_hover(point,editor_dialog_row(i-page)) {
 			if editor_selected_room!=i { editor_confirm_room=-1 }
 			editor_selected_room=i
@@ -202,34 +248,54 @@ editor_dialog_input :: proc(point:Vec,tap:bool) {
 		}
 	}
 	if confirm {
-		if editor_dirty && editor_confirm_room!=editor_selected_room {
+		if editor_dialog==.Import_Picker {
+			editor_preview_choice(editor_selected_room)
+		} else if editor_dirty && editor_confirm_room!=editor_selected_room {
 			editor_confirm_room=editor_selected_room
 			editor_dialog_note="Unsaved changes: press Enter or click this room again to discard."
 		} else if editor_load_choice(editor_selected_room) { editor_dialog=.Closed }
 	}
 }
 
-editor_dialog_row :: proc(i:int) -> Rect { return {332,218+f32(i)*30,616,28} }
+editor_dialog_row :: proc(i:int) -> Rect { return {332,254+f32(i)*25,616,24} }
 editor_dialog_draw :: proc(point:Vec) {
 	block(0,0,W,H,alpha(INK,204))
 	rl.DrawRectangleRounded({303,146,674,370},0.11,6,INK)
 	rl.DrawRectangleRoundedLinesEx({303,146,674,370},0.11,6,2,alpha(TEAL,190))
 	editor_draw_button({828,164,120,36},"CANCEL TAB",LIGHT,false,point)
-	if editor_dialog==.New_Copy {
-		rw_text("SAVE A NAMED COPY",332,177,25,LIGHT)
+	switch editor_dialog {
+	case .New_Copy,.Rename,.Export,.Import_Copy:
+		title:="SAVE A NAMED COPY"
+		label:="SAVE NEW"
+		switch editor_dialog {
+		case .Rename: title,label="RENAME SAVED ROOM","RENAME"
+		case .Export: title,label="EXPORT OFFLINE JSON","EXPORT NEW"
+		case .Import_Copy: title,label="SAVE INSPECTED COPY","IMPORT NEW"
+		case .Closed,.New_Copy,.Open_Room,.Import_Picker,.Import_Preview:
+		}
+		rw_text(title,332,177,25,LIGHT)
 		rw_text("Room name",332,251,17,LIGHT)
 		block(332,283,616,46,alpha(TEAL,26))
 		rl.DrawRectangleLinesEx({332,283,616,46},1,TEAL)
 		rw_text(editor_name_text(&editor_name_input),346,294,22,LIGHT)
-		editor_draw_button({824,366,124,42},"SAVE NEW",TEAL,true,point)
-	} else {
-		rw_text("OPEN WORKSHOP ROOM",332,177,25,LIGHT)
+		editor_draw_button({796,366,152,42},label,TEAL,true,point)
+	case .Open_Room,.Import_Picker:
+		rw_text("OPEN WORKSHOP ROOM" if editor_dialog==.Open_Room else "PREVIEW LOCAL JSON",332,177,25,LIGHT)
+		rw_text("FILTER:",332,220,15,TEAL)
+		q:=editor_name_text(&editor_room_query)
+		rw_text(q if len(q)>0 else "type part of a room name",403,218,17,LIGHT)
+		count:=editor_room_list.count+int(editor_dialog==.Open_Room)
 		page:=editor_selected_room/ED_PAGE_ROOMS*ED_PAGE_ROOMS
-		for i in page..<min(editor_room_list.count+1,page+ED_PAGE_ROOMS) {
+		for i in page..<min(count,page+ED_PAGE_ROOMS) {
 			caption:="LEGACY ROOM  [copy only]" if i==editor_room_list.count else editor_name_text(&editor_room_list.names[i])
-			editor_draw_button(editor_dialog_row(i-page),caption,LIGHT,editor_selected_room==i,point)
+			b:=editor_dialog_row(i-page)
+			editor_draw_button(b,"",LIGHT,editor_selected_room==i,point)
+			rw_text(caption,i32(b.x+10),i32(b.y+4),14,LIGHT)
 		}
-		rw_text("UP/DOWN / PGUP/PGDN to browse, ENTER to open",332,466,15,TEAL)
+		if count==0 { rw_text("No matching JSON files.",332,264,16,GOLD) }
+		rw_text("UP/DOWN, PGUP/PGDN / ENTER to choose",332,466,15,TEAL)
+	case .Import_Preview: editor_preview_draw(point)
+	case .Closed:
 	}
 	rw_text(editor_dialog_note,332,491,14,GOLD)
 }

@@ -1,0 +1,153 @@
+package main
+
+import "core:fmt"
+import "core:os"
+
+editor_import_room:Editor_Room
+editor_import_proof:Editor_Proof
+editor_import_check:Editor_Check
+editor_import_name:Editor_Name
+editor_import_previewed:bool
+
+editor_share_path :: proc(root:string) -> string {
+	if root=="" { return "" }
+	return fmt.aprintf("%s/workshop-share",root)
+}
+
+editor_rename_room :: proc(folder,old_name,new_name:string) -> bool {
+	if old_name==new_name || !editor_catalog_dir_ok(folder) { return false }
+	old,new_path:=editor_named_path(folder,old_name),editor_named_path(folder,new_name)
+	defer delete(old)
+	defer delete(new_path)
+	if old=="" || new_path=="" { return false }
+	r:Editor_Room
+	p:Editor_Proof
+	if !editor_read_file(old,&r,&p) { return false }
+	// Create the new name without replacement, then remove the old link.
+	// On a filesystem failure at removal, retaining both names is safe.
+	if os.link(old,new_path)!=nil { return false }
+	if os.remove(old)!=nil {
+		_ = os.remove(new_path)
+		return false
+	}
+	return true
+}
+editor_export_room :: proc(folder,name:string,r:^Editor_Room,tape:[]u8) -> bool {
+	if editor_check(r).problem!="" { return false }
+	if len(tape)>0 && !editor_replay(r,tape,editor_checksum(r)) { return false }
+	return editor_named_save(folder,name,r,tape,true)
+}
+editor_preview_file :: proc(folder,name:string,r:^Editor_Room,p:^Editor_Proof) -> bool {
+	if !editor_catalog_dir_ok(folder) { return false }
+	path:=editor_named_path(folder,name)
+	defer delete(path)
+	return path!="" && editor_read_file(path,r,p,true)
+}
+editor_start_exchange :: proc(mode:Editor_Dialog) {
+	editor_name_input={}
+	if mode==.Rename && editor_current_name.len==0 {
+		editor_status="Save this draft under a name before renaming."
+		return
+	}
+	if mode==.Export && editor_validation.problem!="" {
+		editor_status="Fix the red geometry issue before exporting."
+		return
+	}
+	if mode==.Rename || mode==.Export {
+		editor_name_input=editor_current_name
+		if mode==.Export && editor_name_input.len==0 { editor_name_set(&editor_name_input,"Workshop room") }
+	}
+	if mode==.Import_Copy {
+		editor_name_input=editor_import_name
+		editor_name_input.len=min(editor_name_input.len,ED_NAME_CAP-5)
+		copy(editor_name_input.bytes[editor_name_input.len:],transmute([]byte)string(" copy"))
+		editor_name_input.len+=5
+	}
+	editor_dialog=mode
+	editor_dialog_note="Names are 1-32 letters, digits, spaces, dashes and underscores."
+}
+editor_commit_exchange :: proc(mode:Editor_Dialog) -> bool {
+	name:=editor_name_text(&editor_name_input)
+	if !editor_name_valid(name) {
+		editor_dialog_note="Choose a valid name before continuing."
+		return false
+	}
+	root:=rec_directory()
+	defer delete(root)
+	share:=editor_share_path(root)
+	defer delete(share)
+	folder:=editor_catalog_path(root)
+	defer delete(folder)
+	switch mode {
+	case .Rename:
+		if !editor_rename_room(folder,editor_name_text(&editor_current_name),name) {
+			editor_dialog_note="Not renamed: name exists, unchanged name, or storage issue."
+			return false
+		}
+		editor_current_name=editor_name_input
+		editor_status="Renamed the saved room only. Geometry and proof unchanged."
+	case .Export:
+		n:=editor_certificate.len if editor_has_proof() else 0
+		if !editor_export_room(share,name,&editor_draft,editor_certificate.tape[:n]) {
+			editor_dialog_note="Not exported: name exists or room/storage is invalid."
+			return false
+		}
+		editor_status="Offline JSON copy exported to workshop-share. Existing files untouched."
+	case .Import_Copy:
+		if !editor_import_previewed { return false }
+		if !editor_named_save(folder,name,&editor_import_room,editor_import_proof.tape[:editor_import_proof.len],true) {
+			editor_dialog_note="Not imported: name exists, room shelf full or storage unavailable."
+			return false
+		}
+		editor_import_previewed=false
+		editor_status="Imported a new room. Ctrl+O opens it. Your draft is unchanged."
+	case .Closed,.New_Copy,.Open_Room,.Import_Picker,.Import_Preview: return false
+	}
+	return true
+}
+editor_preview_choice :: proc(i:int) -> bool {
+	if i<0 || i>=editor_room_list.count { return false }
+	editor_import_previewed=false
+	root:=rec_directory()
+	defer delete(root)
+	share:=editor_share_path(root)
+	defer delete(share)
+	name:=editor_room_list.names[i]
+	if !editor_preview_file(share,editor_name_text(&name),&editor_import_room,&editor_import_proof) {
+		editor_dialog_note="Rejected: file size, JSON, gate layout or attached replay invalid."
+		return false
+	}
+	editor_import_name=name
+	editor_import_check=editor_check(&editor_import_room)
+	editor_import_previewed=true
+	editor_dialog=.Import_Preview
+	editor_dialog_note="Checked offline. Nothing has been written or loaded into the editor."
+	return true
+}
+editor_preview_draw :: proc(point:Vec) {
+	rw_text("IMPORT PREVIEW ONLY",332,177,25,LIGHT)
+	rw_text(editor_name_text(&editor_import_name),332,218,18,TEAL)
+	for cell,i in editor_import_room.cells {
+		x,y:=332+f32(i%ED_COLS*20),249+f32(i/ED_COLS*14)
+		c:=alpha(LIGHT,32)
+		brush:=editor_terrain_brush(cell)
+		if cell!=.Empty { c=alpha(editor_brush_colors[brush],155) }
+		block(x,y,19,13,c)
+		if brush==.Ferry || brush==.Ferry_Left {
+			rw_text(">" if brush==.Ferry else "<",i32(x+6),i32(y+1),13,INK)
+		}
+	}
+	for marker,j in ([5]int{editor_import_room.spawn,editor_import_room.exit,
+		editor_import_room.checkpoint,editor_import_room.switch_cell,editor_import_room.gate_cell}) {
+		if !editor_cell_valid(marker) { continue }
+		x,y:=332+i32(marker%ED_COLS*20),249+i32(marker/ED_COLS*14)
+		labels:=[5]string{"S","X","C","E","G"}
+		rw_text(labels[j],x+6,y+1,13,editor_brush_colors[j+4])
+	}
+	rw_text("Room layout valid",754,255,17,TEAL)
+	proof:=editor_import_proof.len>0
+	rw_text("Replay verified" if proof else "No replay attached",754,282,15,TEAL if proof else GOLD)
+	if editor_import_check.caution!="" { rw_text(editor_import_check.caution,332,416,14,GOLD) }
+	editor_draw_button({754,353,194,43},"IMPORT AS NEW",TEAL,true,point)
+	rw_text("Enter chooses a new name. Your current draft stays open.",332,466,15,LIGHT)
+}

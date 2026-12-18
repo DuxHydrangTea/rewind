@@ -9,6 +9,8 @@ main :: proc() {
 	if len(os.args)>1 { arg=os.args[1] }
 	if arg=="--version" { fmt.print("Rewind ",string(#load("VERSION"))); return }
 	if arg=="--verify" { verify(); return }
+	if arg=="--verify-legacy-profile" { verify_legacy_profile(); return }
+	if arg=="--fixture-replay" { replay_fixture_entry(os.args); return }
 	if arg=="--replay" || arg=="--verify-replay" { replay_file_entry(os.args,arg=="--replay"); return }
 	hidden:=arg=="--smoke" || arg=="--snap" || arg=="--benchmark"
 	if hidden {
@@ -33,7 +35,7 @@ main :: proc() {
 menu_controls :: proc(g,drill:^Game, demo:^bool, r:^Run_Recorder, selection:^int, buttons:UI_Buttons) {
 	enter:=buttons.confirm
 	if rl.IsKeyPressed(.F3) { g.debug_hitboxes=!g.debug_hitboxes }
-	if rl.IsKeyPressed(.N) { g.lore_enabled=!g.lore_enabled }
+	if g.mode!=.Review && rl.IsKeyPressed(.N) { g.lore_enabled=!g.lore_enabled }
 	if g.checkpoint_drill {
 		if buttons.back || (g.mode==.Pause && (enter || rl.IsKeyPressed(.T))) {
 			end_checkpoint_drill(g,drill)
@@ -121,6 +123,37 @@ menu_controls :: proc(g,drill:^Game, demo:^bool, r:^Run_Recorder, selection:^int
 	if rl.IsKeyPressed(.G) { g.ghost_enabled=!g.ghost_enabled }
 }
 
+restart_current :: proc(g,drill:^Game,t:^Training,demo:bool,r:^Run_Recorder) {
+	if g.editor_room>0 { launch_editor_game(g); return }
+	if g.checkpoint_drill { reset_checkpoint_drill(g,drill); training_clean(t); return }
+	if t.kind!=.None { training_start(g,t,t.kind); return }
+	if g.annex_id>0 { launch_annex(g,g.annex_id); return }
+	if g.remix_id>0 { load_weekly(g,g.remix_id); return }
+	if g.practice { g.rec=r; begin_practice(g,g.stage); training_clean(t); return }
+	if !demo { g.rec=r }
+	load_room(g,g.stage)
+}
+
+dispatch_hub :: proc(g:^Game,t:^Training,demo:^bool,r:^Run_Recorder,selection:^int,a:UI_Hub_Action) {
+	training_clean(t)
+	demo^=false
+	switch a {
+	case .None:
+	case .Campaign:
+		g.rec=r
+		g.unlocked=max(0,r.unlocked-1)
+		restart(g)
+	case .Practice:
+		g.rec=r
+		g.unlocked=max(0,r.unlocked-1)
+		g.mode=.Practice_Menu
+		selection^=0
+	case .Workshop: editor_enter(g)
+	case .Annex: g.mode=.Annex_Menu; selection^=1
+	case .Weekly: load_weekly(g,weekly_now())
+	}
+}
+
 resolve_overlay :: proc(g:^Game,dt:f32,action:bool) {
 	switch g.mode {
 	case .Rewinding:
@@ -135,6 +168,9 @@ resolve_overlay :: proc(g:^Game,dt:f32,action:bool) {
 
 run :: proc(autoplay:bool) {
 	g:Game
+	training:Training
+	training_init(&training)
+	defer training_close(&training)
 	drill:=new(Game)
 	defer free(drill)
 	r:=new(Run_Recorder)
@@ -156,34 +192,62 @@ run :: proc(autoplay:bool) {
 		unfocused:=ui_focus_gate(&g)
 		if unfocused || (before_focus==.Play && g.mode==.Pause) {
 			pending,pending_action,accum=false,false,0
-			paint(&g,demo,selection)
+			paint(&g,demo,selection,&training)
 			continue
 		}
 		ui_fullscreen_input()
-		if ui_settings_handle(&g) || editor_menu(&g) {
+		if !ui_restart_modal.open && (ui_settings_handle(&g) || editor_menu(&g)) {
 			pending,pending_action,accum=false,false,0
-			paint(&g,demo,selection)
+			paint(&g,demo,selection,&training)
 			continue
 		}
 		cmd,buttons:=ui_controls(&g,demo)
+		if used,ok:=ui_restart_handle(&g,buttons); used {
+			if ok { restart_current(&g,drill,&training,demo,r) }
+			pending,pending_action,accum=false,false,0
+			paint(&g,demo,selection,&training)
+			continue
+		}
+		if a:=ui_hub_request(&g,buttons); a!=.None {
+			dispatch_hub(&g,&training,&demo,r,&selection,a)
+			pending,pending_action,accum=false,false,0
+			paint(&g,demo,selection,&training)
+			continue
+		}
+		training.notice_time=max(0,training.notice_time-dt)
+		if training_input(&g,&training,&selection,&demo,buttons) {
+			pending,pending_action,accum=false,false,0
+			paint(&g,demo,selection,&training)
+			continue
+		}
 		old_mode:=g.mode
+		if old_mode==.Rewinding || old_mode==.Review { buttons.reset=false }
+		was_training:=training_regular(&g)
+		old_stage,old_ticks,old_drill:=g.stage,g.ticks,g.checkpoint_drill
+		if old_mode==.Practice_Menu && buttons.confirm { g.rec=r }
 		menu_controls(&g,drill,&demo,r,&selection,buttons)
+		if was_training!=training_regular(&g) || old_drill!=g.checkpoint_drill ||
+		   (training_regular(&g) && (g.stage!=old_stage || g.ticks<old_ticks || buttons.reset)) {
+			training_clean(&training)
+		}
+		if g.mode==.Play && g.practice && rl.IsKeyPressed(.C) { training.attempt_open=false }
+		ui_pause_input(&g,cmd,dt)
 		resolve_overlay(&g,dt,buttons.skip)
 		sound_transition(old_mode,&g,buttons.skip || g.skip_fx)
 		ui_hint_tick(&g,buttons.hint,dt)
 		pending=pending || (g.mode==.Play && old_mode==.Play && cmd.jump)
 		pending_action=pending_action || (g.mode==.Play && cmd.action)
-		accum+=dt
+		accum+=training_frame_time(&g,&training,dt)
 		for accum>=STEP {
 			cmd.jump,cmd.action=pending,pending_action
 			if demo && g.editor_room==0 { cmd=navigator(&g) }
 			before:=g.mode
-			step(&g,cmd)
+			training_step(&g,&training,cmd)
 			sound_transition(before,&g)
 			pending,pending_action=false,false
 			accum-=STEP
 		}
-		paint(&g,demo,selection)
+		paint(&g,demo,selection,&training)
 	}
 }
 
