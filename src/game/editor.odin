@@ -182,6 +182,7 @@ editor_enter :: proc(g:^Game) {
 	editor_drag_active,editor_line_live,editor_tide_live=false,false,false
 	editor_drag_cell,editor_selection_start=-1,-1
 	editor_pointer_view,editor_resize_hold=ui_window_rect(),false
+	editor_trace_drag=false
 	if editor_legacy_pending {
 		editor_legacy_pending=false
 		dir:=rec_directory()
@@ -234,10 +235,11 @@ editor_resize_pointer :: proc(held:bool) -> bool {
 	view:=ui_window_rect()
 	moved:=view!=editor_pointer_view
 	editor_pointer_view=view
-	if moved && (editor_drag_active || editor_line_live || editor_tide_live || editor_selection_start>=0) {
+	if moved && (editor_drag_active || editor_line_live || editor_tide_live || editor_trace_drag || editor_selection_start>=0) {
 		editor_drag_active,editor_line_live,editor_tide_live=false,false,false
 		editor_drag_cell,editor_selection_start=-1,-1
 		editor_finish_stroke() // retain the painted portion as one undo
+		editor_trace_drag=false
 		editor_status=ui_words("Window resized. Start a new drag.","Cửa sổ đã đổi kích thước. Hãy kéo lại.")
 		editor_resize_hold=held
 		return true // never commit a preview on this release edge
@@ -317,7 +319,17 @@ editor_menu :: proc(g:^Game) -> bool {
 		editor_status="Drag a region; Ctrl+C then Ctrl+V at the destination." if editor_select_mode else "Paint mode restored."
 		return true
 	}
+	if ctrl && rl.IsKeyPressed(.L) {
+		editor_trace_mode=!editor_trace_mode
+		editor_drag_active,editor_line_live,editor_tide_live,editor_trace_drag=false,false,false,false
+		if editor_trace_mode { editor_trace_focus(editor_trace_id) }
+		return true
+	}
 	if ctrl && rl.IsKeyPressed(.M) {
+		if editor_trace_present(&editor_draft) && !editor_draft.mix {
+			editor_status=ui_words("A Trace room cannot enable mixed E.","Không thể bật E phối hợp trong phòng Dấu Vọng.")
+			return true
+		}
 		before:=editor_draft
 		editor_draft.mix=!editor_draft.mix
 		editor_commit(before)
@@ -350,6 +362,10 @@ editor_menu :: proc(g:^Game) -> bool {
 				editor_status="Test run started."
 			}
 		}
+		return true
+	}
+	if editor_trace_mode {
+		editor_trace_input(editor_grid_at(point),tap,left,rl.IsMouseButtonReleased(.LEFT),right_tap)
 		return true
 	}
 	keys := [19]rl.KeyboardKey{.ZERO,.ONE,.TWO,.THREE,.FOUR,.FIVE,.SIX,.SEVEN,.EIGHT,.NINE,.W,.C,.G,.U,.V,.H,.Y,.X,.K}
@@ -546,6 +562,7 @@ editor_draw :: proc(g:^Game) {
 	editor_draw_tide_layout(&editor_draft,ED_GRID_X,ED_GRID_Y,ED_UI_CELL,ED_UI_CELL,false)
 	editor_draw_beat_layout(&editor_draft,ED_GRID_X,ED_GRID_Y,ED_UI_CELL,ED_UI_CELL,false)
 	editor_draw_cable_layout(&editor_draft,ED_GRID_X,ED_GRID_Y,ED_UI_CELL,ED_UI_CELL,false)
+	editor_draw_trace_layout(&editor_draft,ED_GRID_X,ED_GRID_Y,ED_UI_CELL,ED_UI_CELL,false)
 	point:=editor_mouse_position()
 	for cell,i in editor_draft.cells {
 		b:=editor_grid_box(i)
@@ -600,7 +617,7 @@ editor_draw :: proc(g:^Game) {
 	for name,i in ([8]string{"UNDO Z","REDO ^Y","SAVE","DUPLICATE","OPEN","TEST T","SELECT Q","TEMPLATE B"}) {
 		editor_draw_button(editor_button_box(i),name,TEAL,i==6 && editor_select_mode,point)
 	}
-	editor_draw_gale_brush_hint()
+	if editor_trace_mode { editor_draw_trace_hint() } else { editor_draw_gale_brush_hint() }
 	if editor_has_goal_proof() { ui_copy("Challenge verified","Đã kiểm chứng thử thách",ED_PANEL_X,582,16,TEAL) }
 	else if editor_has_proof() {
 		txt:="PORTAL FINISH VERIFIED" if !editor_has_challenge(editor_meta.rules) else "PORTAL ONLY / GOAL UNPROVEN"
@@ -622,9 +639,14 @@ editor_draw :: proc(g:^Game) {
 			status,vi,color="Restart may flood, drift, or be blocked in another phase. Playtest each state.","Điểm hồi có thể ngập, bị đẩy hoặc kẹt ở nhịp khác. Hãy thử từng trạng thái.",GOLD
 		}
 	}
+	if !editor_validation_pending && editor_validation.trace_note!=.None {
+		status,vi=editor_trace_message(editor_validation.trace_note)
+		color=GOLD if editor_validation.problem=="" else HOT
+	}
 	ui_copy_fit(status,vi,24,645,21,color,957)
 	rw_text(editor_status,24,679,17,LIGHT)
 	ui_copy_fit("Ctrl+B Basin+CABLE / Shift+B Wind+SHUTTER","Ctrl+B Nước+Cáp / Shift+B Gió+Cửa Nhịp",25,83,15,TEAL,523)
+	ui_copy("Ctrl+L Trace tools","Ctrl+L Cọ Dấu Vọng",1023,80,14,ED_TRACE_ZONE_COLOR)
 	if editor_draft.mix { ui_copy("Mixed E on / Ctrl+M","E phối hợp bật / Ctrl+M",1023,57,14,TEAL) }
 	else { ui_copy("Mixed E off / Ctrl+M","E phối hợp tắt / Ctrl+M",1023,57,14,LIGHT) }
 	ui_copy_fit("Ctrl+F7 Save draft / F8 Open","Ctrl+F7 Lưu nháp / F8 Mở",1004,658,14,TEAL,250)

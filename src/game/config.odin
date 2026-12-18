@@ -34,7 +34,7 @@ REWIND_TIME :: f32(0.75)
 REWIND_TRANSFER :: f32(0.16)
 Death_Kind :: enum {None, Thorns, Laser, Void, Ferry, Annex, Belt, Drown, Water, Rhythm, Cable}
 Difficulty :: enum {Standard, Assist, Hard}
-Mode :: enum {Menu, Play, Rewinding, Over, Won, Pause, Practice_Menu, Annex_Menu, Review, Wind_Menu, Challenge_Menu, Challenge_Countdown, Water_Menu, Pack_Menu, Rhythm_Menu, Cable_Menu}
+Mode :: enum {Menu, Play, Rewinding, Over, Won, Pause, Practice_Menu, Annex_Menu, Review, Wind_Menu, Challenge_Menu, Challenge_Countdown, Water_Menu, Pack_Menu, Rhythm_Menu, Cable_Menu, Trace_Menu}
 Past_Frame :: struct {player: Player, tick: int}
 
 INK   :: rl.Color{10, 20, 36, 255}
@@ -70,6 +70,9 @@ Game :: struct {
 	cable_id:int,
 	cable_practice:bool,
 	cable:Cable_State,
+	trace_id:int,
+	trace_practice:bool,
+	trace:Trace_State,
 	pack: ^Pack_Session,
 	pack_jumps:int,
 	mixed:Mixed_State,

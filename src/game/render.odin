@@ -162,6 +162,7 @@ world :: proc(g:^Game,t:^Training=nil,low_detail:bool=false) {
 	if g.water_id>0 { draw_water_backdrop(g) }
 	if g.rhythm_id>0 { draw_rhythm_backdrop(g) }
 	if g.cable_id>0 && g.mode!=.Cable_Menu { draw_cable_backdrop(g) }
+	if g.trace_id>0 && g.mode!=.Trace_Menu { draw_trace_backdrop(g) }
 	if g.pack!=nil && g.mode!=.Pack_Menu {
 		if g.pack.district { draw_lien_khu_backdrop(g) }
 		else { draw_pack_room_backdrop(g) }
@@ -201,11 +202,12 @@ world :: proc(g:^Game,t:^Training=nil,low_detail:bool=false) {
 	if g.water.layout.basin_count>0 { draw_water_volumes(g) }
 	if g.rhythm.layout.group_count>0 { draw_rhythm_world(g) }
 	if cable_station(g) { draw_cable_devices(g) }
+	if g.trace.layout.zone_count>0 { draw_trace_devices(g,low_detail) }
 	if g.level.portal.x>=0 && render_x_seen(vw,g.level.portal.x-104,g.level.portal.x+104) { gateway(g.level.portal,g.time) }
 	if t!=nil { training_draw_marks(g,t) }
 	if custom_physics(g) { editor_mechanism_draw(g) }
 	if g.annex_id>0 { annex_draw(g) }
-	else if g.remix_id==0 && !custom_physics(g) && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 {
+	else if g.remix_id==0 && !custom_physics(g) && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && g.trace_id==0 {
 		draw_mechanisms(g)
 		if t==nil || t.kind==.None || t.kind==.Echo { draw_clue(g) }
 		draw_etchings(g)

@@ -24,6 +24,8 @@ Run_App :: proc() {
 	}
 	if arg=="--verify-water" { verify_water_suite(); return }
 	if arg=="--verify-cable" { verify_cable_suite(); return }
+	if arg=="--verify-trace" { verify_trace_suite(); return }
+	if arg=="--fixture-trace" { trace_fixture_entry(os.args); return }
 	if arg=="--verify-rhythm" { verify_rhythm_suite(); return }
 	if arg=="--verify-packs" { verify_pack_suite(); return }
 	if arg=="--verify-lien-khu" { verify_lien_khu_suite(); return }
@@ -38,7 +40,7 @@ Run_App :: proc() {
 	if arg=="--fixture-rhythm" { rhythm_fixture_entry(os.args); return }
 	if arg=="--fixture-replay" { replay_fixture_entry(os.args); return }
 	if arg=="--replay" || arg=="--verify-replay" { replay_file_entry(os.args,arg=="--replay"); return }
-	render_test:=arg=="--verify-render-scale" || arg=="--verify-workshop-render" || arg=="--verify-replay-render"
+	render_test:=arg=="--verify-render-scale" || arg=="--verify-workshop-render" || arg=="--verify-replay-render" || arg=="--verify-workshop-trace"
 	benchmark_scale:u8=100
 	if arg=="--benchmark" && len(os.args)>2 {
 		if len(os.args)!=4 || os.args[2]!="--scale" {
@@ -76,6 +78,7 @@ Run_App :: proc() {
 	editor_init()
 	if arg=="--verify-render-scale" { verify_world_scale_hidden(); return }
 	if arg=="--verify-workshop-render" { editor_verify_round15_hidden(); return }
+	if arg=="--verify-workshop-trace" { editor_verify_trace_hidden(); return }
 	if arg=="--verify-replay-render" { verify_replay_render_scale(); return }
 	if hidden { smoke(arg=="--snap"); return }
 	run(arg=="--demo",&initial_pack if pack_requested else nil)
@@ -240,7 +243,8 @@ menu_controls :: proc(g,drill:^Game, demo:^bool, r:^Run_Recorder, selection:^int
 		if rl.IsKeyPressed(.K) { g.skip_fx=!g.skip_fx }
 		if buttons.practice { selection^=0; g.mode=.Practice_Menu; return }
 		if enter {
-			if g.cable_id>0 { g.rec=r; launch_cable(g,g.cable_id,!g.cable_practice) }
+			if g.trace_id>0 { g.rec=r; launch_trace(g,g.trace_id,!g.trace_practice) }
+			else if g.cable_id>0 { g.rec=r; launch_cable(g,g.cable_id,!g.cable_practice) }
 			else if g.rhythm_id>0 { g.rec=r; launch_rhythm(g,g.rhythm_id,!g.rhythm_practice) }
 			else if g.water_id>0 { g.rec=r; launch_water(g,g.water_id) }
 			else if g.wind_id>0 { g.rec=r; launch_wind(g,g.wind_id) }
@@ -250,7 +254,7 @@ menu_controls :: proc(g,drill:^Game, demo:^bool, r:^Run_Recorder, selection:^int
 			else { restart(g) }
 		}
 	}
-	if g.mode==.Play && g.practice && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && rl.IsKeyPressed(.C) {
+	if g.mode==.Play && g.practice && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && g.trace_id==0 && rl.IsKeyPressed(.C) {
 		p:=safe_beacon(g)
 		if past_clear(g,p) {
 			record_practice_reset(g.rec,g)
@@ -275,6 +279,7 @@ restart_current :: proc(g,drill:^Game,t:^Training,demo:bool,r:^Run_Recorder) {
 	if g.editor_room>0 { launch_editor_game(g); return }
 	if g.checkpoint_drill { reset_checkpoint_drill(g,drill); training_clean(t); return }
 	if t.kind!=.None { training_start(g,t,t.kind); return }
+	if g.trace_id>0 { g.rec=r; launch_trace(g,g.trace_id,!g.trace_practice); return }
 	if g.cable_id>0 { g.rec=r; launch_cable(g,g.cable_id,!g.cable_practice); return }
 	if g.rhythm_id>0 { g.rec=r; launch_rhythm(g,g.rhythm_id,!g.rhythm_practice); return }
 	if g.water_id>0 { launch_water(g,g.water_id); return }
@@ -340,7 +345,7 @@ resolve_overlay :: proc(g:^Game,dt:f32,action:bool) {
 		if g.rec!=nil { record_review_input(g.rec) }
 		if g.rec!=nil { highlight_update(g.rec,dt,action,g.skip_fx) }
 		if g.rec==nil || !g.rec.showcase { advance_room(g) }
-	case .Menu,.Play,.Over,.Won,.Pause,.Practice_Menu,.Annex_Menu,.Wind_Menu,.Challenge_Menu,.Challenge_Countdown,.Water_Menu,.Pack_Menu,.Rhythm_Menu,.Cable_Menu:
+	case .Menu,.Play,.Over,.Won,.Pause,.Practice_Menu,.Annex_Menu,.Wind_Menu,.Challenge_Menu,.Challenge_Countdown,.Water_Menu,.Pack_Menu,.Rhythm_Menu,.Cable_Menu,.Trace_Menu:
 	}
 }
 
@@ -438,6 +443,14 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
 			continue
 		}
+		if !journey_view.open && !ui_restart_modal.open && !editor_open && g.pack==nil &&
+		   trace_menu_input(&g,r,&selection,buttons) {
+			training_clean(&training)
+			demo=false
+			pending,pending_action,accum=false,false,0
+			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
+			continue
+		}
 		if !journey_view.open && !ui_restart_modal.open &&
 		   (pack_hub(&g,pack_session,district_session,&selection) || pack_mode_input(&g,r,&selection,buttons)) {
 			demo=false
@@ -498,7 +511,7 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 		   (training_regular(&g) && (g.stage!=old_stage || g.ticks<old_ticks || buttons.reset)) {
 			training_clean(&training)
 		}
-		if g.mode==.Play && g.practice && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && rl.IsKeyPressed(.C) { training.attempt_open=false }
+		if g.mode==.Play && g.practice && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && g.trace_id==0 && rl.IsKeyPressed(.C) { training.attempt_open=false }
 		ui_pause_input(&g,cmd,dt)
 		resolve_overlay(&g,dt,buttons.skip)
 		sound_transition(old_mode,&g,buttons.skip || g.skip_fx)
@@ -520,7 +533,7 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 			accum-=STEP
 		}
 		if g.mode==.Over && g.challenge.id!=0 { record_challenge_attempt(g.rec,&g) }
-		journey_observe(&g,r,demo,training.kind!=.None || g.challenge.id!=0 || g.water_id>0 || g.rhythm_id>0 || g.cable_id>0 || g.pack!=nil)
+		journey_observe(&g,r,demo,training.kind!=.None || g.challenge.id!=0 || g.water_id>0 || g.rhythm_id>0 || g.cable_id>0 || g.trace_id>0 || g.pack!=nil)
 		paint(&g,demo,selection,&training,&challenge_menu,started_frame)
 	}
 }

@@ -63,6 +63,7 @@ past_clear :: proc(g:^Game,p:Player) -> bool {
 		for box in annex_solids(g) { if overlap(b,box) { return false } }
 	}
 	if g.rhythm.layout.group_count>0 && !rhythm_restore_clear(g,p,projected) { return false }
+	if g.trace.layout.gate_count>0 && !trace_restore_clear(g,p,projected) { return false }
 	beam:=beam_rect(g)
 	return !overlap(b,beam) && !overlap(projected,beam) &&
 	       (g.annex_id==0 || (!annex_hazard(g,b) && !annex_hazard(g,projected)))
@@ -305,6 +306,9 @@ finish_rewind :: proc(g:^Game) {
 	}
 	if p.ground<0 && g.rhythm.layout.group_count>0 {
 		for b,i in rhythm_solid_boxes(g) { if overlap(test,b) { p.ground=RHYTHM_BASE+i; break } }
+	}
+	if p.ground<0 && g.trace.layout.gate_count>0 {
+		for b,i in trace_solid_boxes(g) { if overlap(test,b) { p.ground=TRACE_BASE+i; break } }
 	}
 	if p.ground<0 && old_ground>=0 { p.grace=0 }
 	g.hero,g.mode=p,.Play

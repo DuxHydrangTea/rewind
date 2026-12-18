@@ -9,6 +9,7 @@ ED_WORLD_CELL :: workshop.WORLD_CELL
 ED_FERRY_TRAVEL :: workshop.FERRY_TRAVEL
 ED_PROOF_CAP :: workshop.PROOF_CAP
 ED_VERSION :: workshop.ROOM_VERSION
+ED_CABLE_VERSION :: workshop.CABLE_VERSION
 ED_RHYTHM_VERSION :: workshop.RHYTHM_VERSION
 ED_TIDE_VERSION :: workshop.TIDE_VERSION
 ED_DRY_VERSION :: workshop.DRY_VERSION
@@ -24,6 +25,8 @@ Editor_Check :: struct {
 	water: Water_Layout,
 	rhythm: Rhythm_Layout,
 	cable: Cable_Layout,
+	trace:Trace_Layout,
+	trace_note:Editor_Trace_Note,
 	marked:[ED_SIZE]bool,
 	problem, caution: string,
 	mixed_action_warning,mixed_restart_warning: bool,
@@ -223,7 +226,7 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 			}
 		}
 	}
-	if !editor_tide_check(r,&report) || !editor_beat_check(r,&report) || !editor_cable_check(r,&report) { return }
+	if !editor_tide_check(r,&report) || !editor_beat_check(r,&report) || !editor_cable_check(r,&report) || !editor_trace_check(r,&report) { return }
 	// Only flag obvious geometry. Echoes and ferry timing can make a route
 	// possible that a conventional static jump simulation would reject.
 	spawn,exit:=editor_actor_box(r.spawn),editor_actor_box(r.exit)
@@ -247,6 +250,7 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 	editor_tide_warn_restart(r,&report)
 	editor_beat_warn_restart(r,&report)
 	editor_cable_warn(r,&report)
+	editor_trace_warn(r,&report)
 	if r.mix { editor_mixed_check(r,&report) }
 	return
 }
@@ -255,7 +259,7 @@ editor_check :: proc(r:^Editor_Room) -> (report:Editor_Check) {
 // thorns and gravity. Warn, rather than reject, if the coarse grid is closed.
 ED_ROUTE_CELL :: 16
 ED_ROUTE_ABOVE :: 128
-Editor_Route_Context :: struct {level:^Level,gate_closed:bool}
+Editor_Route_Context :: struct {level:^Level,gate_closed:bool,closed_trace:Rect}
 editor_route_passable :: proc(x,y:int,user:rawptr) -> bool {
 	env:=cast(^Editor_Route_Context)user
 	probe:=Rect{f32(x*ED_ROUTE_CELL)-PW*0.5+1,f32(y*ED_ROUTE_CELL-ED_ROUTE_ABOVE)+1,PW-2,PH-2}
@@ -263,12 +267,12 @@ editor_route_passable :: proc(x,y:int,user:rawptr) -> bool {
 	for tile in env.level.tiles[:env.level.count] {
 		if tile.travel==0 && tile.spikes==0 && overlap(probe,tile.box) { return false }
 	}
-	return !env.gate_closed || !overlap(probe,env.level.editor_gate)
+	return !overlap(probe,env.closed_trace) && (!env.gate_closed || !overlap(probe,env.level.editor_gate))
 }
-editor_open_route :: proc(r:^Editor_Room,l:^Level,target:int,gate_closed:bool) -> bool {
+editor_open_route :: proc(r:^Editor_Room,l:^Level,target:int,gate_closed:bool,closed_trace:Rect={}) -> bool {
 	start:=workshop.Route_Cell{int(editor_x(r.spawn))/ED_ROUTE_CELL,(int(editor_actor_box(r.spawn).y)+ED_ROUTE_ABOVE)/ED_ROUTE_CELL}
 	goal:=workshop.Route_Cell{int(editor_x(target))/ED_ROUTE_CELL,(int(editor_actor_box(target).y)+ED_ROUTE_ABOVE)/ED_ROUTE_CELL}
-	env:=Editor_Route_Context{l,gate_closed}
+	env:=Editor_Route_Context{l,gate_closed,closed_trace}
 	return workshop.Cardinal_Route(W/ED_ROUTE_CELL,(H+ED_ROUTE_ABOVE)/ED_ROUTE_CELL,start,goal,editor_route_passable,&env)
 }
 
@@ -287,6 +291,8 @@ editor_room_load :: proc(g:^Game,r:^Editor_Room) -> bool {
 	if result.rhythm.group_count>0 { rhythm_init(g) }
 	g.cable={}
 	if result.cable.rail_count>0 { cable_init(g,result.cable) }
+	g.trace={}
+	if result.trace.zone_count>0 { trace_init(g,result.trace) }
 	return true
 }
 

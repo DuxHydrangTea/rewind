@@ -15,6 +15,7 @@ MAGIC_WIND :: u32(0x31535752) // RWS1
 MAGIC_TIDE :: u32(0x31545752) // RWT1
 MAGIC_RHYTHM :: u32(0x31525752) // RWR1
 MAGIC_CABLE :: u32(0x314c5752) // RWL1
+MAGIC_TRACE :: u32(0x31445752) // RWD1
 MAGIC_CHALLENGE :: u32(0x31435752) // RWC1
 ABI :: u8(1)
 CUE_RESET :: u8(0x40)
@@ -84,7 +85,7 @@ count_words :: proc(words:[]byte,allow_reset:bool) -> (int,Word_Status) {
 }
 
 has_meta :: proc(magic:u32) -> bool {
-	return magic==MAGIC_RHYTHM || magic==MAGIC_CABLE || magic==MAGIC_CHALLENGE
+	return magic==MAGIC_RHYTHM || magic==MAGIC_CABLE || magic==MAGIC_TRACE || magic==MAGIC_CHALLENGE
 }
 
 native_header_length :: proc(size:i64,words:u32,magic:u32) -> bool {

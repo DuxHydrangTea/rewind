@@ -4,6 +4,10 @@ set -euo pipefail
 ulimit -c 0
 new=$1 scratch=$2
 old="$scratch/lan14-layout-old"
+v=$("$new" --version | awk '$1=="Rewind" {print $2}')
+[[ $v =~ ^rewind-lan-[1-9][0-9]*$ ]]
+round=${v#rewind-lan-}
+if (( round >= 16 )); then old="$scratch/lan15-layout-old"; fi
 test -x "$old"
 tmp="$scratch/r15-render"
 mkdir -p "$tmp/old" "$tmp/new"
@@ -38,7 +42,7 @@ build_pack "$new" "$tmp/new"
   "$old" --snap
 )
 (cd "$tmp/new"; "$new" --snap)
-PYTHONDONTWRITEBYTECODE=1 python3 -B - "$tmp" <<'PY'
+PYTHONDONTWRITEBYTECODE=1 python3 -B - "$tmp" "$round" <<'PY'
 import sys
 from pathlib import Path
 from PIL import Image,ImageChops
@@ -48,7 +52,11 @@ for name in ("rewind-menu.png","rewind-game.png","rewind-last.png"):
     b=Image.open(root/"new"/name).convert("RGB")
     assert a.size==b.size==(1280,720)
     diff=ImageChops.difference(a,b).getbbox()
-    assert diff is None,(name,diff)
-    print("PASS R15 exact 100% standalone framebuffer",name,a.size)
+    if name=="rewind-menu.png" and int(sys.argv[2])>=16:
+        assert diff and 566<=diff[0]<diff[2]<=735 and 15<=diff[1]<diff[3]<=86,(name,diff)
+        print("PASS R16 Hub pixels differ only in the Dấu Vọng card",diff)
+    else:
+        assert diff is None,(name,diff)
+        print("PASS R15+ exact 100% standalone framebuffer",name,a.size)
 PY
 test ! -e "$XDG_CONFIG_HOME"

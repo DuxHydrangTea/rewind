@@ -19,6 +19,7 @@ draw_world_critical :: proc(g:^Game) {
 		if b.height==0 && custom_physics(g) { x=b.x }
 		render_quality_thorns(vw,x,b.y,tile.spikes)
 	}
+	if g.trace.layout.zone_count>0 { draw_trace_marks(g) }
 	for e in g.bodies[:g.count] {
 		if !render_echo_seen(vw,e) { continue }
 		b:=e.box

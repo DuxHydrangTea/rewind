@@ -41,8 +41,9 @@ RT_ABI :: rp.ABI
 RT_CUE_RESET :: rp.CUE_RESET
 RT_Tape :: struct {
 	n, active: int,
-	stage, mode, wind_id, water_id, rhythm_id, cable_id: u8,
+	stage, mode, wind_id, water_id, rhythm_id, cable_id, trace_id: u8,
 	cable_meta:[RL_META]byte,
+	trace_meta:[RD_META]byte,
 	rhythm_meta:[RR_META]byte,
 	start:f32,
 	verify,version:u64,
@@ -93,12 +94,13 @@ rt_state_hash :: proc(g:^Game) -> u64 {
 	if g.water_id>0 { h=rt_tide_finish_hash(g,h) }
 	if g.rhythm_id>0 { h=rt_rhythm_finish_hash(g,h) }
 	if g.cable_id>0 || g.cable.event_seq>0 { h=rt_cable_finish_hash(g,h) }
+	if g.trace_id>0 { h=rd_finish_hash(g,h) }
 	if g.pack!=nil { h=pk_terminal_hash(g,h) }
 	return rch_challenge_hash(g,h) if g.challenge.id>0 else h
 }
 
 record_input :: proc(r:^Run_Recorder,g:^Game,c:Controls) {
-	if r==nil || g.mode!=.Play || g.rhythm_practice || g.cable_practice { return }
+	if r==nil || g.mode!=.Play || g.rhythm_practice || g.cable_practice || g.trace_practice { return }
 	if g.rhythm_id>0 { rr_capture(&r.rhythm_proof,g) }
 	if g.pack!=nil {
 		if r.tape.pack!=nil && !g.pack.practice { rt_record_word(&r.tape,c) }
@@ -136,21 +138,28 @@ rt_begin :: proc(r:^Run_Recorder,g:^Game) {
 	t.n,t.stage,t.mode,t.start,t.wind_id,t.water_id,t.rhythm_id,t.cable_id=0,u8(g.stage),u8(g.difficulty),g.time,
 		u8(g.wind_id),u8(g.water_id),u8(g.rhythm_id),u8(g.cable_id)
 	t.valid,t.overflow,t.practice,t.active=false,false,g.practice,0
-	t.rhythm_meta,t.cable_meta={},{}
+	t.trace_id=u8(g.trace_id)
+	t.rhythm_meta,t.cable_meta,t.trace_meta={},{},{}
 	if g.rhythm_id>0 { t.rhythm_meta=rr_meta(g) }
 	if g.cable_id>0 { t.cable_meta=rl_initial_meta(g) }
-	t.version=rt_cable_hash(g.cable_id) if g.cable_id>0 else rt_rhythm_hash(g.rhythm_id) if g.rhythm_id>0 else rt_tide_hash(g.water_id) if g.water_id>0 else rt_station_hash(g.wind_id) if g.wind_id>0 else rec_sim_checksum()
+	if g.trace_id>0 { t.trace_meta=rd_initial_meta(g) }
+	t.version=rt_trace_hash(g.trace_id) if g.trace_id>0 else rt_cable_hash(g.cable_id) if g.cable_id>0 else rt_rhythm_hash(g.rhythm_id) if g.rhythm_id>0 else rt_tide_hash(g.water_id) if g.water_id>0 else rt_station_hash(g.wind_id) if g.wind_id>0 else rec_sim_checksum()
 }
 
 rt_finish :: proc(r:^Run_Recorder,g:^Game) {
 	t:=&r.tape
 	t.valid=!t.overflow && t.active>0 && t.active==g.ticks && g.mode==.Review
 	if g.cable_id>0 { rl_finish_meta(t,g) }
+	if g.trace_id>0 { rd_finish_meta(t,g) }
 	t.verify=rt_state_hash(g)
 }
 
 rt_header :: proc(t:^RT_Tape) -> [RT_HEAD]u8 {
 	if t.challenge.id>0 { return rch_header(t) }
+	if t.trace_id>0 {
+		return rp.native_header(RT_TRACE_MAGIC,t.trace_id,t.mode,t.practice,t.version,t.start,t.verify,
+			t.trace_meta[:],nil,t.data[:t.n])
+	}
 	magic:=RT_CABLE_MAGIC if t.cable_id>0 else RT_RHYTHM_MAGIC if t.rhythm_id>0 else RT_TIDE_MAGIC if t.water_id>0 else RT_WIND_MAGIC if t.wind_id>0 else RT_MAGIC
 	room:=t.cable_id if t.cable_id>0 else t.rhythm_id if t.rhythm_id>0 else t.water_id if t.water_id>0 else t.wind_id if t.wind_id>0 else t.stage
 	meta:=t.rhythm_meta[:] if t.rhythm_id>0 else nil
@@ -160,11 +169,11 @@ rt_header :: proc(t:^RT_Tape) -> [RT_HEAD]u8 {
 }
 
 rt_has_reset :: proc(t:^RT_Tape) -> bool {
-	return t.practice && t.challenge.id==0 && t.water_id==0 && t.rhythm_id==0 && t.cable_id==0 && t.pack==nil
+	return t.practice && t.challenge.id==0 && t.water_id==0 && t.rhythm_id==0 && t.cable_id==0 && t.trace_id==0 && t.pack==nil
 }
 
 rt_scope_room :: proc(t:^RT_Tape) -> int {
-	return rt_cable_scope(t) if t.cable_id>0 else rt_rhythm_scope(t) if t.rhythm_id>0 else rt_tide_scope(t) if t.water_id>0 else rt_station_scope(t) if t.wind_id>0 else int(t.stage)+1
+	return rt_trace_scope(t) if t.trace_id>0 else rt_cable_scope(t) if t.cable_id>0 else rt_rhythm_scope(t) if t.rhythm_id>0 else rt_tide_scope(t) if t.water_id>0 else rt_station_scope(t) if t.wind_id>0 else int(t.stage)+1
 }
 
 rt_export :: proc(r:^Run_Recorder) -> string {
@@ -204,7 +213,7 @@ rt_open_file :: proc(path:string) -> (^os.File,i64,string) {
 rt_parse_stamp :: proc(p:^RT_File_Stamp,t:^RT_Tape,known_version:^bool=nil,known_layout:^bool=nil) -> string {
 	t.valid,t.active=false,0
 	t.pack=nil
-	t.rhythm_id,t.cable_id=0,0
+	t.rhythm_id,t.cable_id,t.trace_id=0,0,0
 	t.challenge.id,t.challenge.board_n,t.challenge.board_hash=0,0,0
 	if known_layout!=nil { known_layout^=true }
 	size:=p.size
@@ -217,8 +226,9 @@ rt_parse_stamp :: proc(p:^RT_File_Stamp,t:^RT_Tape,known_version:^bool=nil,known
 	tide:=magic==RT_TIDE_MAGIC
 	rhythm:=magic==RT_RHYTHM_MAGIC
 	cable:=magic==RT_CABLE_MAGIC
+	trace:=magic==RT_TRACE_MAGIC
 	is_challenge:=magic==RCH_MAGIC
-	if (!wind && !tide && !rhythm && !cable && !is_challenge && magic!=RT_MAGIC) || h[7]>1 { return "unknown replay format" }
+	if (!wind && !tide && !rhythm && !cable && !trace && !is_challenge && magic!=RT_MAGIC) || h[7]>1 { return "unknown replay format" }
 	if h[5]>=3 { return "unknown scope, room or difficulty" }
 	words:=rt_get32(h,20)
 	n:=int(words)
@@ -239,6 +249,18 @@ rt_parse_stamp :: proc(p:^RT_File_Stamp,t:^RT_Tape,known_version:^bool=nil,known
 		}
 		if z.outcome.ticks!=n { return "claimed challenge time conflicts with inputs" }
 		t.stage,t.wind_id,t.water_id=0,0,0
+	} else if trace {
+		if !rp.native_header_length(size,words,magic) || h[7]!=1 || rt_get32(h,16)!=0 ||
+		   !rd_meta_shape(p.meta[:],int(h[4]),n) { return "invalid trace scope, replay metadata or size" }
+		supported=supported && v==rt_trace_hash(int(h[4]))
+		if !supported && known_version==nil { return "different trace simulation version" }
+		if supported {
+			layout_ok:=rd_layout_matches(int(h[4]),&p.meta)
+			if known_layout!=nil { known_layout^=layout_ok }
+			else if !layout_ok { return "different trace room or geometry" }
+		}
+		t.stage,t.wind_id,t.water_id,t.rhythm_id,t.cable_id,t.trace_id=0,0,0,0,0,h[4]
+		t.trace_meta=p.meta
 	} else if cable {
 		if !rp.native_header_length(size,words,magic) || h[7]!=1 || start!=0 ||
 		   !rl_meta_shape(p.meta[:],int(h[4]),n) { return "invalid cable scope, replay metadata or size" }
@@ -350,7 +372,8 @@ rt_start_room :: proc(t:^RT_Tape,g:^Game) {
 		return
 	}
 	g^=Game{time=t.start,difficulty=Difficulty(t.mode),practice=t.practice}
-	if t.cable_id>0 { launch_cable(g,int(t.cable_id),false) }
+	if t.trace_id>0 { launch_trace(g,int(t.trace_id),false) }
+	else if t.cable_id>0 { launch_cable(g,int(t.cable_id),false) }
 	else if t.rhythm_id>0 { launch_rhythm(g,int(t.rhythm_id),false) }
 	else if t.water_id>0 { launch_water(g,int(t.water_id)) }
 	else if t.wind_id>0 { launch_wind(g,int(t.wind_id)) }
@@ -398,7 +421,8 @@ replay_file_entry :: proc(args:[]string, visual:bool) {
 	}
 	if err:=rt_load(args[2],t); err!="" { fmt.eprintln("Replay rejected:",err); os.exit(2) }
 	if !rt_replay_verify(t) { fmt.eprintln("Replay rejected: simulation does not reach its stated finish"); os.exit(2) }
-	if t.challenge.id>0 { fmt.println("Reconstructed local challenge",t.challenge.id,"/ room",t.challenge.room,"/ passed",t.challenge.outcome.passed,"/ no profile changes") }
+	if t.trace_id>0 { fmt.println("Verified Dau Vong replay / Station",rt_trace_scope(t),"/",t.n,"frames /",t.active,"active ticks / no profile changes") }
+	else if t.challenge.id>0 { fmt.println("Reconstructed local challenge",t.challenge.id,"/ room",t.challenge.room,"/ passed",t.challenge.outcome.passed,"/ no profile changes") }
 	else if t.cable_id>0 { fmt.println("Verified Ga Cap replay / Station",rt_cable_scope(t),"/",t.n,"frames /",t.active,"active ticks / no profile changes") }
 	else if t.rhythm_id>0 { fmt.println("Verified Dai Nhip replay / Station",rt_rhythm_scope(t),"/",t.n,"frames /",t.active,"active ticks / no profile changes") }
 	else if t.water_id>0 { fmt.println("Verified Thuy Trieu replay / Station",rt_tide_scope(t),"/",t.n,"frames /",t.active,"active ticks / no profile changes") }

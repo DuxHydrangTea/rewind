@@ -70,9 +70,19 @@ editor_serialize :: proc(r:^Editor_Room,tape:[]u8,metadata:^Editor_Metadata=nil,
 			if !editor_cable_coord(c) || !editor_cable_coord(r.cable_echo[i]) { return nil }
 			links[i*2],links[i*2+1]=int(c),int(r.cable_echo[i])
 		}
-		d.version,d.cable_rails,d.cable_links=ED_VERSION,rails[:],links[:]
+		d.version,d.cable_rails,d.cable_links=ED_CABLE_VERSION,rails[:],links[:]
 	}
-	if r.mix { d.version,d.mix=ED_VERSION,true }
+	if r.mix { d.version,d.mix=ED_CABLE_VERSION,true }
+	trace:[workshop.TRACE_WIRE_FIELDS]int
+	if workshop.Has_Trace(r) {
+		if r.mix { return nil }
+		for channel,i in r.trace_channels {
+			if !workshop.Valid_Trace_Channel(channel) { return nil }
+			fields:=workshop.Trace_Fields(channel)
+			copy(trace[i*workshop.TRACE_FIELDS:],fields[:])
+		}
+		d.version,d.trace_channels=ED_VERSION,trace[:]
+	}
 	output,err:=json.marshal(d)
 	if err!=nil || len(output)>ED_FILE_CAP { delete(output); return nil }
 	return output
@@ -99,11 +109,12 @@ editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=f
 	defer delete(d.rhythm_parts)
 	defer delete(d.cable_rails)
 	defer delete(d.cable_links)
+	defer delete(d.trace_channels)
 	if err!=nil { return false }
 	if source_version!=nil { source_version^=d.version }
 	if d.version<1 || d.version>ED_VERSION || len(d.cells)!=ED_SIZE || len(d.inputs)>ED_PROOF_CAP { return false }
 	mixed,present:=d.mix.(bool)
-	if present && (!mixed || d.version!=ED_VERSION) { return false }
+	if present && (!mixed || d.version!=ED_CABLE_VERSION) { return false }
 	if d.version==1 { d.switch_cell,d.gate_cell=-1,-1 }
 	if d.version>=4 && len(d.devices)!=ED_SIZE { return false }
 	if d.version<4 {
@@ -155,7 +166,7 @@ editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=f
 		}
 	}
 	if len(d.cable_rails)>0 || len(d.cable_links)>0 {
-		if d.version!=ED_VERSION || len(d.cable_rails)!=ED_CABLE_RAIL_FIELDS || len(d.cable_links)!=ED_CABLE_LINK_FIELDS { return false }
+		if d.version<ED_CABLE_VERSION || len(d.cable_rails)!=ED_CABLE_RAIL_FIELDS || len(d.cable_links)!=ED_CABLE_LINK_FIELDS { return false }
 		for i in 0..<ED_CABLE_RAILS {
 			a:=d.cable_rails[i*5:i*5+5]
 			for k in a[:4] { if k<0 || k>255 { return false } }
@@ -169,6 +180,16 @@ editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=f
 			if a<0 || a>ED_SIZE || b<0 || b>ED_SIZE { return false }
 			room.cable_switch[i],room.cable_echo[i]=u8(a),u8(b)
 		}
+	}
+	if (len(d.trace_channels)>0)!=(d.version==ED_VERSION) { return false }
+	if len(d.trace_channels)>0 {
+		if len(d.trace_channels)!=workshop.TRACE_WIRE_FIELDS { return false }
+		for &channel,i in room.trace_channels {
+			c,ok:=workshop.Read_Trace_Fields(d.trace_channels[i*workshop.TRACE_FIELDS:(i+1)*workshop.TRACE_FIELDS])
+			if !ok { return false }
+			channel=c
+		}
+		if !workshop.Has_Trace(&room) { return false }
 	}
 	m:=editor_default_metadata()
 	if !editor_notes_set(&m.notes,d.author_notes) { return false }

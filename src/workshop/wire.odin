@@ -20,6 +20,7 @@ Wire_Room :: struct {
 	cable_rails:[]int `json:"cable_rails,omitempty"`,
 	cable_links:[]int `json:"cable_links,omitempty"`,
 	mix:union{bool} `json:"mix,omitempty"`,
+	trace_channels:[]int `json:"trace_channels,omitempty"`,
 }
 
 // The cap applies before parsing. Bound recursion too, including unknown keys.
@@ -81,6 +82,22 @@ Validate_Wire :: proc(bytes:[]byte) -> bool {
 				n,integer:=item.(json.Integer)
 				if !integer || n<0 || n>CABLE_MAX { return false }
 			}
+		case "trace_channels":
+			items,ok:=v.(json.Array)
+			if !ok || len(items)!=TRACE_WIRE_FIELDS { return false }
+			any_authored:=false
+			for i in 0..<TRACE_CHANNEL_CAP {
+				fields:[TRACE_FIELDS]int
+				for item,j in items[i*TRACE_FIELDS:(i+1)*TRACE_FIELDS] {
+					n,integer:=item.(json.Integer)
+					if !integer || n<0 || n>TRACE_GATE_MAX { return false }
+					fields[j]=int(n)
+				}
+				channel,valid:=Read_Trace_Fields(fields[:])
+				if !valid { return false }
+				any_authored=any_authored || channel!=(Trace_Channel{})
+			}
+			if !any_authored { return false }
 		case "mix":
 			enabled,ok:=v.(json.Boolean)
 			if !ok || !enabled { return false }
@@ -99,7 +116,9 @@ Validate_Wire :: proc(bytes:[]byte) -> bool {
 		if key not_in obj { return false }
 	}
 	if obj["version"].(json.Integer)>=4 && "devices" not_in obj { return false }
-	if "mix" in obj && obj["version"].(json.Integer)!=ROOM_VERSION { return false }
+	ver:=obj["version"].(json.Integer)
+	if "mix" in obj && ver!=CABLE_VERSION { return false }
+	if ("trace_channels" in obj)!=(ver==ROOM_VERSION) { return false }
 	has_basins:="water_basins" in obj
 	has_valves:="water_valves" in obj
 	if has_basins!=has_valves || (has_basins && obj["version"].(json.Integer)<TIDE_VERSION) { return false }
@@ -108,7 +127,7 @@ Validate_Wire :: proc(bytes:[]byte) -> bool {
 	if has_groups!=has_parts || (has_groups && obj["version"].(json.Integer)<RHYTHM_VERSION) { return false }
 	has_rails:="cable_rails" in obj
 	has_links:="cable_links" in obj
-	if has_rails!=has_links || (has_rails && obj["version"].(json.Integer)<ROOM_VERSION) { return false }
+	if has_rails!=has_links || (has_rails && ver<CABLE_VERSION) { return false }
 	if obj["version"].(json.Integer)>1 {
 		if "switch_cell" not_in obj || "gate_cell" not_in obj { return false }
 	} else {
@@ -178,6 +197,15 @@ Layout_Checksum :: proc(r:^Room) -> u64 {
 		}
 	}
 	if r.mix { h=(h~u64(0xED))*0x100000001b3 }
+	if Has_Trace(r) {
+		h=(h~u64(0xE9))*0x100000001b3
+		for ch in r.trace_channels {
+			for v in Trace_Fields(ch) {
+				h=(h~u64(u8(v)))*0x100000001b3
+				h=(h~u64(u8(v>>8)))*0x100000001b3
+			}
+		}
+	}
 	return h
 }
 

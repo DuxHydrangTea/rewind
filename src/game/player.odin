@@ -33,8 +33,8 @@ solve_y :: proc(p:^Player, target:Rect, id:int) {
 	p.vy=0
 }
 
-room_solids :: proc(g:^Game) -> [RHYTHM_BASE+RHYTHM_SOLIDS]Rect {
-	out:[RHYTHM_BASE+RHYTHM_SOLIDS]Rect
+room_solids :: proc(g:^Game) -> [TRACE_BASE+TRACE_GATES]Rect {
+	out:[TRACE_BASE+TRACE_GATES]Rect
 	for t,i in g.level.tiles[:g.level.count] { if tile_active(g,i) { out[i]=t.box } }
 	for e,i in g.bodies[:g.count] { out[ECHO_BASE+i]=e.box }
 	for b,i in extra_solids(g) { out[AUX_BASE+i]=b }
@@ -43,6 +43,9 @@ room_solids :: proc(g:^Game) -> [RHYTHM_BASE+RHYTHM_SOLIDS]Rect {
 	}
 	if g.rhythm.layout.group_count>0 {
 		for b,i in rhythm_solid_boxes(g) { out[RHYTHM_BASE+i]=b }
+	}
+	if g.trace.layout.gate_count>0 {
+		for b,i in trace_solid_boxes(g) { out[TRACE_BASE+i]=b }
 	}
 	return out
 }
@@ -117,6 +120,9 @@ advance_player :: proc(g: ^Game, cmd: Controls) {
 	if g.rhythm.layout.group_count>0 && dx!=0 {
 		for box in rhythm_solid_boxes(g) { if x_candidate(p,box) { solve_x(p,box,dx) } }
 	}
+	if g.trace.layout.gate_count>0 && dx!=0 {
+		for box in trace_solid_boxes(g) { if x_candidate(p,box) { solve_x(p,box,dx) } }
+	}
 	p.ground = GROUND_AIR
 	pre_y:=p.body.y
 	p.body.y += p.vy*STEP
@@ -131,6 +137,9 @@ advance_player :: proc(g: ^Game, cmd: Controls) {
 	for box,i in aux { if y_candidate(p,box) { solve_y(p,box,AUX_BASE+i) } }
 	if g.rhythm.layout.group_count>0 {
 		for box,i in rhythm_solid_boxes(g) { if y_candidate(p,box) { solve_y(p,box,RHYTHM_BASE+i) } }
+	}
+	if g.trace.layout.gate_count>0 {
+		for box,i in trace_solid_boxes(g) { if y_candidate(p,box) { solve_y(p,box,TRACE_BASE+i) } }
 	}
 	if g.stage==3 && p.ground==3 && g.serial==1 && g.mechanisms.high_power { g.route_high=true }
 }

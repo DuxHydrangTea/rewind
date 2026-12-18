@@ -24,7 +24,7 @@ pk_mixed_room :: proc(l:^Pack_Layout,index:int) -> bool {
 
 // Separate identity for the new explicitly opted-in physics. The RPR1
 // framing remains the same; historical ordinary-pack versions stay exact.
-pk_mixed_engine :: proc() -> u64 {
+pk_mixed_engine_raw :: proc() -> u64 {
 	h:=hash.fnv64a(transmute([]byte)string("RPR1 mixed ordered trace/v1"),pk_engine())
 	h=engine_source_fingerprint(#load("mixed.odin"),h)
 	h=engine_source_fingerprint(#load("game.odin"),h)
@@ -35,6 +35,11 @@ pk_mixed_engine :: proc() -> u64 {
 	h=engine_source_fingerprint(#load("editor_checks.odin"),h)
 	h=engine_source_fingerprint(#load("../workshop/mixed.odin"),h)
 	return engine_source_fingerprint(#load("../workshop/wire.odin"),h)
+}
+
+pk_mixed_engine :: proc() -> u64 {
+	raw:=pk_mixed_engine_raw()
+	return TRACE_MIXED_IDENTITY[1] if raw==TRACE_MIXED_IDENTITY[0] else raw
 }
 
 pk_engine_for :: proc(l:^Pack_Layout,index:int) -> u64 {

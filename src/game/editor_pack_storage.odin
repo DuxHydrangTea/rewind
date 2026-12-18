@@ -23,6 +23,7 @@ editor_pack_unique :: proc(l:^Pack_Layout) -> bool {
 	keys:[ED_PACK_ROOMS]Editor_Portable_Digest
 	no_proof:Editor_Proof
 	for &r,i in l.rooms[:l.count] {
+		if editor_trace_present(&r.board) { return false }
 		keys[i]=editor_portable_identity(&r.board,&r.meta,&no_proof).layout
 		for j in 0..<i {
 			if keys[j]==keys[i] && r.meta.rules==l.rooms[j].meta.rules { return false }
@@ -103,7 +104,7 @@ editor_pack_source :: proc(folder,name:string,r:^Pack_Room,p:^Editor_Proof) -> (
 	defer delete(path)
 	if path=="" { return false,false }
 	incoming:Editor_Pending_Proof
-	if !editor_read_file(path,&r.board,p,true,&r.meta,false,&incoming) { return false,false }
+	if !editor_read_file(path,&r.board,p,true,&r.meta,false,&incoming) || editor_trace_present(&r.board) { return false,false }
 	r.meta.notes={}
 	if incoming.bad { return true,true }
 	p^=incoming.proof

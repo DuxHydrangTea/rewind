@@ -48,6 +48,30 @@ gần bóng xanh số 1, nhảy lên đó rồi nhảy thêm một lần sang g�
 vòng vàng. Bấm V nếu muốn xem mẫu. Cờ chuyển từ trắng sang xanh khi đã lưu
 checkpoint; biểu tượng mũ vàng góc phải là mạng còn lại.
 
+## Dấu Vọng (bảy phòng tùy chọn)
+
+Ở hub, bấm **Ctrl+F10** hoặc chọn thẻ **Dấu Vọng**. Chọn phòng bằng chuột,
+**Enter** để chơi hoặc **Tab** để luyện không ghi kết quả. Tử nạn trong vùng
+có dấu vẫn để lại một bóng rắn, đồng thời ghi tối đa **2 giây** đường đã đi.
+Bấm **E** ở nút đúng kênh để phát dấu vọng một lần. Hình nét đứt không có
+va chạm: bạn đi xuyên được, không đứng lên được. Chỉ dấu vọng đúng kênh
+mở cửa liên kết; tùy phòng, cửa mở theo bộ đếm hoặc khóa ở trạng thái mở.
+Các dấu đang phát và bộ đếm đứng yên trong hoạt ảnh tua, sau đó tiếp tục;
+chơi lại phòng xóa chúng.
+
+Trong Workshop, **Ctrl+L** mở cọ Dấu Vọng; **J** đổi vùng ghi/nút/cảm
+biến/cửa, **, / .** chọn kênh, **[ / ]** đổi thời lượng, **F** đổi cửa
+chốt/có giờ. Chỉ phòng có Dấu Vọng dùng V9; bản nháp chưa đủ thiết bị không
+được coi là đã kiểm chứng. V9 Dấu Vọng xuất/nhập phòng riêng, không gộp với
+luật E phối hợp cũ hoặc Pack.
+
+```sh
+./ghost_ledger --verify-trace
+./ghost_ledger --verify-replay /duong/dan/dau-vong.rewind
+```
+
+Bản Linux: `dist/rewind-lan-16`, gói `dist/rewind-lan-16-linux-x86_64.tar.gz`.
+
 ## Chất lượng cảnh (LAN15)
 
 Mở **F1 → Chất lượng cảnh**. So sánh **50% / 75% / 100%** trên cùng

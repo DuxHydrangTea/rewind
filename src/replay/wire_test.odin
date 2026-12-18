@@ -36,7 +36,7 @@ native_header_and_word_bounds :: proc(t:^testing.T) {
 scope_sizes_and_mutations :: proc(t:^testing.T) {
 	p:[NATIVE_HEAD+NATIVE_META+3+1]byte
 	words := [?]byte{2}
-	variant := [?]u32{MAGIC_CAMPAIGN,MAGIC_WIND,MAGIC_TIDE,MAGIC_RHYTHM,MAGIC_CABLE,MAGIC_CHALLENGE}
+	variant := [?]u32{MAGIC_CAMPAIGN,MAGIC_WIND,MAGIC_TIDE,MAGIC_RHYTHM,MAGIC_CABLE,MAGIC_TRACE,MAGIC_CHALLENGE}
 	for magic in variant {
 		meta,board:=p[:0],p[:0]
 		if has_meta(magic) { meta=p[NATIVE_HEAD:NATIVE_HEAD+NATIVE_META] }

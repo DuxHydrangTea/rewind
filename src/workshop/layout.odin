@@ -6,7 +6,8 @@ CELL_COUNT :: COLS*ROWS
 WORLD_CELL :: 64
 FERRY_TRAVEL :: 2*WORLD_CELL
 PROOF_CAP :: 120*90
-ROOM_VERSION :: 8
+ROOM_VERSION :: 9
+CABLE_VERSION :: 8
 RHYTHM_VERSION :: 7
 TIDE_VERSION :: 6
 DRY_VERSION :: 5
@@ -27,6 +28,7 @@ Room :: struct {
 	cable_rails:[CABLE_RAILS]Cable_Rail,
 	cable_switch,cable_echo:[CABLE_GROUPS]u8,
 	mix: bool,
+	trace_channels:[TRACE_CHANNEL_CAP]Trace_Channel,
 }
 Input_Proof :: struct {
 	checksum,goal_checksum: u64,

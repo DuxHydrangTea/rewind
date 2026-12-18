@@ -33,7 +33,7 @@ pack_seal :: proc(l:^Pack_Layout) -> bool {
 	editor_digest_num(&c,l.count)
 	for &r,i in l.rooms[:l.count] {
 		if r.name_len<1 || r.name_len>PACK_NAME_CAP || !pack_valid_name(pack_room_name(&r)) ||
-		   !editor_room_rules_valid(r.meta.rules) || editor_check(&r.board).problem!="" ||
+		   !editor_room_rules_valid(r.meta.rules) || editor_trace_present(&r.board) || editor_check(&r.board).problem!="" ||
 		   r.meta.notes.len<0 || r.meta.notes.len>ED_NOTE_CAP { return false }
 		copy_notes:Editor_Notes
 		if !editor_notes_set(&copy_notes,editor_notes_text(&r.meta.notes)) { return false }
@@ -119,7 +119,7 @@ pack_decode :: proc(data:[]byte,layout:^Pack_Layout) -> bool {
 		pending:Editor_Pending_Proof
 		proof:Editor_Proof
 		if !editor_deserialize(doc,&r.board,&proof,true,&r.meta,false,&pending) ||
-		   pending.bad || pending.proof.len!=0 || pending.claim!=0 || proof.len!=0 { return false }
+		   pending.bad || pending.proof.len!=0 || pending.claim!=0 || proof.len!=0 || editor_trace_present(&r.board) { return false }
 		// Reject duplicate JSON keys/noncanonical blocks, not just malformed
 		// geometry after the parser would have dropped those fields.
 		canonical:=editor_serialize(&r.board,nil,&r.meta)

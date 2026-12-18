@@ -7,7 +7,7 @@ RT_STRIDE :: 3600
 RT_MAX_SEEK :: 8
 RT_FRAME_BUDGET :: 192
 RT_MAX_MARKS :: RT_LIMIT
-RT_Milestone :: union { Device_Event, Water_Event, Rhythm_Event, Cable_Event, PK_Mixed_Event }
+RT_Milestone :: union { Device_Event, Water_Event, Rhythm_Event, Cable_Event, Trace_Event, PK_Mixed_Event }
 RT_Mark :: struct { frame:int, death,beacon:bool, event:RT_Milestone }
 RT_Snapshot :: struct {frame:int,g:Game}
 RT_Index :: struct {
@@ -41,18 +41,22 @@ rt_verify_begin :: proc(t:^RT_Tape,job:^RT_Validation,index:^RT_Index,cache:=tru
 	job.frame,job.state=0,.Bad
 	job.rhythm_proof={}
 	if t==nil || !t.valid || t.n<=0 || t.n>RT_LIMIT || t.n>len(t.data) ||
-	   t.stage>=ROOM_COUNT || t.mode>=3 || t.wind_id>RT_WIND_COUNT || t.water_id>RT_TIDE_COUNT || t.rhythm_id>RT_RHYTHM_COUNT || t.cable_id>RT_CABLE_COUNT ||
+	   t.stage>=ROOM_COUNT || t.mode>=3 || t.wind_id>RT_WIND_COUNT || t.water_id>RT_TIDE_COUNT || t.rhythm_id>RT_RHYTHM_COUNT || t.cable_id>RT_CABLE_COUNT || t.trace_id>RT_TRACE_COUNT ||
 	   (t.challenge.id>0 && !rch_id_ok(t.challenge.id)) || ((t.wind_id>0 || t.water_id>0) && (!t.practice || t.start!=0)) ||
 	   (t.water_id>0 && (t.wind_id>0 || t.challenge.id>0 || t.active!=t.n)) || t.active<=0 || t.active>t.n ||
 	   !(t.start>=0 && t.start<=86400*7) { return }
 	if t.pack!=nil && (!pk_identity_ok(t.pack.layout,t.pack.index) || t.practice || t.start!=0 ||
-	   t.active!=t.n || t.challenge.id!=0 || t.wind_id!=0 || t.water_id!=0 || t.rhythm_id!=0 || t.cable_id!=0 || !pk_version_for(t.pack.layout,t.pack.index,t.version)) { return }
+	   t.active!=t.n || t.challenge.id!=0 || t.wind_id!=0 || t.water_id!=0 || t.rhythm_id!=0 || t.cable_id!=0 || t.trace_id!=0 || !pk_version_for(t.pack.layout,t.pack.index,t.version)) { return }
 	if t.rhythm_id>0 && (!t.practice || t.start!=0 || t.active!=t.n || t.wind_id!=0 ||
 	   t.water_id!=0 || t.cable_id!=0 || t.challenge.id!=0 || !rt_rhythm_version_ok(int(t.rhythm_id),t.version)) { return }
 	if t.cable_id>0 && (!t.practice || t.start!=0 || t.active!=t.n || t.wind_id!=0 ||
 	   t.water_id!=0 || t.rhythm_id!=0 || t.challenge.id!=0 || t.version!=rt_cable_hash(int(t.cable_id)) ||
 	   !rl_meta_shape(t.cable_meta[:],int(t.cable_id),t.n)) { return }
+	if t.trace_id>0 && (!t.practice || t.start!=0 || t.active!=t.n || t.wind_id!=0 ||
+	   t.water_id!=0 || t.rhythm_id!=0 || t.cable_id!=0 || t.challenge.id!=0 ||
+	   t.version!=rt_trace_hash(int(t.trace_id)) || !rd_meta_shape(t.trace_meta[:],int(t.trace_id),t.n)) { return }
 	rt_start_room(t,&job.g)
+	if t.trace_id>0 && (job.g.trace_id!=int(t.trace_id) || !rd_initial_matches(&job.g,&t.trace_meta)) { return }
 	if t.cable_id>0 && (job.g.cable_id!=int(t.cable_id) || !rl_initial_matches(&job.g,&t.cable_meta)) { return }
 	if t.rhythm_id>0 && (job.g.rhythm_id!=int(t.rhythm_id) || rr_meta(&job.g)!=t.rhythm_meta) { return }
 	job.state=.Pending
@@ -90,6 +94,7 @@ rt_verify_batch :: proc(t:^RT_Tape,job:^RT_Validation,index:^RT_Index,budget:int
 	ok:=g.mode==.Review && g.ticks==t.active && rt_state_hash(g)==t.verify && g.rec==nil
 	if ok && t.pack!=nil { ok=pk_final_matches(t,g) }
 	if ok && t.cable_id>0 { ok=rl_final_matches(t,g) }
+	if ok && t.trace_id>0 { ok=rd_final_matches(t,g) }
 	if ok && t.challenge.id>0 {
 		z:=&t.challenge
 		ok=g.challenge.outcome==z.outcome && g.challenge.layout==z.layout && g.challenge.rules==z.rules
@@ -100,6 +105,7 @@ rt_verify_batch :: proc(t:^RT_Tape,job:^RT_Validation,index:^RT_Index,budget:int
 		if g.water_id>0 { rt_insert_tide_marks(t,index,g) }
 		if g.rhythm_id>0 { rt_insert_rhythm_marks(t,index,&job.rhythm_proof) }
 		if g.cable_id>0 { rt_insert_cable_marks(t,index,g) }
+		if g.trace_id>0 { rt_insert_trace_marks(t,index,g) }
 		if g.pack!=nil && g.mixed.enabled { pk_mixed_insert_marks(index,g) }
 	}
 	job.state=.Good if ok else .Bad
@@ -159,6 +165,14 @@ rt_insert_rhythm_marks :: proc(t:^RT_Tape,index:^RT_Index,p:^RR_Proof) {
 rt_insert_cable_marks :: proc(t:^RT_Tape,index:^RT_Index,g:^Game) {
 	p:RL_Proof
 	rl_events(g,&p)
+	for e in p.events[:p.n] {
+		if e.tick<=t.n { rt_insert_mark(index,{frame=e.tick,event=e}) }
+	}
+}
+
+rt_insert_trace_marks :: proc(t:^RT_Tape,index:^RT_Index,g:^Game) {
+	p:RD_Proof
+	rd_events(g,&p)
 	for e in p.events[:p.n] {
 		if e.tick<=t.n { rt_insert_mark(index,{frame=e.tick,event=e}) }
 	}
@@ -258,6 +272,7 @@ rt_validate_confirm :: proc(t:^RT_Tape) -> bool {
 rt_display_room_vi :: proc(t:^RT_Tape) -> string {
 	if t.pack!=nil { return "Phát lại gói màn đã kiểm chứng" }
 	if t.challenge.id>0 { return rch_heading(&t.challenge) }
+	if t.trace_id>0 { return rt_trace_name(int(t.trace_id)) }
 	if t.cable_id>0 { a:=CABLE_NAMES_VI; return a[clamp(int(t.cable_id),1,len(a))-1] }
 	if t.rhythm_id>0 { a:=RHYTHM_NAMES_VI; return a[clamp(int(t.rhythm_id),1,len(a))-1] }
 	if t.water_id>0 { a:=WATER_ROOM_VI; return a[clamp(int(t.water_id),1,len(a))-1] }
@@ -283,13 +298,13 @@ rt_confirm_card :: proc(t:^RT_Tape, hint:string) {
 	block(168,131,944,439,alpha(INK,240))
 	ui_face_center("Replay details","Chi tiết bản phát lại",W/2,168,4.3,LIGHT)
 	rooms:=ROOMS
-	heading:=rt_cable_name(int(t.cable_id)) if t.cable_id>0 else rt_rhythm_name(int(t.rhythm_id)) if t.rhythm_id>0 else rt_tide_name(int(t.water_id)) if t.water_id>0 else rt_scope_name(int(t.wind_id)) if t.wind_id>0 else rooms[t.stage]
+	heading:=rt_trace_name(int(t.trace_id)) if t.trace_id>0 else rt_cable_name(int(t.cable_id)) if t.cable_id>0 else rt_rhythm_name(int(t.rhythm_id)) if t.rhythm_id>0 else rt_tide_name(int(t.water_id)) if t.water_id>0 else rt_scope_name(int(t.wind_id)) if t.wind_id>0 else rooms[t.stage]
 	if t.challenge.id>0 { heading=rch_heading(&t.challenge) }
 	if t.pack!=nil { heading="EXACT PACK REPLAY" }
 	ui_face_center(heading,rt_display_room_vi(t),W/2,247,2.8,TEAL)
 	buf:[120]u8
 	difficulty:=[3]string{"STANDARD","ASSIST","HARD"}
-	label:="CABLE" if t.cable_id>0 else "RHYTHM" if t.rhythm_id>0 else "TIDE" if t.water_id>0 else "STATION" if t.wind_id>0 else "PRACTICE" if t.practice else "CAMPAIGN"
+	label:="AFTERIMAGE" if t.trace_id>0 else "CABLE" if t.cable_id>0 else "RHYTHM" if t.rhythm_id>0 else "TIDE" if t.water_id>0 else "STATION" if t.wind_id>0 else "PRACTICE" if t.practice else "CAMPAIGN"
 	room:=rt_scope_room(t)
 	descr:=fmt.bprintf(buf[:],"ROOM %d / %s / %s / %d INPUT FRAMES",room,label,difficulty[t.mode],t.n)
 	if t.valid { descr=fmt.bprintf(buf[:],"ROOM %d / %s / %s / %.2f ACTIVE S",room,label,difficulty[t.mode],f32(t.active)*STEP) }
@@ -310,18 +325,20 @@ rt_confirm_card :: proc(t:^RT_Tape, hint:string) {
 	if t.water_id>0 { vi_label="Trạm Thủy Triều" }
 	if t.rhythm_id>0 { vi_label="Đài Nhịp" }
 	if t.cable_id>0 { vi_label="Ga Cáp" }
+	if t.trace_id>0 { vi_label="Dấu Vọng" }
 	vibuf:[156]u8
 	vi:=fmt.bprintf(vibuf[:],"Màn %d / %s / %s / %d bước",room,vi_label,ui_difficulty_vi(Difficulty(t.mode)),t.n)
 	if t.valid { vi=fmt.bprintf(vibuf[:],"Màn %d / %s / %s / %.2f giây chơi",room,vi_label,ui_difficulty_vi(Difficulty(t.mode)),f32(t.active)*STEP) }
 	if t.pack!=nil { vi=fmt.bprintf(vibuf[:],"Màn %d/%d / %s / %d thao tác",t.pack.index+1,t.pack.layout.count,ui_difficulty_vi(Difficulty(t.mode)),t.n) }
 	if t.challenge.id>0 { vi="Khi mở sẽ kiểm tra lại kết quả và điều kiện thử thách" }
 	ui_face_center(descr,vi,W/2,292,2.0,LIGHT)
-	version_text:="MATCHED CABLE ROOM / ENGINE" if t.cable_id>0 else "MATCHED RHYTHM ROOM / PERIOD SNAPSHOT" if t.rhythm_id>0 else "MATCHED TIDE LAYOUT / VERSION" if t.water_id>0 else "ACCEPTED STATION VERSION" if t.wind_id>0 else "MATCHED SIMULATION VERSION" if t.version==rec_sim_checksum() else "COMPATIBLE EARLIER REPLAY VERSION"
+	version_text:="MATCHED OPTICAL ROOM / ENGINE" if t.trace_id>0 else "MATCHED CABLE ROOM / ENGINE" if t.cable_id>0 else "MATCHED RHYTHM ROOM / PERIOD SNAPSHOT" if t.rhythm_id>0 else "MATCHED TIDE LAYOUT / VERSION" if t.water_id>0 else "ACCEPTED STATION VERSION" if t.wind_id>0 else "MATCHED SIMULATION VERSION" if t.version==rec_sim_checksum() else "COMPATIBLE EARLIER REPLAY VERSION"
 	checksum:=fmt.bprintf(buf[:],"%s %016X",version_text,t.version)
 	if t.challenge.id>0 {
 		checksum=fmt.bprintf(buf[:],"%s %016X / ENGINE %016X",
 			"EXACT LAYOUT" if t.valid else "CLAIMED LAYOUT",t.challenge.layout,t.version)
 	}
+	if t.trace_id>0 { checksum=fmt.bprintf(buf[:],"OPTICAL LAYOUT %016X / ENGINE %016X",rt_get64(t.trace_meta[:],0),t.version) }
 	if t.cable_id>0 {
 		checksum=fmt.bprintf(buf[:],"CABLE GEOMETRY %016X / ENGINE %016X",rt_get64(t.cable_meta[:],0),t.version)
 	}
@@ -330,6 +347,7 @@ rt_confirm_card :: proc(t:^RT_Tape, hint:string) {
 		checksum=fmt.bprintf(buf[:],"MATCHED ROOM %016X / ENGINE %016X",editor_checksum(&r.board),t.version)
 	}
 	verify_vi:=fmt.bprintf(vibuf[:],"Mã mô phỏng %016X",t.version)
+	if t.trace_id>0 { verify_vi=fmt.bprintf(vibuf[:],"Bố cục quang %016X / Mô phỏng %016X",rt_get64(t.trace_meta[:],0),t.version) }
 	if t.cable_id>0 { verify_vi=fmt.bprintf(vibuf[:],"Bố cục cáp %016X / Mô phỏng %016X",rt_get64(t.cable_meta[:],0),t.version) }
 	ui_face_center(checksum,verify_vi,W/2,350,1.85,GOLD)
 	ui_face_center("Input checksum checked / View only / No save changes" if t.valid else
@@ -397,6 +415,7 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 		if g.water_id>0 { help,vi="Red death / Teal beacon / Gold valve / White float","Đỏ mất mạng / Xanh mốc lưu / Vàng van / Trắng bóng nổi" }
 		if g.rhythm_id>0 { help,vi="Gold phase / White brake / T: active tick","Vàng đổi pha / Trắng phanh / T: nhịp đang chơi" }
 		if g.cable_id>0 { help,vi="Teal grip / Gold branch / White release","Xanh bám cáp / Vàng rẽ nhánh / Trắng buông" }
+		if g.trace_id>0 { help,vi="Teal create / Violet playback / Gold sensor","Xanh tạo dấu / Tím phát / Vàng cảm biến" }
 		if g.pack!=nil && g.mixed.enabled { help,vi="Wind / Water / Rhythm / Cable / Selection","Gió / Nước / Nhịp / Cáp / Lựa chọn" }
 		ui_face_center(help,vi,W/2,64,1.49,LIGHT)
 	}
@@ -419,6 +438,14 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 			y:=f32(76)
 			if rr_brake(e) { y=70 }
 			block(f32(x)-1,y,3,10,rr_color(e))
+		} else if e,trace:=m.event.(Trace_Event); trace {
+			y:=f32(68+4*clamp(e.channel,0,3))
+			// Playback, sensor and gate commonly share a tick. Keep all
+			// three distinguishable instead of painting over the sensor.
+			dx:=f32(0)
+			if e.kind==.Activate { dx=-2 }
+			else if e.kind==.Gate_Open || e.kind==.Gate_Close { dx=2 }
+			block(f32(x)+dx,y,2,4,rd_color(e))
 		} else if e,cable:=m.event.(Cable_Event); cable {
 			y:=f32(76)
 			if e.kind==.Branch { y=69 }
@@ -430,9 +457,9 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 		}
 	}
 	mixed_trace:=g.pack!=nil && g.mixed.enabled
-	if g.wind_id>0 || g.water_id>0 || g.rhythm_id>0 || g.cable_id>0 || mixed_trace {
+	if g.wind_id>0 || g.water_id>0 || g.rhythm_id>0 || g.cable_id>0 || g.trace_id>0 || mixed_trace {
 		shown:=0
-		cap_rows:=5 if mixed_trace else 2
+		cap_rows:=5 if mixed_trace || g.trace_id>0 else 2
 		for m in index.marks {
 			if m.frame!=v.frame { continue }
 			if shown==cap_rows { break }
@@ -450,6 +477,9 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 			} else if e,rhythm:=m.event.(Rhythm_Event); rhythm {
 				caption=rr_caption(e,buf[:])
 				color=rr_color(e)
+			} else if e,trace:=m.event.(Trace_Event); trace {
+				caption=rd_caption(e,buf[:])
+				color=rd_color(e)
 			} else if e,cable:=m.event.(Cable_Event); cable {
 				caption=rl_caption(e,buf[:])
 				color=rl_color(e)
@@ -457,7 +487,7 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 			if caption!="" {
 				y:=f32(131+shown*28)
 				block(340,y-5,600,23,alpha(INK,230))
-				if mixed_trace { ui_face_center(caption,caption,W/2,y,1.55,color) }
+				if mixed_trace || g.trace_id>0 { ui_face_center(caption,caption,W/2,y,1.55,color) }
 				else { center_text(caption,W/2,y,1.55,color) }
 				shown+=1
 			}

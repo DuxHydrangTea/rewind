@@ -89,3 +89,30 @@ mixed_action_overlap_uses_actual_rounded_reach :: proc(t:^testing.T) {
 	testing.expect(t,Action_Regions_Overlap(a,valve))
 	testing.expect(t,Action_Regions_Overlap(valve,a))
 }
+
+@(test)
+trace_slots_are_bounded_and_canonical :: proc(t:^testing.T) {
+	r:=Default_Room()
+	before:=Layout_Checksum(&r)
+	testing.expect(t,!Has_Trace(&r))
+	testing.expect(t,!Put_Trace_Zone(&r,4,0,1,240))
+	testing.expect(t,!Put_Trace_Zone(&r,0,0,1,241))
+	testing.expect(t,!Put_Trace_Zone(&r,0,-1,1,240))
+	testing.expect(t,Put_Trace_Zone(&r,2,COLS*8+6,COLS*5+4,240))
+	channel:=r.trace_channels[2]
+	testing.expect(t,Has_Trace(&r) && Layout_Checksum(&r)!=before)
+	testing.expect_value(t,int(channel.zone.first),COLS*5+5)
+	testing.expect_value(t,int(channel.zone.last),COLS*8+7)
+	testing.expect(t,Valid_Trace_Channel(channel) && !Complete_Trace_Channel(channel))
+	channel.button,channel.sensor,channel.gate=10,11,32
+	testing.expect(t,Valid_Trace_Channel(channel) && Complete_Trace_Channel(channel))
+	channel.gate_ticks=481
+	testing.expect(t,!Valid_Trace_Channel(channel))
+	channel.gate_ticks=0
+	r.trace_channels[1],r.trace_channels[2]=channel,{}
+	moved:=Layout_Checksum(&r)
+	r.trace_channels[1].zone.record_ticks-=1
+	testing.expect(t,Layout_Checksum(&r)!=moved)
+	r.trace_channels={}
+	testing.expect_value(t,Layout_Checksum(&r),before)
+}

@@ -30,11 +30,12 @@ hud :: proc(g:^Game, demo:bool,t:^Training=nil) {
 	index:=g.water_id if g.water_id>0 else (g.wind_id if g.wind_id>0 else (g.annex_id if g.annex_id>0 else g.stage+1))
 	if g.rhythm_id>0 { index=g.rhythm_id }
 	if g.cable_id>0 { index=g.cable_id }
+	if g.trace_id>0 { index=g.trace_id }
 	if g.pack!=nil { index=g.pack.index+1 }
 	number(index,92,39,2,TEAL)
 	total:="/ 03" if g.annex_id>0 else "/ 05"
 	if g.editor_room>0 || g.remix_id>0 { total="/ 01" }
-	if g.wind_id>0 || g.water_id>0 || g.rhythm_id>0 || g.cable_id>0 { total="/ 07" }
+	if g.wind_id>0 || g.water_id>0 || g.rhythm_id>0 || g.cable_id>0 || g.trace_id>0 { total="/ 07" }
 	if g.pack!=nil { total=fmt.tprintf("/ %02d",g.pack.layout.count) }
 	label(total,118,39,2,alpha(LIGHT,150))
 	block(185,40,2,12,SLATE)
@@ -48,6 +49,7 @@ hud :: proc(g:^Game, demo:bool,t:^Training=nil) {
 	else if g.water_id>0 { titles:=WATER_ROOM_VI; ui_label(water_title(g.water_id),titles[clamp(g.water_id,1,len(titles))-1],208,39,2,LIGHT) }
 	else if g.rhythm_id>0 { titles:=RHYTHM_NAMES_VI; ui_label(rhythm_title(g.rhythm_id),titles[clamp(g.rhythm_id,1,len(titles))-1],208,39,2,LIGHT) }
 	else if g.cable_id>0 { titles:=CABLE_NAMES_VI; ui_label(cable_title(g.cable_id),titles[clamp(g.cable_id,1,len(titles))-1],208,39,2,LIGHT) }
+	else if g.trace_id>0 { ui_label(trace_title(g.trace_id),trace_title_vi(g.trace_id),208,39,2,LIGHT) }
 	else if g.annex_id>0 { label(annex_title(g.annex_id),208,39,2,LIGHT) }
 	else if g.editor_room>0 { ui_label("Workshop test","Chơi thử trong xưởng",208,39,2,LIGHT) }
 	else if t!=nil && t.kind!=.None {
@@ -80,7 +82,7 @@ hud :: proc(g:^Game, demo:bool,t:^Training=nil) {
 	}
 	if demo {
 		ui_face_center("Replay / Enter to play","Phát lại / Enter để chơi",W/2,39,2,TEAL)
-	} else if g.mode==.Play && g.stage==0 && g.remix_id==0 && g.annex_id==0 && g.editor_room==0 && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && g.pack==nil {
+	} else if g.mode==.Play && g.stage==0 && g.remix_id==0 && g.annex_id==0 && g.editor_room==0 && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && g.trace_id==0 && g.pack==nil {
 		if g.count==0 { prompt("Thorns leave a solid echo. Then time rewinds.","Chạm gai để lại bóng làm bậc. Sau đó thời gian tua ngược.") }
 	} else if g.stage==2 && g.level.checkpoint==0 {
 		prompt("Ride the ferry. Jump near the far edge.","Đi phà. Nhảy khi gần tới mép bên kia.")
@@ -143,10 +145,11 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 			if g.pack!=nil { draw_pack_hud(g) }
 			if g.rhythm.layout.group_count>0 { draw_rhythm_hud(g) }; if g.cable_id>0 && !g.mixed.enabled { draw_cable_hud(g) }
 			if g.mixed.enabled { draw_lien_khu_focus(g) }
+			if g.trace.layout.zone_count>0 { draw_trace_hud(g) }
 			if t!=nil { training_draw_hud(g,t) }
 			ui_context_controls(g)
 			if g.challenge.id!=0 { challenge_ui_meter(g) }
-			if g.mode==.Play && g.rec!=nil { draw_record_clock(g.rec,49 if g.water_id>0 || g.cable_id>0 else 0) }
+			if g.mode==.Play && g.rec!=nil { draw_record_clock(g.rec,49 if g.water_id>0 || g.cable_id>0 || g.trace_id>0 else 0) }
 		}
 	case .Practice_Menu:
 		if t!=nil && t.picker { training_draw_picker(t,selected) }
@@ -158,6 +161,7 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 	case .Wind_Menu: draw_station_picker(g,selected)
 	case .Water_Menu: draw_water_picker(g,selected)
 	case .Cable_Menu: draw_cable_picker(g,selected)
+	case .Trace_Menu: draw_trace_picker(g,selected)
 	case .Rhythm_Menu: draw_rhythm_picker(g,selected)
 	case .Challenge_Menu: if c!=nil { challenge_ui_board(c) }
 	case .Challenge_Countdown: if c!=nil { challenge_ui_countdown(c) }
@@ -173,6 +177,7 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 		else if g.challenge.id!=0 { challenge_ui_result(g); record_challenge_result_footer(g.rec) }
 		else if t!=nil && t.kind!=.None { overlay("EXERCISE CLEAR","ENTER / AGAIN     BACKSPACE / EXERCISES",TEAL,"Đã xong bài tập","Enter / Tập lại     Backspace / Bài tập") }
 		else if g.checkpoint_drill { overlay("DRILL COMPLETE","ENTER / AGAIN     BACKSPACE / RETURN TO CAMPAIGN",TEAL,"Đã xong lượt tập","Enter / Tập lại     Backspace / Về chiến dịch") }
+		else if g.trace_id>0 { overlay("AFTERIMAGE CLEAR","ENTER / AGAIN    CTRL+F10 / ROOMS",TEAL,"Đã qua Dấu Vọng","Enter / Chơi lại    Ctrl+F10 / Chọn phòng") }
 		else if g.cable_id>0 { overlay("CABLE CLEAR","ENTER / AGAIN     CTRL+F8 / CABLE ROOMS",TEAL,"Đã qua Ga Cáp","Enter / Chơi lại     Ctrl+F8 / Ga Cáp") }
 		else if g.rhythm_id>0 { overlay("RHYTHM CLEAR","ENTER / AGAIN     CTRL+F7 / RHYTHM ROOMS",TEAL,"Đã qua Đài Nhịp","Enter / Chơi lại     Ctrl+F7 / Đài Nhịp") }
 		else if g.water_id>0 { overlay("TIDE CLEAR","ENTER / AGAIN     CTRL+F5 / TIDE ROOMS",TEAL,"Đã qua Trạm Thủy Triều","Enter / Chơi lại     Ctrl+F5 / Phòng thủy triều") }

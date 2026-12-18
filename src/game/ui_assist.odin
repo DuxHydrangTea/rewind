@@ -27,6 +27,7 @@ ui_register_room_hints :: proc(annex_id:int, hints:[3]string) {
 }
 
 ui_hint_text :: proc(g:^Game, depth:int) -> string {
+	if g.trace_id>0 { tips:=TRACE_HINTS_EN; return tips[clamp(g.trace_id,1,len(tips))-1] }
 	if g.wind_id>0 { return station_hint_tier(g.wind_id,depth,false) }
 	if g.water_id>0 { return water_hint_tier(depth,false) }
 	if g.cable_id>0 { hints:=CABLE_HINT_EN; return hints[clamp(g.cable_id,1,CABLE_ROOMS)-1] }
@@ -46,11 +47,11 @@ ui_hint_text :: proc(g:^Game, depth:int) -> string {
 	return hints[g.stage][i]
 }
 
-ui_hint_depth,ui_hint_room,ui_hint_annex,ui_hint_remix,ui_hint_wind,ui_hint_water,ui_hint_rhythm,ui_hint_cable: int
+ui_hint_depth,ui_hint_room,ui_hint_annex,ui_hint_remix,ui_hint_wind,ui_hint_water,ui_hint_rhythm,ui_hint_cable,ui_hint_trace: int
 ui_hint_time: f32
 ui_hint_tick :: proc(g:^Game, pressed:bool, dt:f32) {
-	if g.stage!=ui_hint_room || g.annex_id!=ui_hint_annex || g.remix_id!=ui_hint_remix || g.wind_id!=ui_hint_wind || g.water_id!=ui_hint_water || g.rhythm_id!=ui_hint_rhythm || g.cable_id!=ui_hint_cable {
-		ui_hint_room,ui_hint_annex,ui_hint_remix,ui_hint_wind,ui_hint_water,ui_hint_rhythm,ui_hint_cable=g.stage,g.annex_id,g.remix_id,g.wind_id,g.water_id,g.rhythm_id,g.cable_id
+	if g.stage!=ui_hint_room || g.annex_id!=ui_hint_annex || g.remix_id!=ui_hint_remix || g.wind_id!=ui_hint_wind || g.water_id!=ui_hint_water || g.rhythm_id!=ui_hint_rhythm || g.cable_id!=ui_hint_cable || g.trace_id!=ui_hint_trace {
+		ui_hint_room,ui_hint_annex,ui_hint_remix,ui_hint_wind,ui_hint_water,ui_hint_rhythm,ui_hint_cable,ui_hint_trace=g.stage,g.annex_id,g.remix_id,g.wind_id,g.water_id,g.rhythm_id,g.cable_id,g.trace_id
 		ui_hint_depth,ui_hint_time=0,0
 	}
 	if pressed && g.mode==.Play {
@@ -71,11 +72,12 @@ ui_jump_trace :: proc(g:^Game, axis:f32) -> UI_Arc {
 		sim.time+=STEP
 		sim.ticks+=1
 		move_ferry(&sim)
+		if sim.trace.layout.zone_count>0 { trace_step(&sim,{}) }
 		device_step(&sim)
 		if sim.water.layout.basin_count>0 { water_step(&sim,{}) }
 		if sim.rhythm.layout.group_count>0 { rhythm_step(&sim,{}) }
 		if sim.annex_id>0 { annex_tick(&sim,{}) }
-		else if !custom_physics(&sim) && sim.remix_id==0 && sim.wind_id==0 && sim.water_id==0 && sim.rhythm_id==0 { update_mechanisms(&sim,{}) }
+		else if !custom_physics(&sim) && sim.remix_id==0 && sim.wind_id==0 && sim.water_id==0 && sim.rhythm_id==0 && sim.trace_id==0 { update_mechanisms(&sim,{}) }
 		advance_player(&sim,return_command(&sim,{axis=axis,jump=i==0,held=true}))
 		if sim.annex_id>0 { annex_post(&sim) }
 		if sim.water.layout.basin_count>0 { water_air_step(&sim) }

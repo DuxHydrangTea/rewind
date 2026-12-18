@@ -165,6 +165,7 @@ editor_draw_draft_grid :: proc(room:^Editor_Room,x,y,dx,dy:f32) {
 	editor_draw_tide_layout(room,x,y,dx,dy,true)
 	editor_draw_beat_layout(room,x,y,dx,dy,true)
 	editor_draw_cable_layout(room,x,y,dx,dy,true)
+	editor_draw_trace_layout(room,x,y,dx,dy,true)
 	labels:=[5]string{"S","X","C","E","G"}
 	for marker,i in ([5]int{room.spawn,room.exit,room.checkpoint,room.switch_cell,room.gate_cell}) {
 		if !editor_cell_valid(marker) { continue }

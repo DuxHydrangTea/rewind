@@ -79,6 +79,7 @@ kill :: proc(g:^Game, kind: Death_Kind=.None) {
 	g.death_kind=kind
 	g.return_timer,g.return_axis=0,g.last_axis
 	// Commit world changes before checking where the survivor can return.
+	if g.trace.layout.zone_count>0 { trace_capture(g) }
 	leave_echo(g)
 	if g.annex_id>0 { annex_echo(g) }
 	if cable_station(g) { cable_refresh(g) }
@@ -88,7 +89,7 @@ kill :: proc(g:^Game, kind: Death_Kind=.None) {
 }
 
 step :: proc(g: ^Game, cmd: Controls) {
-	if g.mode==.Pause || g.mode==.Practice_Menu || g.mode==.Annex_Menu || g.mode==.Wind_Menu || g.mode==.Water_Menu || g.mode==.Pack_Menu || g.mode==.Rhythm_Menu || g.mode==.Cable_Menu || g.mode==.Review || g.mode==.Challenge_Menu || g.mode==.Challenge_Countdown { return }
+	if g.mode==.Pause || g.mode==.Practice_Menu || g.mode==.Annex_Menu || g.mode==.Wind_Menu || g.mode==.Water_Menu || g.mode==.Pack_Menu || g.mode==.Rhythm_Menu || g.mode==.Cable_Menu || g.mode==.Trace_Menu || g.mode==.Review || g.mode==.Challenge_Menu || g.mode==.Challenge_Countdown { return }
 	if g.mode==.Menu { g.time+=STEP }
 	g.fade=max(0,g.fade-STEP)
 	g.beacon_notice=max(0,g.beacon_notice-STEP)
@@ -100,7 +101,7 @@ step :: proc(g: ^Game, cmd: Controls) {
 		if g.timer<=0 { finish_rewind(g) }
 	case .Play:
 		play_step(g,cmd)
-	case .Menu,.Pause,.Over,.Won,.Practice_Menu,.Annex_Menu,.Review,.Wind_Menu,.Challenge_Menu,.Challenge_Countdown,.Water_Menu,.Pack_Menu,.Rhythm_Menu,.Cable_Menu:
+	case .Menu,.Pause,.Over,.Won,.Practice_Menu,.Annex_Menu,.Review,.Wind_Menu,.Challenge_Menu,.Challenge_Countdown,.Water_Menu,.Pack_Menu,.Rhythm_Menu,.Cable_Menu,.Trace_Menu:
 	}
 	update_camera(g)
 }
@@ -117,6 +118,9 @@ play_step :: proc(g:^Game,input:Controls) {
 	g.ticks+=1
 	g.time+=STEP
 	move_ferry(g)
+	if g.trace.layout.zone_count>0 {
+		if trace_step(g,cmd) { cmd.action=false }
+	}
 	deaths:=g.serial
 	if g.rhythm.layout.group_count>0 {
 		if rhythm_step(g,cmd,target) { cmd.action=false }
@@ -140,7 +144,7 @@ play_step :: proc(g:^Game,input:Controls) {
 		if target.kind==.Workshop_Switch { mixed_applied(g,target); g.mechanisms.shortcut=true }
 		else { editor_mechanism_step(g,cmd) }
 	}
-	else if g.remix_id==0 && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 { update_mechanisms(g,cmd) }
+	else if g.remix_id==0 && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && g.trace_id==0 { update_mechanisms(g,cmd) }
 	if g.mode!=.Play || g.serial!=deaths { return }
 	before,impact:=g.hero.ground,abs(g.hero.vy)
 	if !cable_moved { advance_player(g,return_command(g,cmd)) }

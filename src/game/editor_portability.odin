@@ -4,6 +4,7 @@ import "core:crypto/sha2"
 import "core:fmt"
 import "core:os"
 import "core:strings"
+import workshop "../workshop"
 
 // Separate from V1–V5's historical gameplay checksum. Canonical two's
 // complement little-endian integers, length-prefixed text, and full digests
@@ -98,6 +99,12 @@ editor_portable_identity :: proc(r:^Editor_Room,m:^Editor_Metadata,p:^Editor_Pro
 		}
 	}
 	if r.mix { editor_digest_text(&c,"Workshop mixed E arbitration/v1") }
+	if workshop.Has_Trace(r) {
+		editor_digest_text(&c,"Workshop trace channel slots/v1")
+		for channel in r.trace_channels {
+			for n in workshop.Trace_Fields(channel) { editor_digest_num(&c,n) }
+		}
+	}
 	sha2.final(&c,out.layout[:])
 
 	sha2.init_256(&c)

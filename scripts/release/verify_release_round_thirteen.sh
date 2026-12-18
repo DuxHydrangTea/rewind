@@ -17,6 +17,10 @@ if (( current_round >= 15 )); then
   legacy=517e79c7ea505eb14035e200bd43efb48d0b85bd
   legacy_round=14
 fi
+if (( current_round >= 16 )); then
+  legacy=7e492e67256b1c4023e805fbca4c234fdf2f22db
+  legacy_round=15
+fi
 old="$scratch/lan${legacy_round}-layout-old"
 writer="$scratch/lan${current_round}-layout-writer"
 for pair in "$legacy_round:$legacy" "$current_round:$tree"; do

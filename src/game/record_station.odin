@@ -30,8 +30,9 @@ rs_scope_dir :: proc(wind:int,practice:bool) -> string {
 	if base=="" { return "" }
 	return fmt.aprintf("%s/ga-gio/room-%d",base,100+wind)
 }
-rec_station_scope :: proc(r:^Run_Recorder) -> bool { return r.wind_id>0 || r.water_id>0 || r.rhythm_id>0 || r.cable_id>0 }
+rec_station_scope :: proc(r:^Run_Recorder) -> bool { return r.wind_id>0 || r.water_id>0 || r.rhythm_id>0 || r.cable_id>0 || r.trace_id>0 }
 rec_run_dir :: proc(r:^Run_Recorder) -> string {
+	if r.trace_id>0 { return rs_trace_dir(r.trace_id) }
 	if r.cable_id>0 { return rs_cable_dir(r.cable_id) }
 	if r.rhythm_id>0 { return rs_rhythm_dir(r.rhythm_id) }
 	if r.water_id>0 { return rs_tide_dir(r.water_id) }
@@ -41,11 +42,11 @@ rec_run_slot :: proc(r:^Run_Recorder) -> int {
 	return r.mode if rec_station_scope(r) else r.stage*3+r.mode
 }
 rec_run_room :: proc(r:^Run_Recorder) -> int {
-	return 500+r.cable_id if r.cable_id>0 else 400+r.rhythm_id if r.rhythm_id>0 else 300+r.water_id if r.water_id>0 else 100+r.wind_id if r.wind_id>0 else r.stage+1
+	return 600+r.trace_id if r.trace_id>0 else 500+r.cable_id if r.cable_id>0 else 400+r.rhythm_id if r.rhythm_id>0 else 300+r.water_id if r.water_id>0 else 100+r.wind_id if r.wind_id>0 else r.stage+1
 }
 
 rec_station_reset :: proc(r:^Run_Recorder,fresh:bool) {
-	r.wind_proof,r.tide_proof,r.rhythm_proof,r.cable_proof={},{},{},{}
+	r.wind_proof,r.tide_proof,r.rhythm_proof,r.cable_proof,r.trace_proof={},{},{},{},{}
 	if !rec_station_scope(r) || !fresh { return }
 	mem.zero_item(&r.wind_best)
 	mem.zero_item(&r.wind_notes)
@@ -107,12 +108,13 @@ rec_station_archive :: proc(r:^Run_Recorder) {
 		old:=new(RT_Tape)
 		defer free(old)
 		defer { delete(old.data) }
-		if rt_load(path,old)!="" || old.wind_id!=t.wind_id || old.water_id!=t.water_id || old.rhythm_id!=t.rhythm_id || old.cable_id!=t.cable_id || old.mode!=t.mode ||
+		if rt_load(path,old)!="" || old.wind_id!=t.wind_id || old.water_id!=t.water_id || old.rhythm_id!=t.rhythm_id || old.cable_id!=t.cable_id || old.trace_id!=t.trace_id || old.mode!=t.mode ||
 			old.practice!=t.practice || old.version!=t.version || !rt_replay_verify(old) { return }
 		if old.active<=t.active { return }
 	} else if e!=.Not_Exist { return }
 	h:=rt_header(t)
-	if t.cable_id>0 { rs_replace(archive,path,h[:],t.cable_meta[:],t.data[:t.n]) }
+	if t.trace_id>0 { rs_replace(archive,path,h[:],t.trace_meta[:],t.data[:t.n]) }
+	else if t.cable_id>0 { rs_replace(archive,path,h[:],t.cable_meta[:],t.data[:t.n]) }
 	else if t.rhythm_id>0 { rs_replace(archive,path,h[:],t.rhythm_meta[:],t.data[:t.n]) }
 	else { rs_replace(archive,path,h[:],t.data[:t.n]) }
 }

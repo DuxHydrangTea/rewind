@@ -34,12 +34,27 @@ COMPOSE_IDENTITY :: [Replay_Identity][2]u64{
 }
 
 
+// LAN16 seals the exact ordinary engine after adding an isolated
+// Afterimage scope. Old Workshop/Pack boards never enter that scope.
+TRACE_LEGACY_IDENTITY :: [Replay_Identity][2]u64{
+	.Campaign   = {0xdcb34d41a9a3105c, 0x5a225038711e05c6},
+	.Wind       = {0xc54fd06b23c33afc, 0xc33884ece003e370},
+	.Tide       = {0x8dc7b7c1d219f0fd, 0xe51130cd91dc7fb2},
+	.Rhythm     = {0x9879473bafbb6a36, 0x48c9370dc2995937},
+	.Cable      = {0x02c6aaa0d56dc728, 0x11c16cfb4758dab5},
+	.Challenge  = {0xc74df75367eb0a9a, 0x273ae9148ab0eb13},
+	.Pack       = {0x2597af7a2a7851aa, 0xddbdbe5b1d358120},
+}
+TRACE_MIXED_IDENTITY :: [2]u64{0x3f37366e0836790a, 0x7d0b13b9d5833d64}
+
 replay_identity :: proc(scope:Replay_Identity) -> u64 {
 	raw:=raw_replay_identity(scope)
 	allow:=REORG_IDENTITY
 	if raw==allow[scope][0] { return allow[scope][1] }
 	compose:=COMPOSE_IDENTITY
-	return compose[scope][1] if raw==compose[scope][0] else raw
+	if raw==compose[scope][0] { return compose[scope][1] }
+	trace:=TRACE_LEGACY_IDENTITY
+	return trace[scope][1] if raw==trace[scope][0] else raw
 }
 
 raw_replay_identity :: proc(scope:Replay_Identity) -> u64 {
@@ -57,7 +72,8 @@ raw_replay_identity :: proc(scope:Replay_Identity) -> u64 {
 		h=engine_source_fingerprint(#load("../timing/fixed.odin"),h)
 		h=engine_source_fingerprint(#load("chapter_catalog.odin"),h)
 		h=engine_source_fingerprint(#load("../chapters/catalog.odin"),h)
-		return engine_source_fingerprint(#load("mixed.odin"),h)
+		h=engine_source_fingerprint(#load("mixed.odin"),h)
+		return engine_source_fingerprint(#load("trace.odin"),h)
 	case .Pack:
 		h:=engine_source_fingerprint(#load("pack.odin"),replay_identity(.Challenge))
 		h=engine_source_fingerprint(#load("water.odin"),h)
@@ -86,6 +102,7 @@ raw_replay_identity :: proc(scope:Replay_Identity) -> u64 {
 		h=engine_source_fingerprint(#load("../workshop/markers.odin"),h)
 		h=engine_source_fingerprint(#load("../workshop/route.odin"),h)
 		h=engine_source_fingerprint(#load("../workshop/text.odin"),h)
+		h=engine_source_fingerprint(#load("../workshop/trace.odin"),h)
 		h=cable_code_hash(h)
 		return engine_source_fingerprint(#load("challenge.odin"),h)
 	case .Campaign,.Pack:
@@ -95,10 +112,13 @@ raw_replay_identity :: proc(scope:Replay_Identity) -> u64 {
 }
 
 verify_source_fingerprints :: proc() {
-	identities:=COMPOSE_IDENTITY
+	identities:=TRACE_LEGACY_IDENTITY
 	for id in Replay_Identity {
 		raw,certified:=raw_replay_identity(id),replay_identity(id)
 		assert(raw==identities[id][0] && certified==identities[id][1])
 		fmt.printf("SOURCE_IDENTITY %v %016x %016x\n",id,raw,certified)
 	}
+	m:=pk_mixed_engine_raw()
+	assert(m==TRACE_MIXED_IDENTITY[0] && pk_mixed_engine()==TRACE_MIXED_IDENTITY[1])
+	fmt.printf("MIXED_IDENTITY %016x %016x\n",m,pk_mixed_engine())
 }

@@ -19,7 +19,7 @@ Suspend_Meta :: struct {
 suspend_campaign :: proc(g:^Game) -> bool {
 	return g.rec!=nil && !g.practice && !g.checkpoint_drill && g.pack==nil &&
 	       g.remix_id==0 && g.editor_room==0 && g.annex_id==0 && g.wind_id==0 &&
-	       g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && g.challenge.id==0 &&
+	       g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && g.trace_id==0 && g.challenge.id==0 &&
 	       g.stage>=0 && g.stage<ROOM_COUNT && !g.finished_run
 }
 
@@ -28,7 +28,7 @@ suspend_eligible :: proc(g:^Game) -> bool {
 	   g.ticks<=0 || g.lives<=0 || g.lives>life_limit(g.difficulty) { return false }
 	t:=&g.rec.tape
 	return !t.valid && !t.overflow && !t.practice && t.pack==nil && t.challenge.id==0 &&
-	       t.wind_id==0 && t.water_id==0 && t.rhythm_id==0 && int(t.stage)==g.stage &&
+	       t.wind_id==0 && t.water_id==0 && t.rhythm_id==0 && t.trace_id==0 && int(t.stage)==g.stage &&
 	       t.mode==u8(g.difficulty) && t.n==g.ticks && t.n==t.active &&
 	       t.n<=RT_LIMIT && t.n<=len(t.data) && t.start>=0 && t.start<=7*86400
 }

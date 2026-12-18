@@ -1,3 +1,41 @@
+# Rewind – Lần 16: Dấu Vọng
+
+Bóng rắn ở chỗ chết và dấu vọng phát lại là hai thứ khác nhau. Dấu vọng
+không đỡ chân; chỉ cảm biến đúng kênh mới phản ứng với đường phát của nó.
+
+| Mục | Thay đổi |
+|---:|---|
+| 1 | Chết trong vùng đánh dấu ghi đường thật tối đa 240 mẫu ở 120 Hz, vẫn để lại bóng rắn như cũ. |
+| 2 | Chủ động bấm E ở nút đã sẵn sàng để phát tiến theo đường ghi đúng một lần. |
+| 3 | Dấu vọng là hình ảnh không va chạm, không làm bậc và không thêm mạng. |
+| 4 | Chỉ dấu vọng cùng kênh khớp cảm biến; người và bóng rắn đi qua không đủ. |
+| 5 | Mở đúng cửa liên kết theo bộ đếm hoặc chốt; cửa không đóng xuyên người/bóng. |
+| 6 | Đồng hồ, lượt phát và cửa giữ trạng thái khi tua; khởi động lại phòng xóa chúng. |
+| 7 | Hai dấu chân: đi xuyên dấu vọng nhưng phải nhảy qua bóng rắn. |
+| 8 | Ghi lại cú nhảy: đường ghi thật có độ cao và đổi hướng; đi ngang không đủ. |
+| 9 | Khe cửa mở: đi qua cửa đúng thời gian, để hết thì bị chặn thật. |
+| 10 | Hai tần số: hai đường phát có thể gặp cảm biến kia nhưng chỉ mở đúng kênh. |
+| 11 | Bóng làm bậc: đứng trên bóng rắn và phát dấu vọng để mở cửa ở gờ cao. |
+| 12 | Đường vòng: đi nhanh nhờ dấu vọng hoặc leo đường cao không cần chết. |
+| 13 | Ghi lại dấu vọng: lượt ghi sai không mở cửa; có thể làm lại đúng đường. |
+| 14 | Dấu vọng nét đứt/rỗng, khác người chơi và mép đứng của bóng rắn. |
+| 15 | Khung kính nền dịu, không che mặt đứng hay đường đi. |
+| 16 | Hình nhận kênh và bộ đếm theo thời gian mô phỏng; rõ cả khi tắt âm/bỏ màu. |
+| 17 | Thẻ Dấu Vọng Ctrl+F10 hoặc chuột, bảy phòng chọn ngay với ảnh gợi ý. |
+| 18 | Workshop đặt vùng ghi, nút, cảm biến và cửa trong giới hạn ô/kênh. |
+| 19 | Tác giả chọn 24–240 tick ghi đường, không cần sửa engine. |
+| 20 | Cảm biến chỉ gọi đúng kênh; cửa chốt hoặc mở một số tick đã định. |
+| 21 | Cảnh báo thiếu liên kết/đường ngắn; bản nháp dở vẫn lưu riêng, không coi là có lời giải. |
+| 22 | V9 riêng cho phòng có Dấu Vọng, xuất/nhập phòng độc lập; không tự trộn vào Pack hay `mix:true`. |
+| 23 | Đổi kênh hoặc thời lượng làm cũ bằng chứng; chơi thật lại để xác minh. |
+| 24 | Tape RWD1 mang phạm vi phòng 601–607 và dấu nhận dạng mô phỏng/bố cục riêng. |
+| 25 | Timeline nhảy tới đúng phát/chạm/mở/tắt; cả hình dấu và cửa khôi phục đúng trạng thái. |
+| 26 | PB và replay tách riêng theo phòng/bố cục; luyện, kiểm, xem lại không ghi. |
+| 27 | Từ chối kênh/trạng thái giả, tệp chưa kết thúc hay sai bố cục dù checksum được tính lại. |
+| 28 | Lặp hai lần cùng phép thử chết có/không dấu: tối đa bốn đường và 64 mốc giữ lại, kết quả giống nhau. |
+| 29 | 15 lượt Chiến dịch, 24 replay cũ và bảy replay Liên Khu giữ nguyên. |
+| 30 | Gói Linux giải nén độc lập: bảy Dấu Vọng native, Workshop V9, GUI thật và hai lần chết tự tua nguyên bản. |
+
 # Rewind – Lần 15: Tỷ lệ dựng cảnh
 
 Đổi độ phân giải riêng của cảnh mà không đổi cách chơi. 100% là mặc định;

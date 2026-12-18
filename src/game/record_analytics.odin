@@ -280,11 +280,16 @@ draw_run_notes :: proc(r:^Run_Recorder) {
 	block(0,0,W,H,INK)
 	title:="RUN NOTES"
 	if r.cable_id>0 { title=rt_cable_name(r.cable_id) }
+	else if r.trace_id>0 { title=rt_trace_name(r.trace_id) }
 	else if r.rhythm_id>0 { title=rt_rhythm_name(r.rhythm_id) }
 	else if r.water_id>0 { title=rt_tide_name(r.water_id) }
 	else if r.wind_id>0 { title=rt_scope_name(r.wind_id) }
 	else if r.practice { title="PRACTICE NOTES / SEPARATE PROFILE" }
-	center_text(title,W/2,27,4,LIGHT)
+	if r.trace_id>0 {
+		// This branch carries Vietnamese diacritics; the old bitmap
+		// heading is retained unchanged for every previous room family.
+		ui_face_center(title,title,W/2,27,3.4,LIGHT)
+	} else { center_text(title,W/2,27,4,LIGHT) }
 	hint:="F5 / HIGHLIGHT       ENTER / NEXT       F6 / EXPORT OFFLINE REPLAY"
 	center_text(hint,W/2,72,1.55,TEAL)
 	keys:="UP DOWN SELECT SPLIT    F8 INSPECT    F9 CSV    F10 ROUTE TIMELINES"
@@ -292,6 +297,7 @@ draw_run_notes :: proc(r:^Run_Recorder) {
 	center_text(keys,W/2,98,1.55,GOLD)
 	rn_splits_draw(&r.notes)
 	if r.cable_id>0 { rn_cable_panel(r) }
+	else if r.trace_id>0 { rn_trace_panel(r) }
 	else if r.rhythm_id>0 { rn_rhythm_panel(r) }
 	else if r.water_id>0 { rn_tide_panel(r) }
 	else if r.wind_id>0 { rn_wind_panel(r) }

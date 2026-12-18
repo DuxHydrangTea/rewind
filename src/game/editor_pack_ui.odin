@@ -137,7 +137,8 @@ editor_pack_compose :: proc() {
 		r.name,r.name_len=s.label,s.label_len
 		ok,bad:=editor_pack_source(folder,editor_name_text(&s.source),r,&m.proofs[i])
 		if !ok {
-			m.note="A selected room is missing or invalid. Nothing was written."
+			m.note=ui_words("Trace rooms can be shared individually, not in Packs.","Phòng Dấu Vọng được chia sẻ riêng, không thêm vào Gói.") if editor_trace_present(&r.board) else
+				"A selected room is missing or invalid. Nothing was written."
 			return
 		}
 		if bad { m.bad_inputs+=1 }
