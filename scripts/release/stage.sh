@@ -138,6 +138,9 @@ fi
 if (( round >= 22 )); then
   bash "$scratch/extracted/scripts/release/verify_release_round_twenty_two.sh" "$root" "$scratch/extracted" "$scratch/standalone/$version" "$scratch"
 fi
+if (( round >= 23 )); then
+  bash "$scratch/extracted/scripts/release/verify_release_round_twenty_three.sh" "$scratch/extracted" "$scratch/standalone/$version" "$scratch"
+fi
 if [[ -n ${REWIND_QA_XVFB:-} ]]; then
   flags=(--check-drill)
   if (( round >= 2 )); then flags+=(--check-training); fi
@@ -201,6 +204,10 @@ if [[ -n ${REWIND_QA_XVFB:-} ]]; then
   if [[ $version == rewind-lan-22 ]]; then
     PYTHONDONTWRITEBYTECODE=1 python3 "$scratch/extracted/scripts/qa/verify_trip_practice_frontend.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB"
     PYTHONDONTWRITEBYTECODE=1 python3 "$scratch/extracted/scripts/qa/verify_coach_controls_frontend.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB"
+  fi
+  if [[ $version == rewind-lan-23 ]]; then
+    PYTHONDONTWRITEBYTECODE=1 python3 "$scratch/extracted/scripts/qa/verify_story_receipt_frontend.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB"
+    PYTHONDONTWRITEBYTECODE=1 python3 "$scratch/extracted/scripts/qa/verify_story_journal_frontend.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB"
   fi
   if [[ $version == rewind-lan-5 && ${REWIND_QA_STRESS:-0} == 1 ]]; then
     python3 "$scratch/extracted/scripts/qa/verify_perf_round_five.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB" --expect-cooperative

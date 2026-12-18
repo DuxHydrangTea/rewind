@@ -37,6 +37,8 @@ Run_App :: proc() {
 	if arg=="--verify-momentum" { verify_momentum_core(); verify_momentum_rooms(); verify_momentum_replay(); verify_momentum_progress(); verify_momentum_visual(); return }
 	if arg=="--fixture-momentum" { momentum_fixture_entry(os.args); return }
 	if arg=="--verify-story-boundary" { verify_story_boundary(); return }
+	if arg=="--verify-story-receipts" { verify_story_receipts(); return }
+	if arg=="--verify-story-journal" { verify_story_boundary(); verify_story_journal_visual(); return }
 	if arg=="--fixture-echo-overlap" { pack_command(os.args,true,overlap=true); return }
 	if arg=="--fixture-lien-khu" { pack_command(os.args,true,true); return }
 	if arg=="--fixture-echo-links" { pack_command(os.args,true,false,true); return }
@@ -364,6 +366,7 @@ resolve_overlay :: proc(g:^Game,dt:f32,action:bool) {
 run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 	g:Game
 	defer if story_live(&g) { story_session={} }
+	defer story_journal={}
 	defer momentum_close(&g)
 	defer ferry_close(&g)
 	defer trip_reset()
@@ -437,6 +440,13 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 			paint(&g,demo,selection,&training,&challenge_menu,started_frame)
 			continue
 		}
+		if story_journal_is_open(&g) {
+			input,buttons:=ui_controls(&g,false)
+			story_journal_input(&g,buttons,input)
+			pending,pending_action,accum=false,false,0
+			paint(&g,false,0,nil,nil,started_frame)
+			continue
+		}
 		if trip_control(&g,&training,demo,&selection,dt) {
 			pending,pending_action,accum=false,false,0
 			t:=&trip_state.exercise if trip_practicing(&g) else &training
@@ -508,8 +518,17 @@ run :: proc(autoplay:bool,initial:^Pack_Layout=nil) {
 		}
 		if g.mode==.Menu && !profile_help_open && !suspend_ui_modal_open() && !journey_view.open &&
 		   !ui_restart_modal.open && !editor_open && !ui_settings_open &&
+		   (story_journal_shortcut() || story_journal_link_click()) {
+			story_journal_open(&g)
+			demo=false
+			pending,pending_action,accum=false,false,0
+			paint(&g,false,0,nil,nil,started_frame)
+			continue
+		}
+		if g.mode==.Menu && !profile_help_open && !suspend_ui_modal_open() && !journey_view.open &&
+		   !ui_restart_modal.open && !editor_open && !ui_settings_open &&
 		   (story_shortcut() || story_hub_click()) {
-			story_start(&g)
+			story_journal_continue(&g)
 			demo=false
 			pending,pending_action,accum=false,false,0
 			paint(&g,false,0,nil,nil,started_frame)

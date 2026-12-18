@@ -34,6 +34,7 @@ bằng mã; nếu thiết bị không sẵn sàng, game vẫn chạy. Không c�
 | Ctrl+Shift+F5 (hub) | Mở năm phòng Xưởng Quán Tính |
 | Ctrl+Shift+F4 (hub) | Mở bốn phòng Ga Đổi Bến |
 | Ctrl+Shift+Y (hub / Pause khi chơi thường) | Bật/tắt gợi ý tập đúng chỗ vấp cho phiên hiện tại |
+| Ctrl+F3 / Ctrl+Shift+F3 (hub) | Tiếp tục truyện / Mở Sổ Trạm của Linh |
 | Ctrl+F7 | Mở Đài Nhịp; F7 không Ctrl giữ tác dụng cũ theo ngữ cảnh |
 | Ctrl+F4 | Mở chùm năm phòng Xưởng Thử Máy; F4 không Ctrl vẫn mở Annex |
 | J / F5 | Sổ Hành trình / bảng thử thách tự chọn |
@@ -50,6 +51,30 @@ bóng và nhân vật tự lùi. Khi điều khiển lại được, chạy tớ
 gần bóng xanh số 1, nhảy lên đó rồi nhảy thêm một lần sang gờ đá cao. Bước vào
 vòng vàng. Bấm V nếu muốn xem mẫu. Cờ chuyển từ trắng sang xanh khi đã lưu
 checkpoint; biểu tượng mũ vàng góc phải là mạng còn lại.
+
+## Sổ Trạm của Linh (Lần 23)
+
+Từ hub, **Ctrl+F3** vào chương đầu tiên chưa hoàn thành của *Năm giây còn
+lại*. **Ctrl+Shift+F3** hoặc nút **Sổ Trạm** mở sổ; sổ không tự chạy màn.
+Sau khi hoàn tất cả năm chương, Ctrl+F3 cũng mở sổ. Kết thúc truyện không đổi.
+
+Chương chỉ được ghi khi bạn **tự qua cổng** và đọc xong hoặc chủ động bỏ qua
+đoạn thoại cuối chương. Tắt game giữa đoạn đó chưa tính là qua. Lần mở lại
+bắt đầu ở điểm xuất phát của chương kế tiếp, không phục hồi vị trí, bóng,
+đồng hồ hay phím từng bấm. Không sửa Chiến dịch, kỷ lục hoặc replay.
+
+Trong sổ, phím **Tương tác** (mặc định **E**) bắt đầu/tiếp tục truyện;
+**Xác nhận** (**Enter**) đọc đoạn đã mở; **Luyện tập** (**Tab**) chơi lại
+chương đã qua nhưng không ghi thêm; **Quay lại** (**Backspace**) đóng trang
+rồi về hub. Các nút theo phím bạn đã gán. Tên và lời thoại chương chưa qua
+được giấu; đoạn phụ chỉ hiện nếu đã thật sự mở trong lượt qua chương.
+Bạn vẫn có thể đọc lại đoạn đã mở mà từng chọn bỏ qua.
+
+Tiến độ ở riêng trong `story-boundaries/` của hồ sơ đang chọn. Hồ sơ
+không lưu vẫn chơi được nhưng không giữ chương cho lần mở sau. Tệp lỗi
+giữ nguyên; chỉ các chương trước đó đã được xác nhận xuất hiện trong sổ.
+
+Bản Linux: `dist/rewind-lan-23`; gói `dist/rewind-lan-23-linux-x86_64.tar.gz`.
 
 ## Tập lại đúng chỗ vấp (Lần 22)
 
@@ -143,9 +168,10 @@ nhánh lựa chọn đáp án.
 hiện tại; nút trên màn hình cũng dùng được. Thế giới đứng yên khi đọc và
 lượt chết không lặp đoạn đã đọc. Sau khi nói chuyện với Kha ở cổng cuối,
 hãy bấm **E** mới ở chốt cửa rồi tự đi qua cổng ra. Tuỳ chọn Tiếng Việt /
-English ở F1 vẫn áp dụng. Truyện có tiến độ trong phiên riêng: có thể thử
-lại phòng hiện tại từ Pause, nhưng không sửa lượt Chiến dịch/PB, không có
-lưu giữa truyện. **P → R** thử lại phòng hiện tại theo phím mặc định.
+English ở F1 vẫn áp dụng. Có thể thử lại phòng hiện tại từ Pause mà không
+sửa lượt Chiến dịch/PB. Bản 19 chỉ giữ tiến độ trong phiên; từ bản 23
+Sổ Trạm ghi nhận ranh giới chương, không lưu giữa màn. **P → R** thử lại
+phòng hiện tại theo phím mặc định.
 `Ctrl+F3` không thay cách dùng F3 thường ở các chế độ cũ.
 
 Bản Linux: `dist/rewind-lan-19`, gói `dist/rewind-lan-19-linux-x86_64.tar.gz`.

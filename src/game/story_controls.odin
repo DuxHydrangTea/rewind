@@ -3,7 +3,8 @@ package game
 import rl "vendor:raylib"
 
 story_shortcut :: proc() -> bool {
-    return rl.IsKeyPressed(.F3) && (rl.IsKeyDown(.LEFT_CONTROL) || rl.IsKeyDown(.RIGHT_CONTROL))
+    return rl.IsKeyPressed(.F3) && (rl.IsKeyDown(.LEFT_CONTROL) || rl.IsKeyDown(.RIGHT_CONTROL)) &&
+           !rl.IsKeyDown(.LEFT_SHIFT) && !rl.IsKeyDown(.RIGHT_SHIFT)
 }
 
 story_drop_input :: proc() {
@@ -24,7 +25,11 @@ story_frame :: proc(g:^Game,cmd:Controls,b:UI_Buttons,dt:f32) {
         return
     }
     if s.ended {
-        if b.confirm || b.back { story_leave(g) }
+        if b.confirm || b.back {
+            return_to_log:=s.rehearsal
+            story_leave(g)
+            if return_to_log { story_journal_open(g) }
+        }
         return
     }
     if g.mode==.Over {

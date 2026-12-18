@@ -14,6 +14,7 @@ Story_Session :: struct {
     session: uintptr,
     prior: Game,
     active,modal,ended,final_latch: bool,
+    durable,rehearsal,write_failed:bool,
     beat: story.Beat,
     line: int,
     cleared,contact,optional: [ROOM_COUNT]bool,
@@ -61,15 +62,24 @@ story_open :: proc(g:^Game,beat:story.Beat) {
     s.accum,s.jump,s.action=0,false,false
 }
 
-story_start :: proc(g:^Game) {
-    assert(g!=nil && !story_session.active)
+// Direct fixtures and legacy development checks don't read or write
+// the user's progress. Only an explicit Hub/journal launch opts into it.
+story_start :: proc(g:^Game) { story_launch(g,0,false,false) }
+
+story_launch :: proc(g:^Game,stage:int,durable,rehearsal:bool) {
+    assert(g!=nil && !story_session.active && stage>=0 && stage<ROOM_COUNT)
     story_session={}
     story_session.prior=g^
     story_session.session,story_session.active=uintptr(g),true
+    story_session.durable,story_session.rehearsal=durable && !rehearsal,rehearsal
     g.difficulty=.Standard
-    story_load(g,0)
-    story_open(g,.Prologue)
+    story_load(g,stage)
+    if stage==0 { story_open(g,.Prologue) }
 }
+
+story_rehearsing :: proc(g:^Game) -> bool { return story_live(g) && story_session.rehearsal }
+story_rehearsal_done :: proc(g:^Game) -> bool { return story_rehearsing(g) && story_session.ended }
+story_save_failed :: proc(g:^Game) -> bool { return story_live(g) && story_session.write_failed }
 
 story_leave :: proc(g:^Game) {
     if !story_live(g) { return }
@@ -149,8 +159,14 @@ story_advance :: proc(g:^Game,skip:=false) -> bool {
     } else if s.beat==.Extra_2 || s.beat==.Extra_4 {
         s.optional[g.stage]=true
     } else if s.beat==exits[g.stage] {
-        assert(s.cleared[g.stage] && g.finished_run && g.mode==.Review)
-        if g.stage+1<ROOM_COUNT { story_load(g,g.stage+1) }
+        // First proof: ordinary collision advanced to the real safe portal.
+        // Second proof: this exact exit beat was deliberately finished or
+        // skipped. Reading the archive, starting, or quitting can't credit.
+        assert(s.cleared[g.stage] && story_at_exit(g))
+        if s.durable && !s.rehearsal {
+            s.write_failed=!story_receipt_publish(g.stage+1,s.optional[g.stage])
+        }
+        if !s.rehearsal && g.stage+1<ROOM_COUNT { story_load(g,g.stage+1) }
         else { s.ended=true; g.mode=.Won }
     }
     return true
@@ -180,10 +196,18 @@ story_step :: proc(g:^Game,cmd:Controls) {
     story_physics_step(g,cmd)
 }
 
+story_at_exit :: proc(g:^Game) -> bool {
+    if !story_live(g) || g.mode!=.Review || !g.finished_run || g.lives<=0 ||
+       !story_session.contact[g.stage] || story_session.gate_tile>=0 ||
+       (g.stage==ROOM_COUNT-1 && !story_session.final_latch) { return false }
+    p:=g.level.portal
+    return overlap(g.hero.body,{p.x-26,p.y-40,52,90}) && hazard_kind(g,g.hero.body)==.None
+}
+
 story_physics_step :: proc(g:^Game,cmd:Controls) {
     step(g,cmd)
     if g.mode==.Review && g.finished_run {
-        assert(story_session.contact[g.stage] && story_session.gate_tile<0)
+        assert(story_at_exit(g))
         story_session.cleared[g.stage]=true
         exits:=STORY_EXIT_BEATS
         story_open(g,exits[g.stage])

@@ -140,8 +140,9 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 	ui_world_end(scaled)
 	if scaled { draw_world_critical(g) }
 	if draw_render_scale_preview() { return }
+	if story_journal_is_open(g) { draw_story_journal(g); return }
 	switch g.mode {
-	case .Menu: menu(g); challenge_ui_hub()
+	case .Menu: menu(g); challenge_ui_hub(); draw_story_journal_link()
 	case .Pack_Menu: draw_pack_cover(g,selected)
 	case .Play, .Rewinding:
 		hud(g,demo,t)
@@ -216,7 +217,7 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI
 		else if g.mode==.Play { draw_trip_offer(g) }
 	}
 	draw_render_scale_hud(g,demo)
-	if story_live(g) { draw_story_hud(g) }
+	if story_live(g) { draw_story_hud(g); draw_story_journal_notice(g) }
 	if g.rec!=nil { draw_record_recovery(g.rec) }
 	if c!=nil && !demo && g.pack==nil && g.challenge.id==0 && g.mode!=.Challenge_Menu { journey_draw(g,g.rec) }
 	editor_draw(g)

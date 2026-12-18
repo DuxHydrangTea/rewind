@@ -44,7 +44,7 @@ def actor(grab, region):
     return None
 
 
-def journey(key, tap, grab, output):
+def journey(key, tap, grab, output, *, stop_at_portal=False, check=None):
     def current():
         return grab((0, 0, 1280, 720))
 
@@ -73,6 +73,8 @@ def journey(key, tap, grab, output):
     def checkpoint(name):
         if output is not None:
             current().save(output / (name + ".png"))
+        if check is not None:
+            check(name, current())
 
     key(CTRL, 1)
     try:
@@ -149,6 +151,8 @@ def journey(key, tap, grab, output):
         for held in on:
             key(held, 0)
     checkpoint("first-real-portal")
+    if stop_at_portal:
+        return
     first_chapter = current().crop((77, 34, 334, 62)).tobytes()
     lines(4)
     resumed = current().crop((77, 34, 334, 62)).tobytes()
@@ -182,7 +186,7 @@ def main():
         opaque = profile / "unrelated-save-sentinel"
         opaque.write_bytes(b"unchanged")
         prior = (opaque.stat().st_mtime_ns, profile.stat().st_mtime_ns)
-        with window(q, game, env, scratch, profile) as (_process, key, tap, _resize, grab):
+        with window(q, game, env, scratch, profile, allow_profile=False) as (_process, key, tap, _resize, grab):
             try:
                 journey(key, tap, grab, args.artifacts)
             except AssertionError:

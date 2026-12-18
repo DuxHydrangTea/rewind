@@ -242,7 +242,12 @@ story_status_card :: proc(g:^Game) {
 	if story_session.ended {
 		en,vi="Shift's over","Hết ca rồi"
 		key:=ui_input_label(.Confirm,a[:])
-		text:=fmt.bprintf(out[:],"%s / %s",key,ui_words("Return to menu","Về menu"))
+		go:=ui_words("Return to menu","Về menu")
+		if story_rehearsal_done(g) {
+			en,vi="Chapter rehearsal complete","Đã tập lại chương"
+			go=ui_words("Return to log","Về sổ trạm")
+		}
+		text:=fmt.bprintf(out[:],"%s / %s",key,go)
 		rw_card({407,133,466,96},GOLD,251)
 		ui_face_center(en,vi,640,149,2.8,LIGHT)
 		ui_face_center(text,text,640,193,1.78,LIGHT)

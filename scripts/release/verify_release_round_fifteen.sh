@@ -54,7 +54,7 @@ for name in ("rewind-menu.png","rewind-game.png","rewind-last.png"):
     assert a.size==b.size==(1280,720)
     diff=ImageChops.difference(a,b).getbbox()
     if name=="rewind-menu.png" and int(sys.argv[2])>=19:
-        # Relative to LAN16 only the three explicitly added optional
+        # Relative to LAN16 only the explicitly added optional Hub
         # cards can differ. Independently preserve all gameplay pixels.
         pixels=ImageChops.difference(a,b)
         regions=[(80,14,342,66),(370,15,558,86)]
@@ -62,6 +62,8 @@ for name in ("rewind-menu.png","rewind-game.png","rewind-last.png"):
             regions.append((75,536,446,567))  # Xưởng Quán Tính
         if int(sys.argv[2])>=21:
             regions.append((453,536,843,567))  # Ga Đổi Bến
+        if int(sys.argv[2])>=23:
+            regions.append((374,83,552,109))  # Sổ Trạm, exactly the native chip
         for region in regions:
             assert pixels.crop(region).getbbox() is not None,region
             pixels.paste((0,0,0),region)
