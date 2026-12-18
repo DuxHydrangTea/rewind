@@ -19,7 +19,7 @@ Suspend_Meta :: struct {
 suspend_campaign :: proc(g:^Game) -> bool {
 	return g.rec!=nil && !g.practice && !g.checkpoint_drill && g.pack==nil &&
 	       g.remix_id==0 && g.editor_room==0 && g.annex_id==0 && g.wind_id==0 &&
-	       g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && g.trace_id==0 && g.challenge.id==0 &&
+	       g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && g.trace_id==0 && g.momentum_id==0 && g.challenge.id==0 &&
 	       g.stage>=0 && g.stage<ROOM_COUNT && !g.finished_run
 }
 

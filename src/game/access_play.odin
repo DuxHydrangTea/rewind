@@ -95,6 +95,7 @@ ui_hub_render :: proc(g:^Game) {
 	draw_trace_hub_link()
 	draw_echo_links_hub_link()
 	draw_story_hub_link()
+	draw_momentum_hub_link()
 	profile_help_link(g)
 }
 
@@ -230,7 +231,7 @@ ui_pause_draw :: proc(g:^Game) {
 	ui_copy(s,s,392,40,21,LIGHT)
 	s=fmt.bprintf(b[:],"%s / %s",ui_input_label(.Reset,b2[:]),ui_words("Restart room","Chơi lại màn"))
 	ui_copy(s,s,694,40,21,LIGHT)
-	if g.checkpoint_drill || water_drill_available(g) || (!g.practice && g.pack==nil && g.annex_id==0 && g.remix_id==0) {
+	if g.checkpoint_drill || water_drill_available(g) || (!g.practice && g.pack==nil && g.annex_id==0 && g.remix_id==0 && g.momentum_id==0) {
 		s=fmt.bprintf(b[:],"%s / %s",ui_input_label(.Confirm,b3[:]),
 			(ui_words("Valve checkpoint drill","Tập ở van đã lưu") if g.water_id>0 else ui_words("Checkpoint drill","Tập ở điểm lưu")) if !g.checkpoint_drill else ui_words("Return to prior run","Về lượt chơi trước"))
 		ui_secondary(s,s,41,78,524,1.48,TEAL)
@@ -255,6 +256,15 @@ ui_pause_map :: proc(g:^Game) {
 ui_context_controls :: proc(g:^Game) {
 	if g.mode!=.Play || ui_compact_hud() || ui_hint_time>0 || g.beacon_notice>0 || g.echo_alert>0 { return }
 	a,b,c,d,e:[24]u8
+	if g.momentum_id>0 {
+		momentum_msg:[178]u8
+		s:=fmt.bprintf(momentum_msg[:],"%s / %s: %s   |   %s: %s   |   %s: %s",
+			ui_input_label(.Left,a[:]),ui_input_label(.Right,b[:]),ui_words("Steer or brake","Đi hoặc hãm"),
+			ui_input_label(.Jump,c[:]),ui_words("Jump","Nhảy"),ui_input_label(.Pause,e[:]),ui_words("Pause","Tạm dừng"))
+		rw_card({231,680,818,32},TEAL,232)
+		ui_copy_fit(s,s,249,682,18,LIGHT,774)
+		return
+	}
 	msg:[132]u8
 	s:=fmt.bprintf(msg[:],"%s %s %s   |   %s %s   |   %s %s   |   %s %s",
 		ui_input_label(.Left,a[:]),ui_input_label(.Right,b[:]),ui_words("Move","Đi"),
@@ -279,6 +289,7 @@ ui_compact_status :: proc(g:^Game) {
 	if g.pack!=nil { ix=g.pack.index+1 }
 	if g.rhythm_id>0 { ix=g.rhythm_id }
 	if g.trace_id>0 { ix=g.trace_id }
+	if g.momentum_id>0 { ix=g.momentum_id-MOMENTUM_FIRST+1 }
 	ui_label("ROOM","MÀN",36,29,1.36,TEAL)
 	number(ix,89,28,1.6,TEAL)
 	buf:[86]u8

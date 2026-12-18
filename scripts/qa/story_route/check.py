@@ -116,7 +116,8 @@ def main():
         opaque.write_bytes(b"unchanged")
         prior = tree_bytes(root / "save")
         assert brand(old, root, env) == "rewind-lan-18"
-        assert brand(game, root, env) == (source / "VERSION").read_text().strip() == "rewind-lan-19"
+        target = (source / "VERSION").read_text().strip()
+        assert brand(game, root, env) == target and int(target.rsplit("-", 1)[1]) >= 19
         headless_story(source, odin, root, env)
         parity(game, old, root, env)
         assert tree_bytes(root / "save") == prior, "A story run or verification changed the private old-save fixture."

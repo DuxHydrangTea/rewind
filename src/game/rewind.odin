@@ -148,19 +148,27 @@ choose_past :: proc(g:^Game) -> (Player,int,bool) {
 	best_sample:=-1
 	best_distance:=max(int)
 	exact_sample:=-1
+	last_in_window:=-1
 	for sample in 0..<g.history_count {
 		f:=past_frame(g,sample)
 		age:=g.ticks-f.tick
-		if (g.water.layout.basin_count>0 || cable_station(g)) && age>REWIND_TICKS { break }
+		if (g.water.layout.basin_count>0 || cable_station(g) || g.momentum_id>0) && age>REWIND_TICKS { break }
 		distance:=abs(REWIND_TICKS-age)
+		last_in_window=sample
 		if distance==0 { exact_sample=sample }
 		if distance<best_distance && past_clear(g,f.player) && water_restore_clear(g,f.player,sample) &&
-		   (!cable_station(g) || cable_restore_clear(g,f.player,sample)) {
+		   (!cable_station(g) || cable_restore_clear(g,f.player,sample)) &&
+		   (g.momentum_id==0 || momentum_restore_clear(g,f.player)) {
 			best_sample,best_distance=sample,distance
 		}
 	}
 	if best_sample<0 { return safe_beacon(g),-1,false }
-	return history_ago(g,best_sample),best_sample,best_sample==exact_sample
+	p:=history_ago(g,best_sample)
+	// A retained real target carries its actual velocity. If the nominal
+	// oldest target was unsafe and selected a different pose, regain grip at
+	// that valid pose instead of preserving drift into the abandoned path.
+	if g.momentum_id>0 && best_sample!=last_in_window { p.vx,p.inertia=0,false }
+	return p,best_sample,best_sample==exact_sample
 }
 
 // Playback answers "where did the actor travel?", independent of the
@@ -254,6 +262,7 @@ rewind_actor :: proc(g:^Game, progress:f32) -> Player {
 	p.body.x=a.body.x+(b.body.x-a.body.x)*t
 	p.body.y=a.body.y+(b.body.y-a.body.y)*t
 	p.vy=a.vy+(b.vy-a.vy)*t
+	if g.momentum_id>0 { p.vx=a.vx+(b.vx-a.vx)*t }
 	p.squash=a.squash+(b.squash-a.squash)*t
 	p.stride=a.stride+(b.stride-a.stride)*t
 	return p

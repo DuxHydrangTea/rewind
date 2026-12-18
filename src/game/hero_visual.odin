@@ -3,7 +3,7 @@ package game
 import "core:math"
 import rl "vendor:raylib"
 
-Hero_Pose :: enum {Idle,Run,Rise,Fall,Land}
+Hero_Pose :: enum {Idle,Run,Rise,Fall,Land,Skid}
 
 hero_pose :: proc(p:Player,moving:bool) -> Hero_Pose {
 	if p.ground<0 { return .Rise if p.vy < -55 else .Fall }
@@ -58,11 +58,13 @@ Hero_Silhouette :: struct {
 
 // Only pose geometry. The foot line and center derive from the existing
 // body; no collision, input, speed or rewind samples are written.
-hero_silhouette :: proc(p:Player,pose:Hero_Pose,reduced:bool=false,turn:f32=0,rest:f32=0) -> Hero_Silhouette {
+hero_silhouette :: proc(p:Player,pose:Hero_Pose,reduced:bool=false,turn:f32=0,rest:f32=0,skid:f32=0) -> Hero_Silhouette {
 	f:=f32(1) if p.face>=0 else -1
+	if pose==.Skid { f=1 if skid>0 else -1 }
 	x,y:=p.body.x+p.body.width*0.5,p.body.y+p.body.height
 	shape:=hero_elastic(p,reduced)
 	tilt:=0 if reduced || p.ground<0 else clamp(turn,-1,1)
+	if pose==.Skid { tilt=-f*(0.85 if reduced else 0.85+0.49*clamp(abs(skid),0,1)) }
 	v:=Hero_Silhouette{center=x,face=f,head=y-38,collar=y-26,hips=y-16,grounded=p.ground>=0,coat_width=shape.width,tilt=tilt}
 	lead,trail:=Vec{8,0},Vec{-7,0}
 	hand1,hand2:=Vec{9,-21},Vec{-10,-21}
@@ -90,6 +92,16 @@ hero_silhouette :: proc(p:Player,pose:Hero_Pose,reduced:bool=false,turn:f32=0,re
 		trail={-9,-4}
 		hand1={15,-23}
 		hand2={-14,-26}
+	case .Skid:
+		// Wide heel plant and bent trailing knee. Both boot soles stay on
+		// the simulated floor throughout the reversal, including low motion.
+		v.head+=3
+		v.collar+=3
+		v.hips+=2
+		lead={13,0}
+		trail={-10,0}
+		hand1={11,-17}
+		hand2={-13,-19}
 	case .Land:
 		// The same fixed boot positions as standing. Only the upper
 		// silhouette compresses and settles over the existing floor line.
@@ -137,11 +149,11 @@ hero_leg :: proc(hip,knee,foot:Vec,f:f32,near:bool) {
 	block(x+1,foot.y-2,9,1,alpha(GOLD,150) if near else HERO_SHADOW)
 }
 
-draw_hero_avatar :: proc(p:Player,clock:f32,moving,rewinding:bool,turn:f32=0,at_beacon:bool=false) {
+draw_hero_avatar :: proc(p:Player,clock:f32,moving,rewinding:bool,turn:f32=0,at_beacon:bool=false,skid:f32=0) {
 	reduced:=ui_reduce_motion()
-	pose:=hero_pose(p,moving)
+	pose:=.Skid if skid!=0 && p.ground>=0 && !rewinding else hero_pose(p,moving)
 	rest:=hero_rest_breath(p,clock,moving,at_beacon && !rewinding,reduced)
-	v:=hero_silhouette(p,pose,reduced,turn,rest)
+	v:=hero_silhouette(p,pose,reduced,turn,rest,skid)
 	x,f:=v.center,v.face
 	if v.grounded { faint_shadow(x,p.body.y+p.body.height+3,22) }
 

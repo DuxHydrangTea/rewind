@@ -6,6 +6,8 @@ Player :: struct {
 	body: Rect,
 	vy, face, grace, buffer, squash, stride: f32,
 	ground: int,
+	vx: f32, // only explicit Momentum rooms integrate horizontal velocity
+	inertia: bool,
 }
 
 spawn :: proc(g: ^Game) {
@@ -73,6 +75,8 @@ corner_tweak :: proc(p:Player, pre_y:f32, boxes:[]Rect) -> f32 {
 advance_player :: proc(g: ^Game, cmd: Controls) {
 	if g.annex_id>0 && annex_adv(g,cmd) { return }
 	p := &g.hero
+	traction_dx:f32
+	if g.momentum_id>0 { traction_dx=momentum_horizontal(g,cmd.axis) }
 	if p.ground != GROUND_AIR { p.grace = COYOTE }
 	else { p.grace = max(0, p.grace - STEP) }
 	if cmd.jump { p.buffer = BUFFER }
@@ -100,11 +104,13 @@ advance_player :: proc(g: ^Game, cmd: Controls) {
 	if cmd.axis != 0 { p.face = cmd.axis }
 	if p.ground != GROUND_AIR { p.stride += abs(cmd.axis)*STEP*16 }
 	dx := cmd.axis*SPEED*STEP
+	if g.momentum_id>0 { dx=traction_dx }
 	if factor!=1 { dx*=factor; dx+=water_force.x*STEP }
 	if g.devices.layout.belt_count>0 { dx+=(wind.x+device_belt_speed(g,p^))*STEP }
 	else if g.devices.layout.wind_count>0 { dx+=wind.x*STEP }
 	if cable_station(g) && g.cable.drift_ticks>0 { dx=cable_horizontal(g,dx) }
-	p.body.x = clamp(p.body.x+dx,0,g.level.width-PW)
+	intended_x:=p.body.x+dx
+	p.body.x = clamp(intended_x,0,g.level.width-PW)
 	if dx!=0 || cmd.push {
 		for tile,i in g.level.tiles[:g.level.count] { if x_candidate(p,tile.box) && tile_active(g,i) { solve_x(p,tile.box,dx) } }
 		for echo,i in g.bodies[:g.count] {
@@ -123,6 +129,7 @@ advance_player :: proc(g: ^Game, cmd: Controls) {
 	if g.trace.layout.gate_count>0 && dx!=0 {
 		for box in trace_solid_boxes(g) { if x_candidate(p,box) { solve_x(p,box,dx) } }
 	}
+	if g.momentum_id>0 && p.body.x!=intended_x { p.vx=0 }
 	p.ground = GROUND_AIR
 	pre_y:=p.body.y
 	p.body.y += p.vy*STEP

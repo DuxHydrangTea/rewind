@@ -68,6 +68,7 @@ rpa_scope :: proc(t:^RT_Tape,expected:string) -> (int,bool) {
 	if t.rhythm_id>0 { scope,room="r",rt_rhythm_scope(t) }
 	if t.cable_id>0 { scope,room="l",rt_cable_scope(t) }
 	if t.trace_id>0 { scope,room="d",rt_trace_scope(t) }
+	if t.momentum_id>0 { scope,room="m",rt_momentum_scope(t) }
 	if t.challenge.id>0 { scope,room="h",t.challenge.id }
 	id,ok:=strconv.parse_int(slots[1])
 	if !ok || id!=room || slots[0]!=scope { return -1,false }

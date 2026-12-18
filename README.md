@@ -31,6 +31,7 @@ bằng mã; nếu thiết bị không sẵn sàng, game vẫn chạy. Không c�
 | C (khi đang tập) | Về checkpoint ngay và giữ các bóng đã đặt trong luyện tập thường |
 | F12 | Mở bộ chọn bảy phòng Ga Gió từ hub hoặc khi đang ở Ga Gió |
 | Ctrl+F5 | Mở bảy phòng Trạm Thủy Triều; F5 không Ctrl vẫn mở Thử thách |
+| Ctrl+Shift+F5 (hub) | Mở năm phòng Xưởng Quán Tính |
 | Ctrl+F7 | Mở Đài Nhịp; F7 không Ctrl giữ tác dụng cũ theo ngữ cảnh |
 | Ctrl+F4 | Mở chùm năm phòng Xưởng Thử Máy; F4 không Ctrl vẫn mở Annex |
 | J / F5 | Sổ Hành trình / bảng thử thách tự chọn |
@@ -47,6 +48,30 @@ bóng và nhân vật tự lùi. Khi điều khiển lại được, chạy tớ
 gần bóng xanh số 1, nhảy lên đó rồi nhảy thêm một lần sang gờ đá cao. Bước vào
 vòng vàng. Bấm V nếu muốn xem mẫu. Cờ chuyển từ trắng sang xanh khi đã lưu
 checkpoint; biểu tượng mũ vàng góc phải là mạng còn lại.
+
+## Xưởng Quán Tính (Lần 20)
+
+Ở hub, bấm **Ctrl+Shift+F5** hoặc chọn **Xưởng Quán Tính**. Sàn trơn còn
+đà khi buông phím; bấm ngược chiều sẽ hãm rồi mới đổi hướng. Dải nhám
+hãm nhanh hơn. Đà lúc bật khỏi hai loại sàn này theo nhân vật lên không;
+sàn thường và mặt bóng rắn vẫn bám như trước. Nếu điểm tua đúng còn an
+toàn, nhân vật trở lại với vận tốc đã ghi ở đó. Khi cần dời đến một
+điểm hồi an toàn khác, nhân vật không mang đà cũ theo.
+
+Qua cổng để mở phòng tiếp theo; không cần đạt mốc thời gian, số mạng hay
+điểm. Danh sách cho chọn lại phòng đã mở. **Tab** tập riêng, không ghi hoàn
+thành; **P → R** thử lại phòng, **Backspace** từ Pause về bộ chọn. Tiến độ
+Xưởng lưu riêng theo bố cục bên trong hồ sơ hiện tại, không đổi hồ sơ
+Chiến dịch, truyện hay kỷ lục. Với chế độ không lưu, phòng đã mở giữ đến
+khi rời chương. **F6** chỉ xuất replay khi bạn chọn bấm sau một lượt
+thường đã về đích; replay xem lại đúng bố cục và loại sàn.
+
+```sh
+./ghost_ledger --verify-momentum
+./ghost_ledger --verify-replay /duong/dan/luot-xuong-quan-tinh.rewind
+```
+
+Bản Linux: `dist/rewind-lan-20`; gói `dist/rewind-lan-20-linux-x86_64.tar.gz`.
 
 ## Năm giây còn lại (Lần 19)
 

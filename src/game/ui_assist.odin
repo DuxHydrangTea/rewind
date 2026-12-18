@@ -27,6 +27,7 @@ ui_register_room_hints :: proc(annex_id:int, hints:[3]string) {
 }
 
 ui_hint_text :: proc(g:^Game, depth:int) -> string {
+	if g.momentum_id>0 { return momentum_tip(g.momentum_id-MOMENTUM_FIRST+1,false) }
 	if g.trace_id>0 { tips:=TRACE_HINTS_EN; return tips[clamp(g.trace_id,1,len(tips))-1] }
 	if g.wind_id>0 { return station_hint_tier(g.wind_id,depth,false) }
 	if g.water_id>0 { return water_hint_tier(depth,false) }
@@ -47,15 +48,15 @@ ui_hint_text :: proc(g:^Game, depth:int) -> string {
 	return hints[g.stage][i]
 }
 
-ui_hint_depth,ui_hint_room,ui_hint_annex,ui_hint_remix,ui_hint_wind,ui_hint_water,ui_hint_rhythm,ui_hint_cable,ui_hint_trace: int
+ui_hint_depth,ui_hint_room,ui_hint_annex,ui_hint_remix,ui_hint_wind,ui_hint_water,ui_hint_rhythm,ui_hint_cable,ui_hint_trace,ui_hint_momentum: int
 ui_hint_time: f32
 ui_hint_tick :: proc(g:^Game, pressed:bool, dt:f32) {
-	if g.stage!=ui_hint_room || g.annex_id!=ui_hint_annex || g.remix_id!=ui_hint_remix || g.wind_id!=ui_hint_wind || g.water_id!=ui_hint_water || g.rhythm_id!=ui_hint_rhythm || g.cable_id!=ui_hint_cable || g.trace_id!=ui_hint_trace {
-		ui_hint_room,ui_hint_annex,ui_hint_remix,ui_hint_wind,ui_hint_water,ui_hint_rhythm,ui_hint_cable,ui_hint_trace=g.stage,g.annex_id,g.remix_id,g.wind_id,g.water_id,g.rhythm_id,g.cable_id,g.trace_id
+	if g.stage!=ui_hint_room || g.annex_id!=ui_hint_annex || g.remix_id!=ui_hint_remix || g.wind_id!=ui_hint_wind || g.water_id!=ui_hint_water || g.rhythm_id!=ui_hint_rhythm || g.cable_id!=ui_hint_cable || g.trace_id!=ui_hint_trace || g.momentum_id!=ui_hint_momentum {
+		ui_hint_room,ui_hint_annex,ui_hint_remix,ui_hint_wind,ui_hint_water,ui_hint_rhythm,ui_hint_cable,ui_hint_trace,ui_hint_momentum=g.stage,g.annex_id,g.remix_id,g.wind_id,g.water_id,g.rhythm_id,g.cable_id,g.trace_id,g.momentum_id
 		ui_hint_depth,ui_hint_time=0,0
 	}
 	if pressed && g.mode==.Play {
-		ui_hint_depth=ui_hint_depth%3+1
+		ui_hint_depth=1 if g.momentum_id>0 else ui_hint_depth%3+1
 		ui_hint_time=6
 	}
 	ui_hint_time=max(0,ui_hint_time-dt)
@@ -77,7 +78,7 @@ ui_jump_trace :: proc(g:^Game, axis:f32) -> UI_Arc {
 		if sim.water.layout.basin_count>0 { water_step(&sim,{}) }
 		if sim.rhythm.layout.group_count>0 { rhythm_step(&sim,{}) }
 		if sim.annex_id>0 { annex_tick(&sim,{}) }
-		else if !custom_physics(&sim) && sim.remix_id==0 && sim.wind_id==0 && sim.water_id==0 && sim.rhythm_id==0 && sim.trace_id==0 { update_mechanisms(&sim,{}) }
+		else if !custom_physics(&sim) && sim.remix_id==0 && sim.wind_id==0 && sim.water_id==0 && sim.rhythm_id==0 && sim.trace_id==0 && sim.momentum_id==0 { update_mechanisms(&sim,{}) }
 		advance_player(&sim,return_command(&sim,{axis=axis,jump=i==0,held=true}))
 		if sim.annex_id>0 { annex_post(&sim) }
 		if sim.water.layout.basin_count>0 { water_air_step(&sim) }
@@ -211,8 +212,11 @@ ui_assist_hud :: proc(g:^Game) {
 	s:=ui_settings()
 	if ui_hint_time>0 {
 		rw_card({178,590,924,86},GOLD,247)
-		number(ui_hint_depth,215,607,1.6,GOLD)
-		ui_label("/ 3  OPTIONAL HINT","/ 3  GỢI Ý TÙY CHỌN",231,607,1.55,GOLD)
+		if g.momentum_id>0 { ui_label("Room hint","Gợi ý phòng",206,607,1.6,GOLD) }
+		else {
+			number(ui_hint_depth,215,607,1.6,GOLD)
+			ui_label("/ 3  OPTIONAL HINT","/ 3  GỢI Ý TÙY CHỌN",231,607,1.55,GOLD)
+		}
 		ui_copy(ui_hint_text(g,ui_hint_depth),ui_hint_vi(g,ui_hint_depth),206,637,20,LIGHT)
 	} else {
 		buf:[20]u8

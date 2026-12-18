@@ -61,8 +61,18 @@ R17_IDENTITY :: [Replay_Identity][2]u64{
 R17_MIXED_IDENTITY :: [2]u64{0x448d48eacc1e3395, 0x7d0b13b9d5833d64}
 R17_STANDALONE_TRACE_IDENTITY :: [2]u64{0xa3ca1681b6ce7cb0, 0x3798ce10b3d05097}
 
+// LAN20 expands the in-memory Player to keep scoped horizontal momentum in
+// actual rewind history. None of the preexisting layouts opt into it. These
+// exact composition locks are verified by regenerating and replaying native
+// LAN19 archives, including both mixed engines; a different raw value is
+// never normalized to one of these certified IDs.
+R20_CAMPAIGN_IDENTITY :: [2]u64{0x5301207fb7957bb6, 0x5a225038711e05c6}
+R20_MIXED_IDENTITY :: [2]u64{0xac17bd58a18fbfd1, 0x7d0b13b9d5833d64}
+R20_OPTICAL_IDENTITY :: [2]u64{0x94ffa291dc6e62dc, 0xe797f65be785543f}
+
 replay_identity :: proc(scope:Replay_Identity) -> u64 {
 	raw:=raw_replay_identity(scope)
+	if scope==.Campaign && raw==R20_CAMPAIGN_IDENTITY[0] { return R20_CAMPAIGN_IDENTITY[1] }
 	allow:=REORG_IDENTITY
 	if raw==allow[scope][0] { return allow[scope][1] }
 	compose:=COMPOSE_IDENTITY
@@ -129,15 +139,17 @@ raw_replay_identity :: proc(scope:Replay_Identity) -> u64 {
 
 verify_source_fingerprints :: proc() {
 	identities:=R17_IDENTITY
+	identities[.Campaign]=R20_CAMPAIGN_IDENTITY
 	for id in Replay_Identity {
 		raw,certified:=raw_replay_identity(id),replay_identity(id)
 		assert(raw==identities[id][0] && certified==identities[id][1])
 		fmt.printf("SOURCE_IDENTITY %v %016x %016x\n",id,raw,certified)
 	}
 	m:=pk_mixed_engine_raw()
-	assert(m==R17_MIXED_IDENTITY[0] && pk_mixed_engine()==R17_MIXED_IDENTITY[1])
+	assert(m==R20_MIXED_IDENTITY[0] && pk_mixed_engine()==R20_MIXED_IDENTITY[1])
 	fmt.printf("MIXED_IDENTITY %016x %016x\n",m,pk_mixed_engine())
 	t:=trace_code_hash(identities[.Campaign][1])
-	assert(t==R17_STANDALONE_TRACE_IDENTITY[1] && pk_optical_engine()!=pk_mixed_engine())
+	assert(t==R17_STANDALONE_TRACE_IDENTITY[1] && pk_optical_engine_raw()==R20_OPTICAL_IDENTITY[0] &&
+	       pk_optical_engine()==R20_OPTICAL_IDENTITY[1] && pk_optical_engine()!=pk_mixed_engine())
 	fmt.printf("TRACE_IDENTITY %016x / distinct optical Pack %016x\n",t,pk_optical_engine())
 }

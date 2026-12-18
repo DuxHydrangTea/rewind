@@ -150,6 +150,7 @@ run_close :: proc(r:^Run_Recorder) {
 
 record_reset :: proc(r:^Run_Recorder,g:^Game) {
 	if r==nil { return }
+	if g.momentum_id>0 { return }
 	rc_panel_close(r)
 	r.review_block=false
 	if g.rhythm_practice || g.cable_practice || g.trace_practice { r.showcase,r.tape.valid=false,false; return }
@@ -194,7 +195,7 @@ rec_push :: proc(s:^Rec_Shot,p:Player) {
 }
 
 record_death :: proc(r:^Run_Recorder,g:^Game) {
-	if r==nil || g.count==0 || g.challenge.id>0 || g.pack!=nil || g.rhythm_practice || g.cable_practice || g.trace_practice { return }
+	if r==nil || g.momentum_id>0 || g.count==0 || g.challenge.id>0 || g.pack!=nil || g.rhythm_practice || g.cable_practice || g.trace_practice { return }
 	rn_mark(r,g,false)
 	r.notes.awaiting_return=true
 	rn_save(r)
@@ -206,7 +207,7 @@ record_death :: proc(r:^Run_Recorder,g:^Game) {
 }
 
 record_tick :: proc(r:^Run_Recorder,g:^Game) {
-	if r==nil || g.challenge.id>0 || g.pack!=nil || g.rhythm_practice || g.cable_practice || g.trace_practice { return }
+	if r==nil || g.momentum_id>0 || g.challenge.id>0 || g.pack!=nil || g.rhythm_practice || g.cable_practice || g.trace_practice { return }
 	rn_landing(r,g)
 	if !rec_station_scope(r) { rec_sample(&r.current,g.hero) }
 	if r.current.ticks%4==0 { rec_push(&r.rolling,g.hero) }
@@ -230,6 +231,7 @@ record_tick :: proc(r:^Run_Recorder,g:^Game) {
 }
 
 record_finish :: proc(r:^Run_Recorder,g:^Game) {
+	if g.momentum_id>0 { rm_record_finish(r,g); return }
 	if g.rhythm_practice || g.cable_practice || g.trace_practice { return }
 	if g.pack!=nil { pk_record_finish(r,g); return }
 	if g.challenge.id>0 { record_challenge_attempt(r,g); return }

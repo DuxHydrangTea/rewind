@@ -178,6 +178,10 @@ draw_mode_hud :: proc(g: ^Game) {
 }
 
 rw_hud_mode :: proc(g:^Game)->(string,string) {
+	if g.momentum_id>0 {
+		if g.momentum_practice { return "Practice","Luyện tập" }
+		return "Momentum","Quán tính"
+	}
 	if g.trace_id>0 {
 		if g.trace_practice { return "Practice","Luyện tập" }
 		return "Afterimage","Dấu Vọng"
@@ -199,7 +203,7 @@ rw_small_status :: proc(g:^Game) {
 	ui_label(a,b,49,77,1.4,TEAL)
 	ui_label("Echo + rewind","Bóng + tua ngược",166,77,1.4,LIGHT)
 	ui_label("FX off" if g.skip_fx else "FX on","FX tắt" if g.skip_fx else "FX bật",296,77,1.25,LIGHT)
-	if g.practice && g.pack==nil && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && g.trace_id==0 && g.challenge.id==0 {
+	if g.practice && g.pack==nil && g.wind_id==0 && g.water_id==0 && g.rhythm_id==0 && g.cable_id==0 && g.trace_id==0 && g.momentum_id==0 && g.challenge.id==0 {
 		ui_label("C / Beacon","C / Mốc lưu",368,77,1.25,GOLD)
 	} else if g.stage==2 && plate_holder(g)>=0 { ui_label("Plate open","Đã mở bàn đạp",368,77,1.25,TEAL) }
 }

@@ -26,6 +26,7 @@ FAMILIES = {
     b"RWR1": ("RHYTHM", 9, 64),
     b"RWL1": ("CABLE", 11, 64),
     b"RWD1": ("AFTERIMAGE", 16, 64),
+    b"RWM1": ("MOMENTUM", 20, 64),
     b"RWC1": ("CHALLENGE", 4, 64),
     b"RPR1": ("PACK", 8, 0),
 }
@@ -113,6 +114,9 @@ def replay_header(data):
         if kind == "CAMPAIGN":
             if room >= 5:
                 malformed()
+        elif kind == "MOMENTUM":
+            if not 1 <= room <= 5 or practice != 0 or mode != 0 or time != 0:
+                malformed()
         elif practice != 1 or time != 0 or (kind == "CHALLENGE" and room not in (1, 2, 3, 99)) or (
             kind != "CHALLENGE" and not 1 <= room <= 7
         ):
@@ -196,7 +200,7 @@ def verified_terminal(result, expected):
         if (detail == b"unknown replay format" or b"simulation version" in detail
                 or detail == b"invalid or unsupported pack replay header"):
             raise ReplayRefusal("UNSUPPORTED_VERSION", "The selected build does not support this replay version.")
-        if any(phrase in detail for phrase in (b"does not match", b"do not match", b"room or geometry")):
+        if any(phrase in detail for phrase in (b"does not match", b"do not match", b"room or geometry", b"different momentum materials or room geometry")):
             raise ReplayRefusal("SCOPE_MISMATCH", "The replay does not match the selected room, rules, or supplied Pack.")
         if detail.startswith((b"invalid ", b"unknown scope", b"claimed challenge")):
             malformed()

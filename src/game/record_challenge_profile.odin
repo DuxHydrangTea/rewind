@@ -31,6 +31,7 @@ rch_dir :: proc(z:^RCH_Stamp) -> string {
 	return fmt.aprintf("%s/challenges/id-%d/%016x",base,z.id,rch_key(z))
 }
 rec_tape_dir :: proc(t:^RT_Tape) -> string {
+	if t.momentum_id>0 { return rs_momentum_dir(t) }
 	if t.challenge.id>0 { return rch_dir(&t.challenge) }
 	if t.trace_id>0 { return rs_trace_dir(int(t.trace_id),t.version) }
 	if t.cable_id>0 { return rs_cable_dir(int(t.cable_id),t.version) }

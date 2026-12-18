@@ -24,6 +24,7 @@ _TIDE = re.compile(r"room-(30[1-7])")
 _RHYTHM = re.compile(r"room-(40[1-7])")
 _CABLE = re.compile(r"room-(50[1-7])")
 _TRACE = re.compile(r"room-(60[1-7])")
+_MOMENTUM = re.compile(r"room-(70[1-5])")
 _CHALLENGE = re.compile(r"id-(201|202|203|299)")
 _SET = re.compile(r"interface-v([1-4])\.bin")
 CATEGORIES = ("archives", "replays", "settings", "stats")
@@ -68,6 +69,15 @@ def _scope(rel: str) -> Scope | None:
                 return Scope("replays", "pack-replay",
                              f"{key}:{room[1]}:{room[2]}:{engine[1]}:{match[2]}:{match[3]}")
         return None
+    if parts[0] == "xuong-quan-tinh":
+        if len(parts) != 5 or parts[3] != "replays":
+            return None
+        room = _MOMENTUM.fullmatch(parts[1])
+        engine = re.fullmatch(r"layout-(" + _HEX + r")", parts[2])
+        tape = _RUN.fullmatch(parts[4])
+        if not room or not engine or not tape or room[1] != tape[1] or tape[2] != "0":
+            return None
+        return Scope("replays", "replay", f"m:{room[1]}:0:{tape[3]}:{engine[1]}:-")
     station = ""
     layout_version = ""
     station_scope = "s"

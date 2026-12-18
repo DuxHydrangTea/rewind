@@ -40,6 +40,7 @@ pk_mixed_engine_raw :: proc() -> u64 {
 
 pk_mixed_engine :: proc() -> u64 {
 	raw:=pk_mixed_engine_raw()
+	if raw==R20_MIXED_IDENTITY[0] { return R20_MIXED_IDENTITY[1] }
 	if raw==TRACE_MIXED_IDENTITY[0] { return TRACE_MIXED_IDENTITY[1] }
 	return R17_MIXED_IDENTITY[1] if raw==R17_MIXED_IDENTITY[0] else raw
 }
@@ -48,9 +49,9 @@ pk_optical_room :: proc(l:^Pack_Layout,index:int) -> bool {
 	return pk_mixed_room(l,index) && editor_trace_present(&l.rooms[index].board)
 }
 
-// Unlike established, proven-equivalent scopes, optical Pack tapes never
-// fall back to an earlier executable identity.
-pk_optical_engine :: proc() -> u64 {
+// Raw composition for the optical Pack engine. A fully proven, exact
+// old-scope equivalence may be attested separately, never via broad fallbacks.
+pk_optical_engine_raw :: proc() -> u64 {
 	h:=hash.fnv64a(transmute([]byte)string("RPR1 optical Pack ordered proof/v2"),pk_mixed_engine_raw())
 	core:=raw_replay_identity(.Campaign)
 	h=trace_word(trace_word(h,u32(core)),u32(core>>32))
@@ -58,6 +59,11 @@ pk_optical_engine :: proc() -> u64 {
 	h=engine_source_fingerprint(#load("pack_file.odin"),h)
 	h=engine_source_fingerprint(#load("../workshop/trace.odin"),h)
 	return trace_code_hash(h)
+}
+
+pk_optical_engine :: proc() -> u64 {
+	raw:=pk_optical_engine_raw()
+	return R20_OPTICAL_IDENTITY[1] if raw==R20_OPTICAL_IDENTITY[0] else raw
 }
 
 pk_engine_for :: proc(l:^Pack_Layout,index:int) -> u64 {
