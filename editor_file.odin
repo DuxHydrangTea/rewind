@@ -13,6 +13,9 @@ Editor_Document :: struct {
 	proof_version: int,
 	checksum_high, checksum_low: u32,
 	inputs: []int,
+	author_notes:string,
+	goal_echoes,goal_jumps,goal_ticks:int,
+	goal_checksum_high,goal_checksum_low:u32,
 }
 
 // The cap applies before parsing. Bound recursion too, including unknown keys.
@@ -34,7 +37,7 @@ editor_json_depth :: proc(bytes:[]byte) -> bool {
 	return !quoted && depth==0
 }
 
-editor_serialize :: proc(r:^Editor_Room,tape:[]u8) -> []byte {
+editor_serialize :: proc(r:^Editor_Room,tape:[]u8,metadata:^Editor_Metadata=nil,goal_checksum:u64=0) -> []byte {
 	if len(tape)>ED_PROOF_CAP { return nil }
 	cells,devices:[ED_SIZE]int
 	recording:=make([]int,len(tape))
@@ -42,10 +45,17 @@ editor_serialize :: proc(r:^Editor_Room,tape:[]u8) -> []byte {
 	for v,i in r.cells { cells[i],devices[i]=int(v),int(r.device_tune[i]) }
 	for v,i in tape { recording[i]=int(v) }
 	checksum:=editor_checksum(r)
+	m:=editor_default_metadata()
+	if metadata!=nil { m=metadata^ }
+	if !editor_room_rules_valid(m.rules) { return nil }
+	claim:=goal_checksum if len(tape)>0 && goal_checksum==editor_goal_checksum(r,m.rules) else 0
 	d:=Editor_Document{
 		version=ED_VERSION,cells=cells[:],devices=devices[:],spawn=r.spawn,exit=r.exit,checkpoint=r.checkpoint,switch_cell=r.switch_cell,gate_cell=r.gate_cell,
 		proof_version=ED_PROOF_VERSION,checksum_high=u32(checksum>>32),checksum_low=u32(checksum),
 		inputs=recording,
+		author_notes=editor_notes_text(&m.notes),
+		goal_echoes=m.rules.max_echoes,goal_jumps=m.rules.max_jumps,goal_ticks=m.rules.max_ticks,
+		goal_checksum_high=u32(claim>>32),goal_checksum_low=u32(claim),
 	}
 	output,err:=json.marshal(d)
 	if err!=nil || len(output)>ED_FILE_CAP { delete(output); return nil }
@@ -70,10 +80,14 @@ editor_json_schema :: proc(bytes:[]byte) -> bool {
 			for element in items {
 				if _,integer:=element.(json.Integer); !integer { return false }
 			}
-		case "version","spawn","exit","checkpoint","switch_cell","gate_cell","proof_version","checksum_high","checksum_low":
+		case "author_notes":
+			notes,ok:=v.(json.String)
+			if !ok || len(notes)>ED_NOTE_CAP { return false }
+		case "version","spawn","exit","checkpoint","switch_cell","gate_cell","proof_version","checksum_high","checksum_low",
+		     "goal_echoes","goal_jumps","goal_ticks","goal_checksum_high","goal_checksum_low":
 			n,integer:=v.(json.Integer)
 			if !integer { return false }
-			if (key=="checksum_high" || key=="checksum_low") && (n<0 || n>0xffff_ffff) { return false }
+			if (key=="checksum_high" || key=="checksum_low" || key=="goal_checksum_high" || key=="goal_checksum_low") && (n<0 || n>0xffff_ffff) { return false }
 		case: return false
 		}
 	}
@@ -91,14 +105,15 @@ editor_json_schema :: proc(bytes:[]byte) -> bool {
 	return true
 }
 
-editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=false) -> bool {
+editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=false,metadata:^Editor_Metadata=nil,verify_replay:=true) -> bool {
 	if len(bytes)==0 || len(bytes)>ED_FILE_CAP || !editor_json_depth(bytes) { return false }
 	if strict && !editor_json_schema(bytes) { return false }
-	d:=Editor_Document{spawn=-1,exit=-1,checkpoint=-1,switch_cell=-1,gate_cell=-1}
+	d:=Editor_Document{spawn=-1,exit=-1,checkpoint=-1,switch_cell=-1,gate_cell=-1,goal_echoes=-1,goal_jumps=-1,goal_ticks=-1}
 	err:=json.unmarshal(bytes,&d,.JSON if strict else json.DEFAULT_SPECIFICATION)
 	defer delete(d.cells)
 	defer delete(d.devices)
 	defer delete(d.inputs)
+	defer delete(d.author_notes)
 	if err!=nil || d.version<1 || d.version>ED_VERSION || len(d.cells)!=ED_SIZE || len(d.inputs)>ED_PROOF_CAP { return false }
 	if d.version==1 { d.switch_cell,d.gate_cell=-1,-1 }
 	if d.version>=4 && len(d.devices)!=ED_SIZE { return false }
@@ -120,27 +135,41 @@ editor_deserialize :: proc(bytes:[]byte,r:^Editor_Room,p:^Editor_Proof,strict:=f
 			room.device_tune[i]=u8(tune)
 		}
 	}
+	m:=editor_default_metadata()
+	if !editor_notes_set(&m.notes,d.author_notes) { return false }
+	m.rules=Challenge_Rules{max_echoes=d.goal_echoes,max_jumps=d.goal_jumps,max_ticks=d.goal_ticks}
+	if !editor_room_rules_valid(m.rules) { return false }
+	goal_claim:=(u64(d.goal_checksum_high)<<32)|u64(d.goal_checksum_low)
+	if d.version<5 && (m.notes.len>0 || editor_has_challenge(m.rules) || goal_claim!=0) { return false }
 	if strict && editor_check(&room).problem!="" { return false }
 	proof:Editor_Proof
-	valid:=len(d.inputs)>0 && d.proof_version==ED_PROOF_VERSION
-	if valid {
-		proof.len=len(d.inputs)
-		proof.checksum=(u64(d.checksum_high)<<32)|u64(d.checksum_low)
-		for v,i in d.inputs {
-			if v<0 || v>255 || !editor_valid_word(u8(v)) { valid=false; break }
-			proof.tape[i]=u8(v)
-		}
+	if verify_replay {
+		valid:=len(d.inputs)>0 && d.proof_version==ED_PROOF_VERSION
+		outcome:Challenge_Outcome
 		if valid {
-			valid=editor_replay(&room,proof.tape[:proof.len],proof.checksum)
+			proof.len=len(d.inputs)
+			proof.checksum=(u64(d.checksum_high)<<32)|u64(d.checksum_low)
+			for v,i in d.inputs {
+				if v<0 || v>255 || !editor_valid_word(u8(v)) { valid=false; break }
+				proof.tape[i]=u8(v)
+			}
+			if valid { valid=editor_replay(&room,proof.tape[:proof.len],proof.checksum,&m.rules,&outcome) }
 		}
+		if strict && !valid && len(d.inputs)>0 { return false }
+		if goal_claim!=0 {
+			verified_goal:=valid && outcome.passed && goal_claim==editor_goal_checksum(&room,m.rules)
+			if strict && !verified_goal { return false }
+			if verified_goal { proof.goal_checksum=goal_claim }
+		}
+		if !valid { proof={} }
 	}
-	if strict && !valid && len(d.inputs)>0 { return false }
 	r^=room
-	if valid { p^=proof } else { p^={} }
+	p^=proof
+	if metadata!=nil { metadata^=m }
 	return true
 }
 
-editor_read_file :: proc(path:string,r:^Editor_Room,p:^Editor_Proof,strict:=false) -> bool {
+editor_read_file :: proc(path:string,r:^Editor_Room,p:^Editor_Proof,strict:=false,metadata:^Editor_Metadata=nil,verify_replay:=true) -> bool {
 	info,err:=os.lstat(path,context.allocator)
 	if err!=nil { return false }
 	defer os.file_info_delete(info,context.allocator)
@@ -151,10 +180,10 @@ editor_read_file :: proc(path:string,r:^Editor_Room,p:^Editor_Proof,strict:=fals
 	buffer:=make([]byte,int(info.size))
 	defer delete(buffer)
 	_,read_err:=os.read_full(f,buffer)
-	return read_err==nil && editor_deserialize(buffer,r,p,strict)
+	return read_err==nil && editor_deserialize(buffer,r,p,strict,metadata,verify_replay)
 }
 
-editor_write_file :: proc(dir,path:string,r:^Editor_Room,tape:[]u8,create_only:=false) -> bool {
+editor_write_file :: proc(dir,path:string,r:^Editor_Room,tape:[]u8,create_only:=false,metadata:^Editor_Metadata=nil,goal_checksum:u64=0) -> bool {
 	if dir=="" || path=="" { return false }
 	if err:=os.mkdir_all(dir); err!=nil && err!=.Exist { return false }
 	if info,err:=os.lstat(path,context.allocator); err==nil {
@@ -165,7 +194,7 @@ editor_write_file :: proc(dir,path:string,r:^Editor_Room,tape:[]u8,create_only:=
 		// Never replace a foreign, damaged or non-regular file.
 		if !editor_read_file(path,&prior,&prior_proof) { return false }
 	} else if err!=.Not_Exist { return false }
-	data:=editor_serialize(r,tape)
+	data:=editor_serialize(r,tape,metadata,goal_checksum)
 	if data==nil { return false }
 	defer delete(data)
 	f,open_err:=os.create_temp_file(dir,"workshop-v1-*.tmp")

@@ -68,6 +68,7 @@ advance_player :: proc(g: ^Game, cmd: Controls) {
 	if cmd.jump { p.buffer = BUFFER }
 	else { p.buffer = max(0,p.buffer - STEP) }
 	if p.buffer > 0 && p.grace > 0 {
+		if g.challenge.id!=0 { g.challenge.jumps+=1 }
 		p.grace,p.buffer,p.vy,p.squash = 0,0,-JUMP,-0.16
 		p.ground = GROUND_AIR
 	}

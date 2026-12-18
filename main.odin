@@ -10,6 +10,7 @@ main :: proc() {
 	if arg=="--version" { fmt.print("Rewind ",string(#load("VERSION"))); return }
 	if arg=="--verify" { verify(); return }
 	if arg=="--verify-legacy-profile" { verify_legacy_profile(); return }
+	if arg=="--fixture-challenge" { challenge_fixture_entry(os.args); return }
 	if arg=="--fixture-replay" { replay_fixture_entry(os.args); return }
 	if arg=="--replay" || arg=="--verify-replay" { replay_file_entry(os.args,arg=="--replay"); return }
 	hidden:=arg=="--smoke" || arg=="--snap" || arg=="--benchmark"
@@ -34,6 +35,13 @@ main :: proc() {
 
 menu_controls :: proc(g,drill:^Game, demo:^bool, r:^Run_Recorder, selection:^int, buttons:UI_Buttons) {
 	enter:=buttons.confirm
+	if g.challenge.id!=0 {
+		if buttons.pause {
+			if g.mode==.Pause { g.mode=.Play }
+			else if g.mode==.Play { g.mode=.Pause }
+		}
+		return
+	}
 	if rl.IsKeyPressed(.F3) { g.debug_hitboxes=!g.debug_hitboxes }
 	if g.mode!=.Review && rl.IsKeyPressed(.N) { g.lore_enabled=!g.lore_enabled }
 	if g.checkpoint_drill {
@@ -173,15 +181,37 @@ dispatch_hub :: proc(g:^Game,t:^Training,demo:^bool,r:^Run_Recorder,selection:^i
 	}
 }
 
+workshop_challenge_recorder :: proc(g:^Game,r:^Run_Recorder) {
+	if g.mode==.Play && g.challenge.id==CHALLENGE_WORKSHOP && !editor_open && g.ticks==0 && g.rec==nil {
+		g.rec=r
+		record_reset(r,g)
+	}
+}
+
+launch_from_journey :: proc(g:^Game,t:^Training,r:^Run_Recorder,a:Journey_Target) {
+	// The map may be opened while a run is paused, but never replaces it.
+	if !a.valid || g.mode==.Pause || g.challenge.id!=0 || !journey_target_available(a,r.unlocked) { return }
+	training_clean(t)
+	g.rec=r
+	g.unlocked=max(0,r.unlocked-1)
+	switch a.chapter {
+	case .All:
+	case .Campaign: begin_practice(g,a.room-1)
+	case .Annex: launch_annex(g,a.room)
+	case .Wind: launch_wind(g,a.room)
+	}
+}
+
 resolve_overlay :: proc(g:^Game,dt:f32,action:bool) {
 	switch g.mode {
 	case .Rewinding:
 		if action || g.skip_fx { finish_rewind(g) }
 	case .Review:
+		if g.challenge.id!=0 { advance_room(g); return }
 		if g.rec!=nil { record_review_input(g.rec) }
 		if g.rec!=nil { highlight_update(g.rec,dt,action,g.skip_fx) }
 		if g.rec==nil || !g.rec.showcase { advance_room(g) }
-	case .Menu,.Play,.Over,.Won,.Pause,.Practice_Menu,.Annex_Menu,.Wind_Menu:
+	case .Menu,.Play,.Over,.Won,.Pause,.Practice_Menu,.Annex_Menu,.Wind_Menu,.Challenge_Menu,.Challenge_Countdown:
 	}
 }
 
@@ -195,6 +225,13 @@ run :: proc(autoplay:bool) {
 	r:=new(Run_Recorder)
 	defer free(r)
 	defer run_close(r)
+	challenge_rec:=new(Run_Recorder)
+	defer free(challenge_rec)
+	defer run_close(challenge_rec)
+	challenge_rec.persist=true
+	challenge_prior:=new(Game)
+	defer free(challenge_prior)
+	challenge_menu:=Challenge_UI{prior=challenge_prior}
 	demo:=autoplay
 	run_init(r)
 	if !demo { g.rec=r }
@@ -211,32 +248,62 @@ run :: proc(autoplay:bool) {
 		unfocused:=ui_focus_gate(&g)
 		if unfocused || (before_focus==.Play && g.mode==.Pause) {
 			pending,pending_action,accum=false,false,0
-			paint(&g,demo,selection,&training)
+			paint(&g,demo,selection,&training,&challenge_menu)
 			continue
 		}
 		ui_fullscreen_input()
-		if !ui_restart_modal.open && (ui_settings_handle(&g) || editor_menu(&g)) {
+		editor_ok:=(g.challenge.id==0 && g.mode!=.Challenge_Menu) || g.challenge.id==CHALLENGE_WORKSHOP
+		if g.challenge.id==CHALLENGE_WORKSHOP && !editor_open && !ui_settings_open &&
+		   !ui_restart_modal.open && (g.mode==.Play || g.mode==.Pause) &&
+		   (rl.IsKeyPressed(.F2) || rl.IsKeyPressed(.T)) { record_challenge_attempt(g.rec,&g) }
+		if !ui_restart_modal.open && !journey_view.open && (ui_settings_handle(&g) || (editor_ok && editor_menu(&g))) {
+			workshop_challenge_recorder(&g,challenge_rec)
 			pending,pending_action,accum=false,false,0
-			paint(&g,demo,selection,&training)
+			paint(&g,demo,selection,&training,&challenge_menu)
 			continue
 		}
 		cmd,buttons:=ui_controls(&g,demo)
-		if used,ok:=ui_restart_handle(&g,buttons); used {
-			if ok { restart_current(&g,drill,&training,demo,r) }
+		if (g.mode==.Won || g.mode==.Over) && g.challenge.id==CHALLENGE_WORKSHOP && !ui_restart_modal.open {
+			record_challenge_result_input(g.rec)
+		}
+		if !ui_restart_modal.open && !demo && g.challenge.id==0 && g.mode!=.Challenge_Menu {
+			if used,target:=journey_handle(&g,r,buttons); used {
+				launch_from_journey(&g,&training,r,target)
+				pending,pending_action,accum=false,false,0
+				paint(&g,demo,selection,&training,&challenge_menu)
+				continue
+			}
+		}
+		if !ui_restart_modal.open && !demo && challenge_ui_input(&challenge_menu,&g,challenge_rec,buttons,dt) {
 			pending,pending_action,accum=false,false,0
-			paint(&g,demo,selection,&training)
+			paint(&g,demo,selection,&training,&challenge_menu)
+			continue
+		}
+		if used,ok:=ui_restart_handle(&g,buttons); used {
+			if ok {
+				if g.challenge.id!=0 && g.challenge.id!=CHALLENGE_WORKSHOP {
+					record_challenge_attempt(g.rec,&g)
+					challenge_ui_launch(&challenge_menu,&g,challenge_rec,g.challenge.id)
+				} else {
+					if g.challenge.id==CHALLENGE_WORKSHOP { record_challenge_attempt(g.rec,&g) }
+					restart_current(&g,drill,&training,demo,r)
+					workshop_challenge_recorder(&g,challenge_rec)
+				}
+			}
+			pending,pending_action,accum=false,false,0
+			paint(&g,demo,selection,&training,&challenge_menu)
 			continue
 		}
 		if a:=ui_hub_request(&g,buttons); a!=.None {
 			dispatch_hub(&g,&training,&demo,r,&selection,a)
 			pending,pending_action,accum=false,false,0
-			paint(&g,demo,selection,&training)
+			paint(&g,demo,selection,&training,&challenge_menu)
 			continue
 		}
 		training.notice_time=max(0,training.notice_time-dt)
 		if training_input(&g,&training,&selection,&demo,buttons) {
 			pending,pending_action,accum=false,false,0
-			paint(&g,demo,selection,&training)
+			paint(&g,demo,selection,&training,&challenge_menu)
 			continue
 		}
 		old_mode:=g.mode
@@ -266,7 +333,9 @@ run :: proc(autoplay:bool) {
 			pending,pending_action=false,false
 			accum-=STEP
 		}
-		paint(&g,demo,selection,&training)
+		if g.mode==.Over && g.challenge.id!=0 { record_challenge_attempt(g.rec,&g) }
+		journey_observe(&g,r,demo,training.kind!=.None || g.challenge.id!=0)
+		paint(&g,demo,selection,&training,&challenge_menu)
 	}
 }
 

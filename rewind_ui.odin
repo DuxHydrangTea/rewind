@@ -179,10 +179,10 @@ draw_mode_hud :: proc(g: ^Game) {
 
 rw_small_status :: proc(g:^Game) {
 	rw_card({36,68,442,31},TEAL,231)
-	label("STATION" if g.wind_id>0 else ("PRACTICE" if g.practice else rw_difficulty(g.difficulty)),49,77,1.4,TEAL)
+	label("CHALLENGE" if g.challenge.id!=0 else ("STATION" if g.wind_id>0 else ("PRACTICE" if g.practice else rw_difficulty(g.difficulty))),49,77,1.4,TEAL)
 	label("ECHO + REWIND",166,77,1.4,LIGHT)
 	label("FX OFF" if g.skip_fx else "FX ON",296,77,1.25,LIGHT)
-	if g.practice && g.wind_id==0 { label("C / BEACON",368,77,1.25,GOLD) }
+	if g.practice && g.wind_id==0 && g.challenge.id==0 { label("C / BEACON",368,77,1.25,GOLD) }
 	else if g.stage==2 && plate_holder(g)>=0 { label("PLATE OPEN",368,77,1.25,TEAL) }
 }
 

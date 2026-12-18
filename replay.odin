@@ -14,6 +14,10 @@ verify :: proc() {
 	verify_wind_rooms()
 	verify_station_ui()
 	verify_wind_recorder()
+	verify_challenges()
+	verify_challenge_ui()
+	verify_challenge_recording()
+	verify_journey()
 	verify_access_round_two()
 	fmt.println("PASS: campaigns in all modes, collisions, input grace, life cycle")
 }

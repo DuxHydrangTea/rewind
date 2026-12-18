@@ -5,6 +5,7 @@ import "core:os"
 
 editor_import_room:Editor_Room
 editor_import_proof:Editor_Proof
+editor_import_meta:Editor_Metadata
 editor_import_check:Editor_Check
 editor_import_name:Editor_Name
 editor_import_previewed:bool
@@ -32,16 +33,20 @@ editor_rename_room :: proc(folder,old_name,new_name:string) -> bool {
 	}
 	return true
 }
-editor_export_room :: proc(folder,name:string,r:^Editor_Room,tape:[]u8) -> bool {
+editor_export_room :: proc(folder,name:string,r:^Editor_Room,tape:[]u8,metadata:^Editor_Metadata=nil,goal_checksum:u64=0) -> bool {
 	if editor_check(r).problem!="" { return false }
-	if len(tape)>0 && !editor_replay(r,tape,editor_checksum(r)) { return false }
-	return editor_named_save(folder,name,r,tape,true)
+	if goal_checksum!=0 {
+		outcome:Challenge_Outcome
+		if metadata==nil || goal_checksum!=editor_goal_checksum(r,metadata.rules) ||
+		   !editor_replay(r,tape,editor_checksum(r),&metadata.rules,&outcome) || !outcome.passed { return false }
+	} else if len(tape)>0 && !editor_replay(r,tape,editor_checksum(r)) { return false }
+	return editor_named_save(folder,name,r,tape,true,metadata,goal_checksum)
 }
-editor_preview_file :: proc(folder,name:string,r:^Editor_Room,p:^Editor_Proof) -> bool {
+editor_preview_file :: proc(folder,name:string,r:^Editor_Room,p:^Editor_Proof,metadata:^Editor_Metadata=nil) -> bool {
 	if !editor_catalog_dir_ok(folder) { return false }
 	path:=editor_named_path(folder,name)
 	defer delete(path)
-	return path!="" && editor_read_file(path,r,p,true)
+	return path!="" && editor_read_file(path,r,p,true,metadata)
 }
 editor_start_exchange :: proc(mode:Editor_Dialog) {
 	editor_name_input={}
@@ -88,20 +93,20 @@ editor_commit_exchange :: proc(mode:Editor_Dialog) -> bool {
 		editor_status="Renamed the saved room only. Geometry and proof unchanged."
 	case .Export:
 		n:=editor_certificate.len if editor_has_proof() else 0
-		if !editor_export_room(share,name,&editor_draft,editor_certificate.tape[:n]) {
+		if !editor_export_room(share,name,&editor_draft,editor_certificate.tape[:n],&editor_meta,editor_certificate.goal_checksum if editor_has_goal_proof() else 0) {
 			editor_dialog_note="Not exported: name exists or room/storage is invalid."
 			return false
 		}
 		editor_status="Offline JSON copy exported to workshop-share. Existing files untouched."
 	case .Import_Copy:
 		if !editor_import_previewed { return false }
-		if !editor_named_save(folder,name,&editor_import_room,editor_import_proof.tape[:editor_import_proof.len],true) {
+		if !editor_named_save(folder,name,&editor_import_room,editor_import_proof.tape[:editor_import_proof.len],true,&editor_import_meta,editor_import_proof.goal_checksum) {
 			editor_dialog_note="Not imported: name exists, room shelf full or storage unavailable."
 			return false
 		}
 		editor_import_previewed=false
 		editor_status="Imported a new room. Ctrl+O opens it. Your draft is unchanged."
-	case .Closed,.New_Copy,.Open_Room,.Import_Picker,.Import_Preview: return false
+	case .Closed,.New_Copy,.Open_Room,.Import_Picker,.Import_Preview,.Author: return false
 	}
 	return true
 }
@@ -113,7 +118,7 @@ editor_preview_choice :: proc(i:int) -> bool {
 	share:=editor_share_path(root)
 	defer delete(share)
 	name:=editor_room_list.names[i]
-	if !editor_preview_file(share,editor_name_text(&name),&editor_import_room,&editor_import_proof) {
+	if !editor_preview_file(share,editor_name_text(&name),&editor_import_room,&editor_import_proof,&editor_import_meta) {
 		editor_dialog_note="Rejected: file size, JSON, gate layout or attached replay invalid."
 		return false
 	}
@@ -148,10 +153,20 @@ editor_preview_draw :: proc(point:Vec) {
 		labels:=[5]string{"S","X","C","E","G"}
 		rw_text(labels[j],x+6,y+1,13,editor_brush_colors[j+4])
 	}
-	rw_text("Room layout valid",754,255,17,TEAL)
+	editor_draw_goal_caps(editor_import_meta.rules,754,248)
 	proof:=editor_import_proof.len>0
-	rw_text("Replay verified" if proof else "No replay attached",754,282,15,TEAL if proof else GOLD)
-	if editor_import_check.caution!="" { rw_text(editor_import_check.caution,332,416,14,GOLD) }
-	editor_draw_button({754,353,194,43},"IMPORT AS NEW",TEAL,true,point)
+	rw_text("Portal finish verified" if proof else "No finish replay",754,330,15,TEAL if proof else GOLD)
+	if editor_has_challenge(editor_import_meta.rules) {
+		goal:=editor_import_proof.goal_checksum!=0
+		rw_text("Challenge verified" if goal else "Challenge not verified",754,350,15,TEAL if goal else GOLD)
+	}
+	if editor_import_meta.notes.len>0 {
+		rw_text("Author note:",332,420,14,TEAL)
+		ui_vi_draw(editor_notes_prefix(&editor_import_meta.notes,75),435,421,0.89,LIGHT)
+	}
+	caution:=editor_import_check.caution
+	if caution=="" { caution=editor_goal_caution(&editor_import_room,editor_import_meta.rules) }
+	if caution!="" { rw_text(caution,332,443,14,GOLD) }
+	editor_draw_button({754,372,194,43},"IMPORT AS NEW",TEAL,true,point)
 	rw_text("Enter chooses a new name. Your current draft stays open.",332,466,15,LIGHT)
 }

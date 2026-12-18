@@ -54,6 +54,7 @@ Run_Recorder :: struct {
 	wind_best:Rec_Track,
 	wind_notes:Rec_Journal,
 	wind_proof:RT_Wind_Proof,
+	chall:RCH_Run,
 	review_block:bool,
 }
 
@@ -140,7 +141,11 @@ record_reset :: proc(r:^Run_Recorder,g:^Game) {
 	if r==nil { return }
 	rc_panel_close(r)
 	r.review_block=false
-	fresh_wind:=r.wind_id!=g.wind_id || r.mode!=int(g.difficulty)
+	if g.challenge.id>0 {
+		rch_begin(r,g)
+		return
+	}
+	fresh_wind:=r.wind_id!=g.wind_id || r.mode!=int(g.difficulty) || g.challenge.id>0
 	r.stage,r.mode,r.practice,r.wind_id=g.stage,int(g.difficulty),g.practice,g.wind_id
 	rec_wind_reset(r,fresh_wind)
 	r.current={magic=REC_MAGIC,slot=u8(rec_run_slot(r)),stride=4}
@@ -176,7 +181,7 @@ rec_push :: proc(s:^Rec_Shot,p:Player) {
 }
 
 record_death :: proc(r:^Run_Recorder,g:^Game) {
-	if r==nil || g.count==0 { return }
+	if r==nil || g.count==0 || g.challenge.id>0 { return }
 	rn_mark(r,g,false)
 	r.notes.awaiting_return=true
 	rn_save(r)
@@ -188,7 +193,7 @@ record_death :: proc(r:^Run_Recorder,g:^Game) {
 }
 
 record_tick :: proc(r:^Run_Recorder,g:^Game) {
-	if r==nil { return }
+	if r==nil || g.challenge.id>0 { return }
 	rn_landing(r,g)
 	if r.wind_id==0 { rec_sample(&r.current,g.hero) }
 	if r.current.ticks%4==0 { rec_push(&r.rolling,g.hero) }
@@ -212,6 +217,7 @@ record_tick :: proc(r:^Run_Recorder,g:^Game) {
 }
 
 record_finish :: proc(r:^Run_Recorder,g:^Game) {
+	if g.challenge.id>0 { record_challenge_attempt(r,g); return }
 	if r==nil || r.showcase { return }
 	r.showcase,r.elapsed=true,0
 	rn_finish(r,g)
@@ -247,7 +253,7 @@ rec_best :: proc(r:^Run_Recorder) -> ^Rec_Track {
 
 // Never touch Game.hero or any collider: this is paint, not a simulation.
 draw_best_ghost :: proc(r:^Run_Recorder,g:^Game) {
-	if r==nil || !r.visible || r.stage!=g.stage || r.wind_id!=g.wind_id || r.mode!=int(g.difficulty) { return }
+	if r==nil || !r.visible || r.stage!=g.stage || r.wind_id!=g.wind_id || r.mode!=int(g.difficulty) || g.challenge.id>0 { return }
 	t:=rec_best(r)
 	if t.n==0 { return }
 	idx:=int(min(r.current.ticks,t.ticks-1)/t.stride)

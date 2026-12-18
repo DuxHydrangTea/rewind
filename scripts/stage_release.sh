@@ -38,13 +38,17 @@ tar -xzf "$archive" -C "$scratch/extracted"
 if [[ $version == rewind-lan-2 ]]; then
   bash "$scratch/extracted/scripts/verify_release_round_two.sh" "$root" "$tree" "$scratch/standalone/$version" "$scratch"
 fi
-if [[ $version == rewind-lan-3 ]]; then
+if [[ $version == rewind-lan-[34] ]]; then
   bash "$scratch/extracted/scripts/verify_release_round_three.sh" "$root" "$scratch/standalone/$version" "$scratch"
+fi
+if [[ $version == rewind-lan-4 ]]; then
+  bash "$scratch/extracted/scripts/verify_release_round_four.sh" "$root" "$scratch/standalone/$version" "$scratch"
 fi
 if [[ -n ${REWIND_QA_XVFB:-} ]]; then
   flags=(--check-drill)
-  if [[ $version == rewind-lan-[23] ]]; then flags+=(--check-training); fi
-  if [[ $version == rewind-lan-3 ]]; then flags+=(--check-station); fi
+  if [[ $version == rewind-lan-[234] ]]; then flags+=(--check-training); fi
+  if [[ $version == rewind-lan-[34] ]]; then flags+=(--check-station); fi
+  if [[ $version == rewind-lan-4 ]]; then flags+=(--check-challenge --check-journey); fi
   python3 "$scratch/extracted/scripts/verify_frontend.py" --game "$scratch/standalone/$version" --xvfb "$REWIND_QA_XVFB" "${flags[@]}"
 fi
 out="$root/dist"

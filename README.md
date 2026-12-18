@@ -30,6 +30,7 @@ bằng mã; nếu thiết bị không sẵn sàng, game vẫn chạy. Không c�
 | F8 / F9 / F10 (khi tập) | Tốc độ ½× / đánh dấu chỗ đứng an toàn / quay lại đúng điểm và pha đã đánh dấu |
 | C (khi đang tập) | Về checkpoint ngay và giữ các bóng đã đặt trong luyện tập thường |
 | F12 | Mở bộ chọn bảy phòng Ga Gió từ hub hoặc khi đang ở Ga Gió |
+| J / F5 | Sổ Hành trình / bảng thử thách tự chọn |
 | M / K (menu) | Chọn Standard, Assist, Hard / tự bỏ qua hiệu ứng |
 | G | Bật/tắt bóng kỷ lục cá nhân, không va chạm |
 | P | Tạm dừng hoặc tiếp tục; khi tạm dừng, giữ trái/phải để xem quanh màn |
@@ -353,3 +354,32 @@ Không có lượt Ga Gió nào đổi thành tích hay mở khóa chiến dịc
 `dist/rewind-lan-3` và `dist/rewind-lan-3-linux-x86_64.tar.gz` là gói Linux
 x86-64 lần 3. Bản phát hành chạy đủ bảy phòng mới và 15 lượt cũ; mô phỏng
 lại replay phòng 1/4 từ đúng mã lần 1/2. Các gói lần trước được giữ nguyên.
+
+## Lần 4: Sổ Hành trình và Thử thách
+
+**J** mở Sổ Hành trình từ hub; dùng phím, tay cầm hoặc chuột để chọn phòng.
+**/** bật tìm kiếm không cần dấu, **E** ghim theo nút tương tác, và nút
+**Chơi lại** trong sổ mở phòng gần nhất. Ở Pause chỉ xem sổ, không thay lượt
+đang dở. Phòng chiến dịch mở từ sổ đi vào Luyện tập, không sửa tiến độ.
+
+**F5** ở hub mở ba thử thách: một bóng đi phà trên ở Hai Món Nợ; chạy
+Ga Gió 101 trong 4,33 giây điều khiển; hoặc qua Ga Gió 103 trong ba cú nhảy
+mà không hồi về cờ. Ba giây đếm ngược, tạm dừng và lúc xem tua không tính
+vào giờ. Chạm cổng chưa đủ: bảng kết quả hiện mỗi điều kiện đạt hay trượt.
+**Enter** thử lại, **Backspace** về danh sách.
+
+**Ctrl+J** trong Workshop thêm ghi chú và giới hạn của tác giả. Tab đổi ô,
+Delete đặt vô hạn, Enter xuống dòng trong ghi chú và Ctrl+Enter áp dụng;
+Ctrl+S lưu phòng. Ctrl+O/Ctrl+I tìm theo tên và thẻ cơ chế. Phòng JSON v5
+phân biệt chứng minh tới cổng với chứng minh đạt luật, vẫn đọc phòng cũ.
+
+Kết quả nằm riêng dưới thư mục cục bộ `challenges`, so với kỷ lục cùng
+màn, bố cục và luật. **F7** xuất thẻ tóm tắt cục bộ, không kèm tên người chơi
+hay input. **Shift+F7** mới kèm replay của lượt đạt; với Workshop, replay
+này có kèm hình học để người nhận tái mô phỏng, nhưng bỏ tên và ghi chú
+tác giả. Không có tải lên. Đây không phải chứng chỉ trực tuyến.
+`./ghost_ledger --verify-replay FILE` chạy lại các phím với đúng luật và
+từ chối kết quả giả hoặc lượt tới cổng nhưng trượt.
+
+Bản Linux lần 4: `dist/rewind-lan-4-linux-x86_64.tar.gz`. Giữ nguyên các bản
+trước và hỗ trợ replay chiến dịch lần 1–3 cùng replay Ga Gió lần 3.

@@ -10,8 +10,8 @@ ED_ROOMS_CAP :: 24
 ED_PAGE_ROOMS :: 8
 
 Editor_Name :: struct {bytes:[ED_NAME_CAP]byte, len:int}
-Editor_List :: struct {count:int,names:[ED_ROOMS_CAP]Editor_Name}
-Editor_Dialog :: enum {Closed, New_Copy, Open_Room, Rename, Export, Import_Picker, Import_Preview, Import_Copy}
+Editor_List :: struct {count:int,names:[ED_ROOMS_CAP]Editor_Name,tags:[ED_ROOMS_CAP]Editor_Tags}
+Editor_Dialog :: enum {Closed, New_Copy, Open_Room, Rename, Export, Import_Picker, Import_Preview, Import_Copy, Author}
 
 editor_current_name,editor_name_input:Editor_Name
 editor_dialog:Editor_Dialog
@@ -54,7 +54,7 @@ editor_catalog_dir_ok :: proc(folder:string) -> bool {
 	defer os.file_info_delete(fi,context.allocator)
 	return fi.type==.Directory
 }
-editor_catalog_list :: proc(folder:string) -> (out:Editor_List) {
+editor_catalog_list :: proc(folder:string,include_meta:=false) -> (out:Editor_List) {
 	if !editor_catalog_dir_ok(folder) { return }
 	files,e:=os.read_directory_by_path(folder,ED_ROOMS_CAP*4,context.allocator)
 	if e!=nil { return }
@@ -68,15 +68,26 @@ editor_catalog_list :: proc(folder:string) -> (out:Editor_List) {
 		if !editor_name_valid(name) { continue }
 		at:=out.count
 		for at>0 && name<editor_name_text(&out.names[at-1]) {
-			out.names[at]=out.names[at-1]
+			out.names[at],out.tags[at]=out.names[at-1],out.tags[at-1]
 			at-=1
 		}
 		editor_name_set(&out.names[at],name)
+		out.tags[at]={}
+		if include_meta && f.size>0 && f.size<=ED_FILE_CAP {
+			path:=editor_named_path(folder,name)
+			defer delete(path)
+			r:Editor_Room
+			p:Editor_Proof
+			m:Editor_Metadata
+			if editor_read_file(path,&r,&p,metadata=&m,verify_replay=false) {
+				out.tags[at]=editor_room_tags(&r,m)
+			}
+		}
 		out.count+=1
 	}
 	return
 }
-editor_named_save :: proc(folder,name:string,r:^Editor_Room,tape:[]u8,create_only:bool) -> bool {
+editor_named_save :: proc(folder,name:string,r:^Editor_Room,tape:[]u8,create_only:bool,metadata:^Editor_Metadata=nil,goal_checksum:u64=0) -> bool {
 	if !editor_catalog_dir_ok(folder) { return false }
 	path:=editor_named_path(folder,name)
 	defer delete(path)
@@ -89,7 +100,7 @@ editor_named_save :: proc(folder,name:string,r:^Editor_Room,tape:[]u8,create_onl
 		defer os.file_info_delete(form,context.allocator)
 		if form.type!=.Regular { return false }
 	}
-	return editor_write_file(folder,path,r,tape,create_only)
+	return editor_write_file(folder,path,r,tape,create_only,metadata,goal_checksum)
 }
 
 editor_new_name_dialog :: proc(duplicate:bool) {
@@ -116,7 +127,7 @@ editor_store_current :: proc(new_copy:bool) -> bool {
 		editor_dialog_note="Use 1-32 letters, digits, spaces, dashes or underscores."
 		return false
 	}
-	if !editor_named_save(folder,editor_name_text(name),&editor_draft,editor_certificate.tape[:n],new_copy) {
+	if !editor_named_save(folder,editor_name_text(name),&editor_draft,editor_certificate.tape[:n],new_copy,&editor_meta,editor_certificate.goal_checksum if editor_has_goal_proof() else 0) {
 		editor_dialog_note="Name exists, room shelf full, or storage unavailable."
 		editor_status="Room not saved. Existing files were not replaced."
 		return false
@@ -139,10 +150,26 @@ editor_name_matches :: proc(name,query:string) -> bool {
 	}
 	return false
 }
+editor_tag_query :: proc(name,query:string,tags:Editor_Tags) -> bool {
+	words:=strings.fields(query)
+	defer delete(words)
+	for word in words {
+		ok:=editor_name_matches(name,word)
+		if !ok {
+			for tag in Editor_Tag {
+				if tag not_in tags { continue }
+				label,alias:=editor_tag_text(tag)
+				if editor_name_matches(label,word) || editor_name_matches(alias,word) { ok=true; break }
+			}
+		}
+		if !ok { return false }
+	}
+	return true
+}
 editor_catalog_filter :: proc(input:^Editor_List,query:string) -> (out:Editor_List) {
 	for i in 0..<input.count {
-		if editor_name_matches(editor_name_text(&input.names[i]),query) {
-			out.names[out.count]=input.names[i]
+		if editor_tag_query(editor_name_text(&input.names[i]),query,input.tags[i]) {
+			out.names[out.count],out.tags[out.count]=input.names[i],input.tags[i]
 			out.count+=1
 		}
 	}
@@ -153,7 +180,7 @@ editor_open_room_dialog :: proc(importing:=false) {
 	defer delete(root)
 	folder:=editor_share_path(root) if importing else editor_catalog_path(root)
 	defer delete(folder)
-	editor_full_list=editor_catalog_list(folder)
+	editor_full_list=editor_catalog_list(folder,true)
 	editor_room_list=editor_full_list
 	editor_room_query={}
 	editor_import_previewed=false
@@ -209,6 +236,7 @@ editor_name_keys :: proc(n:^Editor_Name) -> bool {
 	return changed
 }
 editor_dialog_input :: proc(point:Vec,tap:bool) {
+	if editor_dialog==.Author { editor_author_input(point,tap); return }
 	if rl.IsKeyPressed(.TAB) || tap && editor_hover(point,{828,164,120,36}) {
 		editor_dialog=.Closed
 		editor_import_previewed=false
@@ -216,7 +244,7 @@ editor_dialog_input :: proc(point:Vec,tap:bool) {
 	}
 	confirm:=rl.IsKeyPressed(.ENTER)
 	if editor_dialog==.Import_Preview {
-		if confirm || tap && editor_hover(point,{754,353,194,43}) { editor_start_exchange(.Import_Copy) }
+		if confirm || tap && editor_hover(point,{754,372,194,43}) { editor_start_exchange(.Import_Copy) }
 		return
 	}
 	if editor_dialog==.New_Copy || editor_dialog==.Rename || editor_dialog==.Export || editor_dialog==.Import_Copy {
@@ -271,7 +299,7 @@ editor_dialog_draw :: proc(point:Vec) {
 		case .Rename: title,label="RENAME SAVED ROOM","RENAME"
 		case .Export: title,label="EXPORT OFFLINE JSON","EXPORT NEW"
 		case .Import_Copy: title,label="SAVE INSPECTED COPY","IMPORT NEW"
-		case .Closed,.New_Copy,.Open_Room,.Import_Picker,.Import_Preview:
+		case .Closed,.New_Copy,.Open_Room,.Import_Picker,.Import_Preview,.Author:
 		}
 		rw_text(title,332,177,25,LIGHT)
 		rw_text("Room name",332,251,17,LIGHT)
@@ -283,7 +311,7 @@ editor_dialog_draw :: proc(point:Vec) {
 		rw_text("OPEN WORKSHOP ROOM" if editor_dialog==.Open_Room else "PREVIEW LOCAL JSON",332,177,25,LIGHT)
 		rw_text("FILTER:",332,220,15,TEAL)
 		q:=editor_name_text(&editor_room_query)
-		rw_text(q if len(q)>0 else "type part of a room name",403,218,17,LIGHT)
+		rw_text(q if len(q)>0 else "type room name or mechanism tag",403,218,17,LIGHT)
 		count:=editor_room_list.count+int(editor_dialog==.Open_Room)
 		page:=editor_selected_room/ED_PAGE_ROOMS*ED_PAGE_ROOMS
 		for i in page..<min(count,page+ED_PAGE_ROOMS) {
@@ -293,8 +321,12 @@ editor_dialog_draw :: proc(point:Vec) {
 			rw_text(caption,i32(b.x+10),i32(b.y+4),14,LIGHT)
 		}
 		if count==0 { rw_text("No matching JSON files.",332,264,16,GOLD) }
+		if editor_selected_room<editor_room_list.count {
+			editor_draw_tags(editor_room_list.tags[editor_selected_room],332,447,605)
+		}
 		rw_text("UP/DOWN, PGUP/PGDN / ENTER to choose",332,466,15,TEAL)
 	case .Import_Preview: editor_preview_draw(point)
+	case .Author: editor_author_draw(point)
 	case .Closed:
 	}
 	rw_text(editor_dialog_note,332,491,14,GOLD)

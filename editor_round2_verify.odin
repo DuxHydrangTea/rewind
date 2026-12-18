@@ -128,7 +128,7 @@ editor_verify_exchange :: proc(dir:string) {
 	unknown:=fmt.aprintf("{\"script\":0,%s",string(data)[1:])
 	defer delete(unknown)
 	assert(!editor_deserialize(transmute([]byte)unknown,&saved,&proof,true) && saved==prior)
-	duplicate:=fmt.aprintf("{\"version\":4,%s",string(data)[1:])
+	duplicate:=fmt.aprintf("{\"version\":5,%s",string(data)[1:])
 	defer delete(duplicate)
 	assert(!editor_deserialize(transmute([]byte)duplicate,&saved,&proof,true))
 	invalid:=r
@@ -139,7 +139,7 @@ editor_verify_exchange :: proc(dir:string) {
 	wrong:=editor_serialize(&r,tape[:1])
 	defer delete(wrong)
 	assert(!editor_deserialize(wrong,&saved,&proof,true))
-	legacy,_:=strings.replace_all(string(data), "\"version\":4","\"version\":2")
+	legacy,_:=strings.replace_all(string(data), "\"version\":5","\"version\":2")
 	defer delete(legacy)
 	assert(editor_deserialize(transmute([]byte)legacy,&saved,&proof,true) && saved==r && proof.len==n)
 	huge:=make([]byte,ED_FILE_CAP+1)

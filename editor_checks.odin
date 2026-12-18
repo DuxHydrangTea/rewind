@@ -6,7 +6,7 @@ ED_SIZE :: ED_COLS*ED_ROWS
 ED_WORLD_CELL :: 64
 ED_FERRY_TRAVEL :: 2*ED_WORLD_CELL
 ED_PROOF_CAP :: 120*90
-ED_VERSION :: 4
+ED_VERSION :: 5
 ED_GEOMETRY_VERSION :: 1
 ED_PROOF_VERSION :: 1
 
@@ -24,7 +24,7 @@ Editor_Check :: struct {
 	problem, caution: string,
 }
 Editor_Proof :: struct {
-	checksum: u64,
+	checksum,goal_checksum: u64,
 	len: int,
 	tape: [ED_PROOF_CAP]u8,
 }
@@ -385,18 +385,40 @@ editor_decode :: proc(b:u8) -> Controls {
 editor_valid_word :: proc(b:u8) -> bool { return b&3!=3 && b&0xc0==0 }
 
 editor_verifying: bool
-editor_replay :: proc(r:^Editor_Room,tape:[]u8,checksum:u64) -> bool {
+editor_replay :: proc(r:^Editor_Room,tape:[]u8,checksum:u64,rules:^Challenge_Rules=nil,outcome:^Challenge_Outcome=nil) -> bool {
+	if outcome!=nil { outcome^={} }
 	if len(tape)==0 || len(tape)>ED_PROOF_CAP || checksum!=editor_checksum(r) { return false }
 	g:=Game{mode=.Play,practice=true,editor_room=1}
 	if !editor_room_load(&g,r) { return false }
+	if rules!=nil && editor_has_challenge(rules^) &&
+	   (!editor_room_rules_valid(rules^) || !challenge_attach(&g,CHALLENGE_WORKSHOP,rules^)) { return false }
 	prior,feet:=editor_verifying,ui_feet
 	editor_verifying=true
 	defer { editor_verifying=prior; ui_feet=feet }
 	for b,i in tape {
 		if !editor_valid_word(b) || g.mode!=.Play { return false }
 		step(&g,editor_decode(b))
-		if g.finished_run || g.mode==.Won { return i==len(tape)-1 }
+		if g.finished_run || g.mode==.Won {
+			if i!=len(tape)-1 { return false }
+			if outcome!=nil && rules!=nil && editor_has_challenge(rules^) { outcome^=challenge_outcome(&g) }
+			return true
+		}
 		if g.mode==.Rewinding { finish_rewind(&g) }
 	}
 	return false
+}
+
+editor_challenge_snapshot :: proc() -> []byte {
+	if !editor_ready || editor_check(&editor_draft).problem!="" { return nil }
+	return editor_serialize(&editor_draft,nil)
+}
+editor_challenge_from_bytes :: proc(g:^Game,bytes:[]byte) -> (u64,bool) {
+	r:Editor_Room
+	p:Editor_Proof
+	metadata:Editor_Metadata
+	if !editor_deserialize(bytes,&r,&p,true,&metadata) || p.len!=0 ||
+	   metadata!=editor_default_metadata() { return 0,false }
+	g^=Game{practice=true,editor_room=1}
+	if !editor_room_load(g,&r) { return 0,false }
+	return editor_checksum(&r),true
 }

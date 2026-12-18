@@ -1,3 +1,41 @@
+# Rewind – Lần 4: Sổ Hành trình và Thử thách
+
+Hai mục đều tùy chọn. Thử thách và Workshop có hồ sơ riêng; chiến dịch,
+Ga Gió chuẩn và kỷ lục cũ không bị ghi đè.
+
+| Mục | Thay đổi |
+|---:|---|
+| 1 | Sổ Hành trình Anh/Việt cho Chiến dịch, Annex và Ga Gió. |
+| 2 | Lọc đã ghé/đã qua/chưa ghi nhận; không đoán tiến độ từ dữ liệu thiếu. |
+| 3 | Ghim phòng riêng, lưu cùng chỉ mục hành trình. |
+| 4 | Phím quay về phòng thực sự chơi gần nhất, không mở khóa thêm. |
+| 5 | Hiện lựa chọn, cuộn và vào phòng bằng phím, chuột hoặc tay cầm. |
+| 6 | Tìm không phân biệt hoa thường, chấp nhận tiếng Việt bỏ dấu. |
+| 7 | Bảy biểu tượng cơ chế có chú giải riêng. |
+| 8 | Giữ mục chọn, cuộn, tìm kiếm và bộ lọc khi quay lại; Pause chỉ xem. |
+| 9 | Giới hạn số lần chết/để bóng của lượt thử. |
+| 10 | Giới hạn cú nhảy thật, không tính phím nhảy bị đệm mà chưa bật. |
+| 11 | Đếm tick điều khiển 120 Hz; loại thời gian đếm ngược, tua và tạm dừng. |
+| 12 | Tùy chọn không cho kết quả đạt nếu đã cần hồi về cờ. |
+| 13 | Hai Món Nợ: đường phà cao đã chứng minh dùng đúng một bóng. |
+| 14 | Đọc Hướng Gió: thử tới đích trong 520 tick (4,33 giây). |
+| 15 | Bục Sắp Gãy: tối đa ba cú nhảy và không hồi về cờ. |
+| 16 | Hiển thị đạt/trượt theo từng giới hạn; quay lại nguyên phiên trước thử thách. |
+| 17 | Workshop có ghi chú UTF-8 tùy chọn, tối đa 512 byte và 8 dòng. |
+| 18 | Thẻ cơ chế suy ra từ bố cục và tìm theo nhiều từ trong thư viện phòng. |
+| 19 | Tác giả chọn giới hạn bóng, nhảy thật và tick điều khiển. |
+| 20 | Giấy xác nhận tới cổng khác với đạt đúng bố cục và luật thử thách. |
+| 21 | Cảnh báo có lý do về thời gian, gờ cao hay băng cần bóng; không cấm thử. |
+| 22 | Lúc nhập xem trước ghi chú/luật; từ chối chứng nhận giả trước khi sao chép. |
+| 23 | Kết quả thử thách tách riêng, không tăng mở khóa hay PB của các mục chuẩn. |
+| 24 | Khóa bản ghi theo mã, bố cục và đúng bộ luật; không dựa vào tên phòng. |
+| 25 | Giữ lý do các lượt trượt gần nhất, không thay kết quả đạt tốt bằng lượt trượt. |
+| 26 | Replay có phiên bản, bố cục, luật và input thật; tái mô phỏng mới xác minh. |
+| 27 | So với lượt đạt trước chỉ khi cùng bố cục và cùng luật. |
+| 28 | F7 chỉ xuất thẻ thống kê cục bộ; Shift+F7 mới thêm replay đạt có chủ ý. |
+| 29 | Kiểm 1.600 dòng bản đồ thử, tìm/lọc/cuộn/khôi phục không mất vị trí. |
+| 30 | Tái mô phỏng đến cổng và kiểm toàn bộ giới hạn; đến đích nhưng trượt vẫn không có proof. |
+
 # Rewind – Lần 3: Ga Gió
 
 Ga Gió là chương tùy chọn có bảy phòng, mở ngay từ hub. Bóng vẫn là vật thể

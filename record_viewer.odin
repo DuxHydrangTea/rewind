@@ -21,7 +21,7 @@ RT_View :: struct {
 
 rt_run :: proc(t:^RT_Tape, index:^RT_Index) -> bool {
 	if t==nil || !t.valid || t.n<=0 || t.n>RT_LIMIT || t.n>len(t.data) ||
-	   t.stage>=ROOM_COUNT || t.mode>=3 || t.wind_id>RT_WIND_COUNT || (t.wind_id>0 && (!t.practice || t.start!=0)) || t.active<=0 || t.active>t.n ||
+	   t.stage>=ROOM_COUNT || t.mode>=3 || t.wind_id>RT_WIND_COUNT || (t.challenge.id>0 && !rch_id_ok(t.challenge.id)) || (t.wind_id>0 && (!t.practice || t.start!=0)) || t.active<=0 || t.active>t.n ||
 	   !(t.start>=0 && t.start<=86400*7) { return false }
 	g:Game
 	rt_start_room(t,&g)
@@ -38,7 +38,12 @@ rt_run :: proc(t:^RT_Tape, index:^RT_Index) -> bool {
 		}
 	}
 	ok:=g.mode==.Review && g.ticks==t.active && rt_state_hash(&g)==t.verify && g.rec==nil
-	if ok && index!=nil && t.wind_id>0 { rt_insert_wind_marks(t,index,&g) }
+	if ok && t.challenge.id>0 {
+		z:=&t.challenge
+		ok=g.challenge.outcome==z.outcome && g.challenge.layout==z.layout && g.challenge.rules==z.rules
+		if ok { ok=challenge_terminal(&g,z.id,challenge_rules_hash(z.rules),z.outcome) }
+	}
+	if ok && index!=nil && g.wind_id>0 { rt_insert_wind_marks(t,index,&g) }
 	return ok
 }
 
@@ -65,14 +70,19 @@ rt_insert_wind_marks :: proc(t:^RT_Tape,index:^RT_Index,g:^Game) {
 
 rt_apply :: proc(t:^RT_Tape,g:^Game,i:int) -> bool {
 	b:=t.data[i]
-	if b==RT_CUE_RESET && t.practice {
+	if b==RT_CUE_RESET && t.practice && t.challenge.id==0 {
 		pose:=safe_beacon(g)
 		if !past_clear(g,pose) { return false }
 		g.hero=pose
 		g.history_at,g.history_count=0,0
 	} else {
 		if !rec_valid_word(b) { return false }
-		step(g,rec_decode(b))
+		if t.challenge.id==RCH_WORKSHOP {
+			prior,feet:=editor_verifying,ui_feet
+			editor_verifying=true
+			step(g,rec_decode(b))
+			editor_verifying,ui_feet=prior,feet
+		} else { step(g,rec_decode(b)) }
 	}
 	return true
 }
@@ -129,15 +139,23 @@ rt_confirm_card :: proc(t:^RT_Tape, hint:string) {
 	block(168,131,944,439,alpha(INK,240))
 	center_text("REPLAY DETAILS",W/2,168,4,LIGHT)
 	rooms:=ROOMS
-	center_text(rt_scope_name(int(t.wind_id)) if t.wind_id>0 else rooms[t.stage],W/2,247,3,TEAL)
+	heading:=rt_scope_name(int(t.wind_id)) if t.wind_id>0 else rooms[t.stage]
+	if t.challenge.id>0 { heading=rch_heading(&t.challenge) }
+	center_text(heading,W/2,247,2.6,TEAL)
 	buf:[120]u8
 	difficulty:=[3]string{"STANDARD","ASSIST","HARD"}
 	label:="STATION" if t.wind_id>0 else "PRACTICE" if t.practice else "CAMPAIGN"
 	room:=rt_station_scope(t) if t.wind_id>0 else int(t.stage)+1
 	descr:=fmt.bprintf(buf[:],"ROOM %d / %s / %s / %.2f ACTIVE S",room,label,difficulty[t.mode],f32(t.active)*STEP)
+	if t.challenge.id>0 {
+		z:=&t.challenge
+		status:="CLAIM PASS / RECHECK ON OPEN" if z.outcome.passed else "CLAIM FAIL / RECHECK ON OPEN"
+		descr=fmt.bprintf(buf[:],"%s / %.2f ACTIVE S / RULES %016X",status,f32(t.active)*STEP,challenge_rules_hash(z.rules))
+	}
 	center_text(descr,W/2,292,1.9,LIGHT)
 	version_text:="MATCHED STATION LAYOUT / VERSION" if t.wind_id>0 else "MATCHED SIMULATION VERSION" if t.version==rec_sim_checksum() else "COMPATIBLE EARLIER REPLAY VERSION"
 	checksum:=fmt.bprintf(buf[:],"%s %016X",version_text,t.version)
+	if t.challenge.id>0 { checksum=fmt.bprintf(buf[:],"EXACT LAYOUT %016X / ENGINE %016X",t.challenge.layout,t.version) }
 	center_text(checksum,W/2,350,1.8,GOLD)
 	center_text("CHECKSUM VERIFIED / VIEW ONLY / PROGRESS UNCHANGED",W/2,400,1.7,TEAL)
 	center_text(hint,W/2,472,1.95,LIGHT)
@@ -165,7 +183,7 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 	if v.paused { state="PAUSED / FIXED STEPS" }
 	label(state,36,60,1.4,GOLD)
 	if len(index.marks)>0 {
-		center_text("RED DEATH / TEAL BEACON / GOLD COLLAPSE / WHITE CARRY" if t.wind_id>0 else
+		center_text("RED DEATH / TEAL BEACON / GOLD COLLAPSE / WHITE CARRY" if g.wind_id>0 else
 			"RED / DEATH     TEAL / CHECKPOINT",W/2,64,1.4,LIGHT)
 	}
 	track:=f32(W-48)
@@ -185,7 +203,7 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 			block(f32(x)-1,83,3,14,HOT if m.death else TEAL)
 		}
 	}
-	if t.wind_id>0 {
+	if g.wind_id>0 {
 		shown:=0
 		for m in index.marks {
 			if m.frame!=v.frame || !m.device { continue }
@@ -198,7 +216,12 @@ rt_draw_scene :: proc(t:^RT_Tape,v:^RT_View,index:^RT_Index,b:^RB_View=nil,inlin
 	}
 	block(0,H-65,W,65,alpha(INK,230))
 	if v.frame==t.n {
-		center_text("FINISH VERIFIED       ENTER / WATCH AGAIN",W/2,H-51,1.85,TEAL)
+		finish:="FINISH VERIFIED       ENTER / WATCH AGAIN"
+		if t.challenge.id>0 {
+			finish="REPLAY MATCHED / CHALLENGE PASSED LOCALLY" if t.challenge.outcome.passed else
+				"REPLAY MATCHED / CHALLENGE CONDITIONS MISSED"
+		}
+		center_text(finish,W/2,H-51,1.85,TEAL)
 	} else {
 		center_text("P / PAUSE    PERIOD / STEP    S / SLOW    ENTER / SKIP REWIND",W/2,H-51,1.85,LIGHT)
 	}

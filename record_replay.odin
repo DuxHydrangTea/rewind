@@ -11,6 +11,8 @@ RT_HEAD :: 40
 RT_LIMIT :: 144_000
 RT_LAN1_HASH :: u64(0x173879cad38ddc62)
 RT_LAN2_HASH :: u64(0x498fce164051bb27)
+RT_LAN3_HASH :: u64(0x849d28f3790f7245)
+RT_LAN3_STATION_SEED :: u64(0x9173ff9cc6c1dff6)
 RT_MAGIC :: u32(0x31505752) // RWP1
 RT_ABI :: u8(1)
 RT_CUE_RESET :: u8(0x40)
@@ -21,6 +23,7 @@ RT_Tape :: struct {
 	verify,version:u64,
 	valid, overflow, practice:bool,
 	data:[]u8,
+	challenge:RCH_Stamp,
 }
 
 rt_u32 :: proc(data:[]u8,o:int,v:u32) {
@@ -86,13 +89,16 @@ rt_state_hash :: proc(g:^Game) -> u64 {
 		rt_u32(buf[:],8,u32(e.number))
 		h=hash.fnv64a(buf[:12],h)
 	}
-	return rt_wind_finish_hash(g,h) if g.wind_id>0 else h
+	if g.wind_id>0 { h=rt_wind_finish_hash(g,h) }
+	return rch_challenge_hash(g,h) if g.challenge.id>0 else h
 }
 
 record_input :: proc(r:^Run_Recorder,g:^Game,c:Controls) {
 	if r==nil || g.mode!=.Play { return }
-	rn_input(r,g)
-	if r.wind_id>0 { rec_sample(&r.current,g.hero) }
+	if g.challenge.id==0 {
+		rn_input(r,g)
+		if r.wind_id>0 { rec_sample(&r.current,g.hero) }
+	}
 	t:=&r.tape
 	t.active+=1
 	if t.data==nil { t.data=make([]u8,RT_LIMIT) }
@@ -102,7 +108,7 @@ record_input :: proc(r:^Run_Recorder,g:^Game,c:Controls) {
 }
 
 record_practice_reset :: proc(r:^Run_Recorder,g:^Game) {
-	if r==nil || !r.practice || g.mode!=.Play { return }
+	if r==nil || !r.practice || g.mode!=.Play || g.challenge.id>0 { return }
 	t:=&r.tape
 	if t.data==nil { t.data=make([]u8,RT_LIMIT) }
 	if t.n>=len(t.data) { t.overflow=true; return }
@@ -112,6 +118,8 @@ record_practice_reset :: proc(r:^Run_Recorder,g:^Game) {
 
 rt_begin :: proc(r:^Run_Recorder,g:^Game) {
 	t:=&r.tape
+	t.challenge.id=0
+	t.challenge.board_n,t.challenge.board_hash=0,0
 	t.n,t.stage,t.mode,t.start,t.wind_id=0,u8(g.stage),u8(g.difficulty),g.time,u8(g.wind_id)
 	t.valid,t.overflow,t.practice,t.active=false,false,g.practice,0
 	t.version=rt_station_hash(g.wind_id) if g.wind_id>0 else rec_sim_checksum()
@@ -124,6 +132,7 @@ rt_finish :: proc(r:^Run_Recorder,g:^Game) {
 }
 
 rt_header :: proc(t:^RT_Tape) -> [RT_HEAD]u8 {
+	if t.challenge.id>0 { return rch_header(t) }
 	h:[RT_HEAD]u8
 	rt_u32(h[:],0,RT_WIND_MAGIC if t.wind_id>0 else RT_MAGIC)
 	h[4]=t.wind_id if t.wind_id>0 else t.stage
@@ -169,10 +178,12 @@ rt_export :: proc(r:^Run_Recorder) -> string {
 
 rt_load :: proc(path:string,t:^RT_Tape) -> string {
 	t.valid=false
+	t.challenge.id=0
+	t.challenge.board_n,t.challenge.board_hash=0,0
 	info,e:=os.lstat(path,context.allocator)
 	if e!=nil { return "cannot read replay file" }
 	defer os.file_info_delete(info,context.allocator)
-	if info.type!=.Regular || info.size<=RT_HEAD || info.size>RT_HEAD+RT_LIMIT { return "not a regular bounded replay" }
+	if info.type!=.Regular || info.size<=RT_HEAD || info.size>RT_HEAD+RT_LIMIT+RCH_META+RCH_BOARD_CAP { return "not a regular bounded replay" }
 	f,open_err:=os.open(path,{.Read,.Non_Blocking})
 	if open_err!=nil { return "cannot open replay file" }
 	defer os.close(f)
@@ -183,6 +194,7 @@ rt_load :: proc(path:string,t:^RT_Tape) -> string {
 	h:[RT_HEAD]u8
 	_,err:=os.read_full(f,h[:])
 	magic:=rt_get32(h[:],0)
+	if err==nil && magic==RCH_MAGIC { return rch_load(f,fi.size,h[:],t) }
 	wind:=magic==RT_WIND_MAGIC
 	if err!=nil || (!wind && magic!=RT_MAGIC) || h[6]!=RT_ABI || h[7]>1 { return "unknown replay format" }
 	if h[5]>=3 || (!wind && h[4]>=ROOM_COUNT) || (wind && (h[4]==0 || h[4]>RT_WIND_COUNT || h[7]!=1)) {
@@ -205,8 +217,9 @@ rt_load :: proc(path:string,t:^RT_Tape) -> string {
 	if t.active<=0 { return "no play frames in replay" }
 	t.version=rt_get64(h[:],8)
 	if wind {
-		if t.version!=rt_station_hash(int(h[4])) { return "different station layout or simulation version" }
-	} else if t.version!=rec_sim_checksum() && t.version!=RT_LAN1_HASH && t.version!=RT_LAN2_HASH {
+		k:=[2]u8{RT_WIND_REV,h[4]}
+		if t.version!=rt_station_hash(int(h[4])) && t.version!=hash.fnv64a(k[:],RT_LAN3_STATION_SEED) { return "different station layout or simulation version" }
+	} else if t.version!=rec_sim_checksum() && t.version!=RT_LAN1_HASH && t.version!=RT_LAN2_HASH && t.version!=RT_LAN3_HASH {
 		return "different room or simulation version"
 	}
 	t.wind_id=h[4] if wind else 0
@@ -217,6 +230,10 @@ rt_load :: proc(path:string,t:^RT_Tape) -> string {
 }
 
 rt_start_room :: proc(t:^RT_Tape,g:^Game) {
+	if t.challenge.id>0 {
+		if !rch_launch(t,g) { g^=Game{mode=.Over} }
+		return
+	}
 	g^=Game{time=t.start,difficulty=Difficulty(t.mode),practice=t.practice}
 	if t.wind_id>0 { launch_wind(g,int(t.wind_id)) } else { load_room(g,int(t.stage)) }
 	assert(g.rec==nil)
@@ -258,7 +275,8 @@ replay_file_entry :: proc(args:[]string, visual:bool) {
 	if err!="" { fmt.eprintln("Replay rejected:",err); os.exit(2) }
 	if visual { rt_view(t); return }
 	if !rt_replay_verify(t) { fmt.eprintln("Replay rejected: simulation does not reach its stated finish"); os.exit(2) }
-	if t.wind_id>0 { fmt.println("Verified Ga Gio replay / Station",rt_station_scope(t),"/",t.n,"frames /",t.active,"active ticks / no profile changes") }
+	if t.challenge.id>0 { fmt.println("Reconstructed local challenge",t.challenge.id,"/ room",t.challenge.room,"/ passed",t.challenge.outcome.passed,"/ no profile changes") }
+	else if t.wind_id>0 { fmt.println("Verified Ga Gio replay / Station",rt_station_scope(t),"/",t.n,"frames /",t.active,"active ticks / no profile changes") }
 	else { fmt.println("Verified replay / room",t.stage+1,"/",t.n,"frames /",t.active,"active ticks / no profile changes") }
 	fmt.printf("REPLAY_DIGEST %016x\n",t.verify)
 }

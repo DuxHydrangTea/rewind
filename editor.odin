@@ -13,6 +13,7 @@ ED_UNDO_CAP :: 32
 
 editor_ready,editor_open,editor_have_previous: bool
 editor_draft: Editor_Room
+editor_meta := Editor_Metadata{rules=CHALLENGE_OPEN}
 editor_validation: Editor_Check
 editor_certificate: Editor_Proof
 editor_recording: Editor_Proof
@@ -41,16 +42,18 @@ editor_init :: proc() {
 	editor_ready=true
 	editor_brush=.Solid
 	editor_draft=editor_default()
+	editor_meta=editor_default_metadata()
 	editor_drag_cell,editor_selection_start=-1,-1
 	dir:=rec_directory()
 	defer delete(dir)
 	path:=editor_path(dir)
 	defer delete(path)
-	if editor_read_file(path,&editor_draft,&editor_certificate) { editor_status="Legacy room loaded as a copy. Ctrl+S names it." }
+	if editor_read_file(path,&editor_draft,&editor_certificate,metadata=&editor_meta) { editor_status="Legacy room loaded as a copy. Ctrl+S names it." }
 	editor_validation=editor_check(&editor_draft)
 }
 editor_load :: proc(g:^Game) -> bool {
 	if !editor_room_load(g,&editor_draft) { return false }
+	if editor_has_challenge(editor_meta.rules) && !challenge_attach(g,CHALLENGE_WORKSHOP,editor_meta.rules) { return false }
 	editor_recording={checksum=editor_checksum(&editor_draft)}
 	return true
 }
@@ -67,13 +70,18 @@ editor_tick_done :: proc(g:^Game) {
 	if editor_verifying || g.editor_room==0 || !editor_ready || editor_open ||
 		(!g.finished_run && g.mode!=.Won) { return }
 	n:=editor_recording.len
+	outcome:Challenge_Outcome
 	if n<=0 || n>ED_PROOF_CAP {
 		editor_status="Run ended; replay exceeds the 90 s limit."
-	} else if editor_replay(&editor_draft,editor_recording.tape[:n],editor_recording.checksum) {
+	} else if editor_replay(&editor_draft,editor_recording.tape[:n],editor_recording.checksum,&editor_meta.rules,&outcome) {
 		editor_certificate=editor_recording
+		editor_certificate.goal_checksum=editor_goal_checksum(&editor_draft,editor_meta.rules) if outcome.passed else 0
 		editor_proof_stale=false
 		editor_dirty=true
-		editor_status="Clear verified. Ctrl+S saves its proof."
+		editor_status="Portal clear verified. Ctrl+S saves its proof."
+		if editor_has_challenge(editor_meta.rules) {
+			editor_status="Portal and authored challenge verified." if outcome.passed else "Portal valid, but a challenge cap was missed."
+		}
 	} else {
 		editor_status="Finished; current input could not prove the clear."
 	}
@@ -119,6 +127,20 @@ editor_stroke :: proc(hit:int,brush:Editor_Brush) {
 	}
 	editor_drag_cell=hit
 }
+editor_has_goal_proof :: proc() -> bool {
+	return editor_has_proof() && editor_certificate.goal_checksum!=0 &&
+	       editor_certificate.goal_checksum==editor_goal_checksum(&editor_draft,editor_meta.rules)
+}
+editor_apply_metadata :: proc(m:Editor_Metadata) -> bool {
+	if !editor_room_rules_valid(m.rules) { return false }
+	if editor_meta!=m {
+		if editor_meta.rules!=m.rules { editor_certificate.goal_checksum=0 }
+		editor_meta=m
+		editor_dirty=true
+	}
+	return true
+}
+
 editor_line_frame :: proc(hit:int,brush:Editor_Brush,press,down,release:bool) {
 	if press {
 		editor_line_live=editor_cell_valid(hit)
@@ -148,6 +170,7 @@ editor_enter :: proc(g:^Game) {
 }
 editor_start_copy :: proc(with_template:bool) {
 	editor_draft=editor_template() if with_template else editor_default()
+	editor_meta=editor_default_metadata()
 	editor_undo,editor_redo={},{}
 	editor_current_name,editor_certificate={},{}
 	editor_proof_stale=false
@@ -220,6 +243,7 @@ editor_menu :: proc(g:^Game) -> bool {
 	}
 	if button==3 || ctrl && rl.IsKeyPressed(.D) { editor_new_name_dialog(true); return true }
 	if button==4 || ctrl && rl.IsKeyPressed(.O) { editor_open_room_dialog(); return true }
+	if ctrl && rl.IsKeyPressed(.J) { editor_open_author(); return true }
 	if ctrl && rl.IsKeyPressed(.R) { editor_start_exchange(.Rename); return true }
 	if ctrl && rl.IsKeyPressed(.E) { editor_start_exchange(.Export); return true }
 	if ctrl && rl.IsKeyPressed(.I) { editor_open_room_dialog(true); return true }
@@ -338,11 +362,14 @@ editor_draw :: proc(g:^Game) {
 		if g.editor_room>0 {
 			caption:="WORKSHOP TEST  |  F2 / T: return to editor"
 			if g.mode==.Won || g.finished_run {
-				caption="CLEAR VERIFIED  |  F2 / T: editor, then Ctrl+S" if editor_has_proof() else "ROOM CLEAR  |  F2 / T: editor"
+				caption="PORTAL VERIFIED  |  F2 / T then Ctrl+S" if editor_has_proof() else "ROOM CLEAR  |  F2 / T: editor"
+				if editor_has_goal_proof() { caption="CHALLENGE VERIFIED  |  F2 / T then Ctrl+S" }
+				else if editor_has_proof() && editor_has_challenge(editor_meta.rules) { caption="PORTAL ONLY / CAP MISSED  |  F2 / T" }
 			}
 			r:=Rect{24,82,556,30}
 			rl.DrawRectangleRounded(r,0.22,5,alpha(INK,227))
 			rw_text(caption,38,89,17,TEAL)
+			editor_draw_live_goals(g)
 		}
 		return
 	}
@@ -408,7 +435,11 @@ editor_draw :: proc(g:^Game) {
 		editor_draw_button(editor_button_box(i),name,TEAL,i==6 && editor_select_mode,point)
 	}
 	editor_draw_gale_brush_hint()
-	if editor_has_proof() { rw_text("SOLUTION REPLAY VERIFIED",ED_PANEL_X,582,16,TEAL) }
+	if editor_has_goal_proof() { rw_text("CHALLENGE VERIFIED",ED_PANEL_X,582,16,TEAL) }
+	else if editor_has_proof() {
+		txt:="PORTAL FINISH VERIFIED" if !editor_has_challenge(editor_meta.rules) else "PORTAL ONLY / GOAL UNPROVEN"
+		rw_text(txt,ED_PANEL_X,582,15,TEAL)
+	}
 	else if editor_proof_stale { rw_text("STALE PROOF / RUN AGAIN",ED_PANEL_X,582,16,GOLD) }
 	else { rw_text("NO VERIFIED SOLUTION",ED_PANEL_X,582,16,GOLD) }
 	status:="Layout check passed. Complete a test run to prove the route."
@@ -417,6 +448,7 @@ editor_draw :: proc(g:^Game) {
 	else if editor_validation.caution!="" { status,color=editor_validation.caution,GOLD }
 	rw_text(status,24,645,21,color)
 	rw_text(editor_status,24,679,17,LIGHT)
+	rw_text("CTRL+J   NOTES / CHALLENGE",1004,680,14,TEAL)
 	if editor_dialog!=.Closed { editor_dialog_draw(point) }
 }
 

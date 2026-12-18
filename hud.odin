@@ -88,7 +88,7 @@ overlay :: proc(title, action:string, c:rl.Color) {
 	center_text("ESC / EXIT",W/2,459,2,TEAL)
 }
 
-paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil) {
+paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil,c:^Challenge_UI=nil) {
 	ui_frame_begin()
 	defer ui_frame_end()
 	rl.ClearBackground(INK)
@@ -102,7 +102,7 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil) {
 	}
 	world(g,t)
 	switch g.mode {
-	case .Menu: menu(g)
+	case .Menu: menu(g); challenge_ui_hub()
 	case .Play, .Rewinding:
 		hud(g,demo,t)
 		if !demo {
@@ -111,6 +111,7 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil) {
 			if g.wind_id>0 { draw_station_hud(g) }
 			if t!=nil { training_draw_hud(g,t) }
 			ui_context_controls(g)
+			if g.challenge.id!=0 { challenge_ui_meter(g) }
 			if g.mode==.Play && g.rec!=nil { draw_record_clock(g.rec) }
 		}
 	case .Practice_Menu:
@@ -121,11 +122,16 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil) {
 		}
 	case .Annex_Menu: annex_picker(g,selected)
 	case .Wind_Menu: draw_station_picker(g,selected)
+	case .Challenge_Menu: if c!=nil { challenge_ui_board(c) }
+	case .Challenge_Countdown: if c!=nil { challenge_ui_countdown(c) }
 	case .Review: if g.rec!=nil { draw_highlight(g.rec) }
 	case .Pause: ui_pause_draw(g)
-	case .Over: overlay("GAME OVER","ENTER / BACK TO THE FIRST ROOM",HOT)
+	case .Over:
+		if g.challenge.id!=0 { challenge_ui_result(g); record_challenge_result_footer(g.rec) }
+		else { overlay("GAME OVER","ENTER / BACK TO THE FIRST ROOM",HOT) }
 	case .Won:
-		if t!=nil && t.kind!=.None { overlay("EXERCISE CLEAR","ENTER / AGAIN     BACKSPACE / EXERCISES",TEAL) }
+		if g.challenge.id!=0 { challenge_ui_result(g); record_challenge_result_footer(g.rec) }
+		else if t!=nil && t.kind!=.None { overlay("EXERCISE CLEAR","ENTER / AGAIN     BACKSPACE / EXERCISES",TEAL) }
 		else if g.checkpoint_drill { overlay("DRILL COMPLETE","ENTER / AGAIN     BACKSPACE / RETURN TO CAMPAIGN",TEAL) }
 		else if g.wind_id>0 { overlay("STATION CLEAR","ENTER / AGAIN     F12 / STATION ROOMS",TEAL) }
 		else if g.remix_id>0 { overlay("WEEKLY CLEAR","ENTER / AGAIN     F8 / NEXT VARIANT",TEAL) }
@@ -135,6 +141,7 @@ paint :: proc(g:^Game, demo:bool, selected:int=0,t:^Training=nil) {
 		else { overlay("DAWN RETURNS","FIVE ROOMS CLEARED      ENTER / PLAY AGAIN",GOLD) }
 	}
 	if g.rec!=nil { draw_record_recovery(g.rec) }
+	if c!=nil && !demo && g.challenge.id==0 && g.mode!=.Challenge_Menu { journey_draw(g,g.rec) }
 	editor_draw(g)
 	ui_settings_draw(g)
 	ui_restart_draw(g)

@@ -80,7 +80,7 @@ rb_digest :: proc(f:^RB_File) -> u32 {
 	return hash.fnv32a(mem.ptr_to_bytes(f)[:offset_of(RB_File,digest)])
 }
 rb_storage :: proc(t:^RT_Tape) -> string {
-	dir:=rs_scope_dir(int(t.wind_id),t.practice)
+	dir:=rec_tape_dir(t)
 	defer delete(dir)
 	if dir=="" { return "" }
 	return fmt.aprintf("%s/bookmarks-v1-%016x.bin",dir,rb_key(t))
@@ -112,7 +112,7 @@ rb_save :: proc(t:^RT_Tape,v:^RB_View) -> bool {
 	path:=rb_storage(t)
 	defer delete(path)
 	if path=="" { return false }
-	dir:=rs_scope_dir(int(t.wind_id),t.practice)
+	dir:=rec_tape_dir(t)
 	defer delete(dir)
 	if err:=os.mkdir_all(dir); err!=nil && err!=.Exist { return false }
 	old:RB_File

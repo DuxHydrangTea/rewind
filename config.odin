@@ -32,7 +32,7 @@ REWIND_TIME :: f32(0.75)
 REWIND_TRANSFER :: f32(0.16)
 Death_Kind :: enum {None, Thorns, Laser, Void, Ferry, Annex, Belt}
 Difficulty :: enum {Standard, Assist, Hard}
-Mode :: enum {Menu, Play, Rewinding, Over, Won, Pause, Practice_Menu, Annex_Menu, Review, Wind_Menu}
+Mode :: enum {Menu, Play, Rewinding, Over, Won, Pause, Practice_Menu, Annex_Menu, Review, Wind_Menu, Challenge_Menu, Challenge_Countdown}
 Past_Frame :: struct {player: Player, tick: int}
 
 INK   :: rl.Color{10, 20, 36, 255}
@@ -68,6 +68,7 @@ Game :: struct {
 	return_blocked: bool,
 	remix_id, editor_room, annex_id, wind_id: int,
 	devices: Devices,
+	challenge: Challenge_State,
 	annex: Annex_State,
 	unlocked, rewinds, beacon_returns: int,
 	route_high, finished_run: bool,

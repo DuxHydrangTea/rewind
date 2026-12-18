@@ -183,7 +183,147 @@ def station_keys(env, key, artifacts):
     tap(0xFF53)  # wrap to Campaign for the old default test
 
 
-def run_input(game, env, scratch, artifacts, check_drill, check_training, check_station):
+def challenge_keys(env, key, artifacts, game):
+    def tap(code):
+        key(code, 1)
+        T.sleep(0.06)
+        key(code, 0)
+        T.sleep(0.13)
+
+    def frame():
+        return ImageGrab.grab(xdisplay=env["DISPLAY"])
+
+    def avatar(im):
+        crop = im.crop((0, 420, 458, 580))
+        pixels = crop.get_flattened_data() if hasattr(crop, "get_flattened_data") else crop.getdata()
+        xs = [
+            i % 458 for i, c in enumerate(pixels)
+            if i // 458 < 152 and (
+                (c[:3] == GOLD and im.getpixel((i % 458, 426 + i // 458))[:3] == LIGHT)
+                or (c[:3] == (94, 79, 50) and im.getpixel((i % 458, 426 + i // 458))[:3] == (91, 94, 92))
+            )
+        ]
+        return sorted(xs)[len(xs) // 2] if len(xs) >= 18 else None
+
+    def gold_in(im, box):
+        crop = im.crop(box)
+        pixels = crop.get_flattened_data() if hasattr(crop, "get_flattened_data") else crop.getdata()
+        return sum(c[:3] == GOLD for c in pixels)
+
+    profile = Path(env["REWIND_SAVE_DIR"])
+
+    def outside_challenges():
+        return {
+            p: p.read_bytes() for p in profile.rglob("*")
+            if p.is_file() and p.relative_to(profile).parts[0] != "challenges"
+        }
+
+    original_profile = outside_challenges()
+    tap(0xFFC2)  # F5 opens Challenges from the real Hub
+    tap(0xFF53)  # Wind Sprint
+    tap(0xFF0D)
+    before = frame()
+    root_x = avatar(before)
+    if artifacts is not None:
+        before.save(artifacts / "challenge-initial.png")
+    assert root_x is not None and gold_in(before, (604, 292, 674, 372)) > 400
+    try:
+        key(ord("d"), 1)
+        T.sleep(0.52)
+    finally:
+        key(ord("d"), 0)
+    still = frame()
+    assert avatar(still) == root_x, "The countdown must not advance the character."
+    if artifacts is not None:
+        still.save(artifacts / "challenge-countdown.png")
+    # Finish the timed route with actual controls. We don't press Start
+    # during countdown or move before Go, since the engine ignores inputs.
+    T.sleep(2.46)
+    key(ord("d"), 1)
+    try:
+        for _ in range(45):
+            ax = avatar(frame())
+            if ax is not None and 345 <= ax <= 386:
+                break
+            T.sleep(0.025)
+        else:
+            raise AssertionError("Did not reach the takeoff for Wind Sprint.")
+        key(0x20, 1)
+        T.sleep(0.76)
+        key(0x20, 0)
+        for _ in range(105):
+            im = frame()
+            if gold_in(im, (230, 123, 812, 172)) > 1500:
+                if artifacts is not None:
+                    im.save(artifacts / "challenge-wind-sprint.png")
+                break
+            T.sleep(0.025)
+        else:
+            if artifacts is not None:
+                im.save(artifacts / "challenge-no-clear.png")
+            raise AssertionError("Did not see the certified Wind Sprint result.")
+    finally:
+        key(0x20, 0)
+        key(ord("d"), 0)
+    print("PASS: Hub F5, frozen real three-second countdown, cleared Wind Sprint under the active-tick cap.")
+    tap(0xFFC4)  # F7 anonymized local card, no tape
+    cards = sorted(profile.glob("challenges/**/exports/*.txt"))
+    assert len(cards) == 1 and "proof_file=none" in cards[0].read_text()
+    assert not list(profile.glob("challenges/**/exports/*.rewind"))
+    try:
+        key(0xFFE1, 1)  # Shift: explicit input attachment
+        tap(0xFFC4)
+    finally:
+        key(0xFFE1, 0)
+    cards = sorted(profile.glob("challenges/**/exports/*.txt"))
+    proofs = list(profile.glob("challenges/**/exports/*.rewind"))
+    assert len(cards) == 2 and len(proofs) == 1 and proofs[0].name in cards[1].read_text()
+    for p in cards:
+        assert "\npassed=true\n" in p.read_text() and "input=" not in p.read_text()
+    files = {p: p.read_bytes() for p in profile.rglob("*") if p.is_file()}
+    assert outside_challenges() == original_profile, "Challenge modified an unrelated profile."
+    out = S.check_output([str(game), "--verify-replay", str(proofs[0])], cwd=profile, env=env, text=True)
+    assert "Reconstructed local challenge 202" in out and "passed true" in out
+    assert {p: p.read_bytes() for p in profile.rglob("*") if p.is_file()} == files
+    print("PASS: actual F7 exports summary only; Shift+F7 adds a passing input tape, verified with zero profile writes.")
+    tap(0xFF08)  # result -> challenges
+    tap(0xFF08)  # challenges -> preserved hub
+
+
+def journey_keys(env, key, artifacts, paused=False):
+    def tap(code):
+        key(code, 1)
+        T.sleep(0.06)
+        key(code, 0)
+        T.sleep(0.13)
+
+    def frame():
+        return ImageGrab.grab(xdisplay=env["DISPLAY"])
+
+    if paused:
+        before = sample(frame())
+        tap(ord("p"))
+    tap(ord("j"))
+    board = frame()
+    crop = board.crop((41, 33, 493, 75))
+    data = crop.get_flattened_data() if hasattr(crop, "get_flattened_data") else crop.getdata()
+    assert sum(p[:3] == LIGHT for p in data) >= 900, "Expected the actual Journey board."
+    if artifacts is not None:
+        board.save(artifacts / ("journey-paused.png" if paused else "journey-hub.png"))
+    if paused:
+        tap(0xFF0D)  # launching from this ongoing run is forbidden
+        tap(0xFF53)  # focus/filter still respond inside a browsable map
+    tap(0xFF08)
+    if paused:
+        tap(ord("p"))
+        after = sample(frame())
+        assert before[:2] == after[:2] and before[3] == after[3] == 5
+        print("PASS: real J map from pause is browse-only; original actor and five lives resume unchanged.")
+    else:
+        print("PASS: real J Journey map opens from Hub and closes back to it.")
+
+
+def run_input(game, env, scratch, artifacts, check_drill, check_training, check_station, check_challenge, check_journey):
     d, x, key = connect(env["DISPLAY"])
     with (scratch / "game.log").open("w") as log:
         child = S.Popen([str(game)], cwd=scratch, env=env, stdout=log, stderr=S.STDOUT)
@@ -205,10 +345,16 @@ def run_input(game, env, scratch, artifacts, check_drill, check_training, check_
                 exercise_keys(env, key, artifacts)
             if check_station:
                 station_keys(env, key, artifacts)
+            if check_challenge:
+                challenge_keys(env, key, artifacts, game)
+            if check_journey:
+                journey_keys(env, key, artifacts)
             key(0xFF0D, 1)
             T.sleep(0.08)
             key(0xFF0D, 0)
             T.sleep(0.28)
+            if check_journey:
+                journey_keys(env, key, artifacts, paused=True)
             if check_drill:
                 key(ord("p"), 1)
                 T.sleep(0.08)
@@ -285,6 +431,8 @@ def main():
     parser.add_argument("--check-drill", action="store_true")
     parser.add_argument("--check-training", action="store_true")
     parser.add_argument("--check-station", action="store_true")
+    parser.add_argument("--check-challenge", action="store_true")
+    parser.add_argument("--check-journey", action="store_true")
     parser.add_argument("--artifacts", type=Path, help="Optional destination for our own game frames")
     args = parser.parse_args()
     game = args.game.resolve(strict=True)
@@ -298,7 +446,7 @@ def main():
         env = os.environ.copy()
         env.pop("WAYLAND_DISPLAY", None)
         env.update(
-            REWIND_SAVE_DIR="",
+            REWIND_SAVE_DIR=str(scratch / "record-profile") if args.check_challenge else "",
             XDG_CONFIG_HOME=str(scratch / "profile"),
             ALSA_CONFIG_PATH=str(alsa),
             PULSE_SERVER=f"unix:{scratch / 'no-pulse-socket'}",
@@ -320,7 +468,7 @@ def main():
                 if not n.isdecimal():
                     raise RuntimeError("Xvfb did not return a valid display number.")
                 env["DISPLAY"] = f":{n}"
-                run_input(game, env, scratch, args.artifacts, args.check_drill, args.check_training, args.check_station)
+                run_input(game, env, scratch, args.artifacts, args.check_drill, args.check_training, args.check_station, args.check_challenge, args.check_journey)
             finally:
                 os.close(read_fd)
                 xvfb.send_signal(signal.SIGTERM)

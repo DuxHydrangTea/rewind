@@ -153,7 +153,7 @@ editor_verify_gale_proof :: proc() {
 	stale:=editor_serialize(&room,verified.tape[:1])
 	defer delete(stale)
 	assert(!editor_deserialize(stale,&saved,&proof,true))
-	old,_:=strings.replace_all(string(data),"\"version\":4","\"version\":3")
+	old,_:=strings.replace_all(string(data),"\"version\":5","\"version\":3")
 	defer delete(old)
 	assert(!editor_deserialize(transmute([]byte)old,&saved,&proof,true))
 	if dir,isolated:=os.lookup_env("REWIND_EDITOR_VERIFY_DIR",context.allocator); isolated {

@@ -115,6 +115,7 @@ traps_and_flags :: proc(g: ^Game) {
 	   (g.annex_id==0 || annex_can_exit(g)) {
 		g.finished_run=true
 		g.mode=.Review
+		challenge_seal(g)
 		if g.rec!=nil { record_finish(g.rec,g) }
 	}
 }
