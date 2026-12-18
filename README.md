@@ -107,7 +107,7 @@ Kiểm tra không mở cửa sổ bằng `./ghost_ledger --verify-water`.
 
 ## Hồ sơ riêng và thử bản cũ
 
-Xem [hướng dẫn sao lưu và thử bản cũ](PROFILE-SAFETY.md). Chạy trực tiếp vẫn
+Xem [hướng dẫn sao lưu và thử bản cũ](docs/profile-safety.md). Chạy trực tiếp vẫn
 dùng hồ sơ trước đây. Nếu muốn thử một bản khác, tạo snapshot và khôi phục
 thành tên riêng, không đổi bản trên hồ sơ đang chơi.
 
@@ -180,18 +180,8 @@ giữa hai đầu đường; không chụp app hoặc cửa sổ khác.
 
 ## Bản đồ mã nguồn
 
-| Tệp | Nội dung |
-|---|---|
-| main.odin | Cửa sổ, input, fixed step và chế độ kiểm thử đồ họa |
-| config.odin | Kích thước, màu, cấu hình vật lý, kiểu Game |
-| game.odin | Máy trạng thái, hồi sinh và camera |
-| player.odin | Nhảy, AABB và hoạt ảnh |
-| corpse.odin | Bóng, đếm thứ tự, đẩy và vẽ |
-| level.odin | Dữ liệu số của 5 màn, gai, phà, cờ và cổng |
-| scenery.odin | Nhật thực, núi, đền, cầu và mặt nước parallax |
-| render.odin | Nền đá, nhân vật, vật cản và hiệu ứng vỡ |
-| glyph.odin, hud.odin | Chữ vẽ bằng hình chữ nhật, menu, HUD |
-| replay.odin | Bot đi mẫu và kiểm tra hồi quy |
+Mã nguồn từ LAN13 nằm trong các gói dưới `src/`; Xem [bản đồ mã nguồn](docs/ARCHITECTURE.md)
+để tìm đúng chỗ sửa. `main.odin` ở gốc chỉ giữ lối vào `odin run .`.
 
 **Hướng mở rộng:** thêm phòng bằng các hàng `Row` trong level.odin, lưu
 replay của người chơi, thêm chế độ tính giờ hoặc bảng thành tích ít bóng nhất.
@@ -465,7 +455,7 @@ Workshop làm mới cache mà không làm mất phòng đã lưu.
 
 Ở chất lượng đầy đủ, gói phát hành so ảnh mặc định lan 4/lan 5 từng pixel.
 Benchmark cố định chạy cùng máy/cảnh, mỗi lần 240 khung sau giai đoạn làm
-ấm, có đồng bộ OpenGL. Xem `PERFORMANCE-LAN5.md` cho số đo và giới hạn;
+ấm, có đồng bộ OpenGL. Xem `docs/performance-lan5.md` cho số đo và giới hạn;
 không suy từ benchmark này rằng mục tiêu 60 FPS luôn đạt.
 
 ## Lần 10: Tạm lưu chiến dịch và bản nháp Workshop

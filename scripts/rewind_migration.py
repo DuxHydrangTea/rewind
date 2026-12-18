@@ -6,12 +6,12 @@ import re
 import subprocess
 
 from rewind_profile_fs import (
-    Refusal, directory, fingerprint, json_bytes, lstat, make_tree, matches, path_parent,
+    Refusal, absolute, absolute_dir, directory, fingerprint, json_bytes, lstat, make_tree, matches, path_parent,
     read_small, require_new, stage_for, write_new,
 )
-from rewind_profiles import binary_for, bind_profile, new_profile, procfd, profile_lock, profile_meta, shelf
+from rewind_profiles import (GAME_DIR, binary_for, bind_profile, build_tag, new_profile, procfd,
+                             profile_lock, profile_meta, shelf)
 
-TARGET = "rewind-lan-12"
 CAP = 144_080
 MODES = ("standard", "assist", "hard")
 REVISIONS = {"latest": "latest.suspend", "previous": "previous.suspend", "auto": "auto.suspend"}
@@ -49,7 +49,7 @@ def packed_meta(data):
             "checkpoint": word(data, 48, 52), "state": f"{word(data, 32, 40):016x}"}
 
 
-def convert(binary, mode, data):
+def convert(binary, target_build, mode, data):
     # Probe/copy use only the descriptor-pinned local numbered executable.
     # The child gets bytes on stdin and no profile handles or save location.
     env = {k: v for k, v in os.environ.items() if not k.startswith("REWIND_")}
@@ -57,7 +57,7 @@ def convert(binary, mode, data):
     exe = [procfd(binary)]
     probe = subprocess.run(exe+["--version"], env=env, pass_fds=(binary,),
                            capture_output=True, timeout=5, check=False)
-    if probe.returncode != 0 or probe.stdout.split() != [b"Rewind", TARGET.encode("ascii")]:
+    if probe.returncode != 0 or probe.stdout.split() != [b"Rewind", target_build.encode("ascii")]:
         raise Refusal("The selected converter does not match this release.")
     checked = subprocess.run(exe+["--migrate-suspend-stdin", mode], input=data, env=env,
                              pass_fds=(binary,), capture_output=True, timeout=15, check=False)
@@ -85,11 +85,16 @@ def migrate_campaign(vault, source_name, new_name, mode, *, revision="latest",
         raise Refusal("Confirmation is not the plan token; run the read-only preview again.")
     incoming = f"campaign-suspend/{mode}/{REVISIONS[revision]}"
     outgoing = f"campaign-suspend/{mode}/latest.suspend"
+    # Only destination selection follows the exact installed package.
+    # The supported predecessor pairs above are intentionally unchanged.
+    with absolute_dir(absolute(str(GAME_DIR))) as package:
+        target_build = build_tag(read_small(package, "VERSION", 128).decode("ascii").strip())
+
     with (shelf(vault, "profiles") as profiles,
           directory(profiles, source_name, private=True) as source_profile,
           profile_lock(source_profile),
           directory(source_profile, "save", private=True) as source,
-          binary_for(TARGET) as binary):
+          binary_for(target_build) as binary):
         source_meta = profile_meta(source_profile)
         require_new(profiles, new_name)
         checked_files = {}
@@ -127,7 +132,7 @@ def migrate_campaign(vault, source_name, new_name, mode, *, revision="latest",
             original = reader(incoming, CAP)
         except FileNotFoundError:
             raise Refusal("This exact Campaign revision does not exist; the preview never falls back.") from None
-        converted, old_version, meta = convert(binary, mode, original)
+        converted, old_version, meta = convert(binary, target_build, mode, original)
         stage = meta["room"]-1
         records = {}
         report = [{"family": "campaign-best", "action": "skip", "reason": "NOT_SELECTED"}]
@@ -149,7 +154,7 @@ def migrate_campaign(vault, source_name, new_name, mode, *, revision="latest",
             )
         payloads = {outgoing: converted, **records}
         # The public report carries no paths, input, user identity or raw files.
-        preview = {"source_build": old_version, "destination_build": TARGET,
+        preview = {"source_build": old_version, "destination_build": target_build,
                    "source_revision": revision, "verified_state": meta,
                    "include_best": include_best, "records": report,
                    "campaign_save_files": len(payloads)}
@@ -165,7 +170,7 @@ def migrate_campaign(vault, source_name, new_name, mode, *, revision="latest",
                 raise Refusal("The plan token no longer matches this selection. Preview again; no file was replaced.")
             with stage_for(profiles, new_name) as target:
                 new_profile(target, "recovery")
-                bind_profile(target, profile_meta(target), TARGET)
+                bind_profile(target, profile_meta(target), target_build)
                 with directory(target, "save", private=True) as save:
                     parts = {outgoing.rsplit("/", 1)[0], "campaign-suspend"}
                     make_tree(save, parts)
@@ -187,7 +192,7 @@ def migrate_campaign(vault, source_name, new_name, mode, *, revision="latest",
             print(json_bytes(result).decode("utf-8").rstrip())
         else:
             print("Created new profile; did not launch it." if commit else "Preview only; no files changed and no game launched.")
-            print(f"{old_version} → {TARGET} / {mode} / source {revision}")
+            print(f"{old_version} → {target_build} / {mode} / source {revision}")
             print(f"Room {meta['room']} / {meta['lives']} lives / {meta['active_ticks']} active ticks / verified {meta['state']}.")
             for row in report:
                 room = f" room {row['room']}" if "room" in row else ""

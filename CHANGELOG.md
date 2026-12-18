@@ -1,3 +1,42 @@
+# Rewind – Lần 13: Tổ chức lại mã nguồn
+
+Điểm chạy vẫn là `odin run .` hoặc `./ghost_ledger`. Đây là bản tách kiến
+trúc và chỉnh độ đọc, không đổi vật lý tua, định dạng lưu hay vị trí hồ sơ.
+Xem [bản đồ mã nguồn](docs/ARCHITECTURE.md).
+
+| Mục | Thay đổi |
+|---:|---|
+| 1 | Lập bản đồ vòng lặp, I/O và các phụ thuộc Odin đang dùng. |
+| 2 | Điểm chạy gốc chỉ gọi `game.Run_App`. |
+| 3 | Chuyển nguồn ứng dụng liên kết chặt vào package thật `src/game`. |
+| 4 | Vòng lặp, va chạm có trạng thái, thiết bị, UI và các adapter vẫn dùng chung kiểu Game; không tạo phụ thuộc vòng. |
+| 5 | Hộp va chạm, biên ứng viên và giải trục dùng package `geometry`. |
+| 6 | Nhịp 120 Hz, cửa sổ lịch sử và chỉ số vòng dùng package `timing`. |
+| 7 | Tên/mục tiêu tĩnh của phòng dùng package `chapters`; trình mô phỏng vẫn ở game. |
+| 8 | Phông, biểu tượng và đo/bố cục chữ dùng package `ui`. |
+| 9 | Dữ liệu Workshop, kích thước, tên, đồ thị và kiểm wire dùng package `workshop`. |
+| 10 | Mã lệnh, khung tệp và checksum replay dùng package `replay`; native vẫn xác minh bằng mô phỏng. |
+| 11 | Quy tắc tên và đường dẫn hồ sơ dùng package `profile`; khóa và thao tác đĩa ở adapter. |
+| 12 | Kiểm đồ thị nhập package, không cho thư viện nhập ngược game hoặc chéo lẫn nhau. |
+| 13 | Tiếp tục chạy từ gốc hoặc chỉ bằng bản nhị phân đã giải nén. |
+| 14 | Tăng chữ chỉ dẫn trong hub, Pause và thẻ phòng, kể cả cửa sổ hẹp. |
+| 15 | Tách rõ viền đang chọn, biểu tượng khóa và cảnh báo ngay cả khi bỏ màu. |
+| 16 | Tên phòng dài xuống dòng giữ nguyên vùng nhấp trong cửa sổ nhỏ. |
+| 17 | Mặt chịu lực thật của bóng có mép sáng riêng; bóng mờ không tạo chỉ dẫn giả. |
+| 18 | Phân nhóm riêng công cụ QA và phát hành. |
+| 19 | Giữ lệnh công khai dựng gói và quản lý hồ sơ. |
+| 20 | Test riêng các thư viện không phụ thuộc trạng thái Game. |
+| 21 | Sơ đồ phụ thuộc và vòng lặp 120 Hz. |
+| 22 | Bảng mở đúng tệp theo cơ chế muốn sửa. |
+| 23 | Bản phát hành dựng từ clone cô lập, đúng cây nguồn đã chốt. |
+| 24 | Gói theo danh sách file Git đệ quy, kèm mã cây và manifest SHA-256. |
+| 25 | Không đưa binary tạm, cấu hình, bộ nhớ đệm, ảnh hoặc dữ liệu thử vào cây phát hành. |
+| 26 | Bản xuất giữ các đường dùng công khai, tệp nguồn lồng nhau và mode thực thi cần thiết. |
+| 27 | Bộ dựng fixture chọn cấu trúc Odin đúng đời, chỉ sửa bản sao kiểm thử. |
+| 28 | Cầu nối nhận dạng LAN12 chỉ áp dụng cho đúng thành phần nguồn LAN13 đã kiểm. |
+| 29 | Đối chiếu byte hoàn chỉnh của 24 replay và chùm phòng, cùng kết quả mô phỏng của nguồn cũ và mới. |
+| 30 | Chạy binary độc lập đã giải nén, 15 lượt Chiến dịch và hai lần chết tự tua qua phím thật. |
+
 # Rewind – Lần 12: Chuyển lượt tạm lưu có kiểm chứng
 
 Không chuyển ngầm, không viết vào hồ sơ nguồn, không khởi động game thay

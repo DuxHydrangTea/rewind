@@ -1,0 +1,87 @@
+package game
+
+import "core:fmt"
+
+// A one-time source boundary bridge from LAN12 to LAN13. Each left-hand
+// value seals the actual relocated source and its extracted dependencies.
+// Only that exact composition retains the certified predecessor identity;
+// editing any covered source changes the raw value, not this allowlist.
+// Release verification compares old input, headers and actual resulting
+// states; the identity is never a substitute for replaying/validating data.
+Replay_Identity :: enum {Campaign,Wind,Tide,Rhythm,Cable,Challenge,Pack}
+
+REORG_IDENTITY :: [Replay_Identity][2]u64{
+	.Campaign  = {0xffaadd2e205dd61a,  0x5a225038711e05c6},
+	.Wind      = {0x3893ab7cfef08dc9,      0xc33884ece003e370},
+	.Tide      = {0xe5c97db97edd2fe6,      0xe51130cd91dc7fb2},
+	.Rhythm    = {0xa9c762012d7480bb,    0x48c9370dc2995937},
+	.Cable     = {0x789bca613f222f4d,     0x11c16cfb4758dab5},
+	.Challenge = {0x826cd101ac852221, 0x273ae9148ab0eb13},
+	.Pack      = {0xddbdbe5b1d358120,      0xddbdbe5b1d358120},
+}
+
+replay_identity :: proc(scope:Replay_Identity) -> u64 {
+	raw:=raw_replay_identity(scope)
+	allow:=REORG_IDENTITY
+	return allow[scope][1] if raw==allow[scope][0] else raw
+}
+
+raw_replay_identity :: proc(scope:Replay_Identity) -> u64 {
+	#partial switch scope {
+	case .Campaign:
+		h:=engine_source_fingerprint(#load("config.odin"))
+		h=engine_source_fingerprint(#load("game.odin"),h)
+		h=engine_source_fingerprint(#load("level.odin"),h)
+		h=engine_source_fingerprint(#load("corpse.odin"),h)
+		h=engine_source_fingerprint(#load("player.odin"),h)
+		h=engine_source_fingerprint(#load("puzzles.odin"),h)
+		h=engine_source_fingerprint(#load("rewind.odin"),h)
+		h=engine_source_fingerprint(#load("geometry_adapter.odin"),h)
+		h=engine_source_fingerprint(#load("../geometry/hitbox.odin"),h)
+		h=engine_source_fingerprint(#load("../timing/fixed.odin"),h)
+		h=engine_source_fingerprint(#load("chapter_catalog.odin"),h)
+		return engine_source_fingerprint(#load("../chapters/catalog.odin"),h)
+	case .Pack:
+		h:=engine_source_fingerprint(#load("pack.odin"),replay_identity(.Challenge))
+		h=engine_source_fingerprint(#load("water.odin"),h)
+		h=engine_source_fingerprint(#load("rhythm.odin"),h)
+		return engine_source_fingerprint(#load("pack_file.odin"),h)
+	}
+	core:=replay_identity(.Campaign)
+	switch scope {
+	case .Wind:
+		h:=engine_source_fingerprint(#load("devices.odin"),core)
+		return engine_source_fingerprint(#load("station_rooms.odin"),h)
+	case .Tide:
+		h:=engine_source_fingerprint(#load("water.odin"),core)
+		return engine_source_fingerprint(#load("water_rooms.odin"),h)
+	case .Rhythm:
+		h:=engine_source_fingerprint(#load("rhythm.odin"),core)
+		return engine_source_fingerprint(#load("rhythm_rooms.odin"),h)
+	case .Cable:
+		return engine_source_fingerprint(#load("cable_rooms.odin"),cable_code_hash(core))
+	case .Challenge:
+		h:=engine_source_fingerprint(#load("devices.odin"),core)
+		h=engine_source_fingerprint(#load("station_rooms.odin"),h)
+		h=engine_source_fingerprint(#load("editor_checks.odin"),h)
+		h=engine_source_fingerprint(#load("../workshop/layout.odin"),h)
+		h=engine_source_fingerprint(#load("../workshop/wire.odin"),h)
+		h=engine_source_fingerprint(#load("../workshop/markers.odin"),h)
+		h=engine_source_fingerprint(#load("../workshop/route.odin"),h)
+		h=engine_source_fingerprint(#load("../workshop/text.odin"),h)
+		h=cable_code_hash(h)
+		return engine_source_fingerprint(#load("challenge.odin"),h)
+	case .Campaign,.Pack:
+		unreachable()
+	}
+	unreachable()
+}
+
+verify_source_fingerprints :: proc() {
+	identities:=REORG_IDENTITY
+	for id in Replay_Identity {
+		raw,certified:=raw_replay_identity(id),replay_identity(id)
+		assert(raw==identities[id][0] && certified==identities[id][1])
+		fmt.printf("SOURCE_IDENTITY %v %016x %016x\n",id,raw,certified)
+	}
+}

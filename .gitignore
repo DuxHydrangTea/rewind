@@ -11,3 +11,10 @@
 /*.rewind
 /.env
 /.env.*
+# Disposable local build/QA outputs (never part of release files)
+/build/
+/.cache/
+__pycache__/
+*.py[cod]
+*.o
+*.core
